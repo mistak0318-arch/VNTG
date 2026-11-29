@@ -143,26 +143,67 @@ let rejectedAt = 0;
  *
  * ⚠️ 09/13 까지는 09:00~15:40 그대로다(그날까지는 `tradingNow` 를 안 쓴다 — 그 함수는
  * 08:00 프리와 15:30 뒤 NXT 애프터까지 참이라 옛 창과 다르다).
+ *
+ * ## 08:00~09:00 **NXT 프리도 장중이다** (2026-11-30)
+ *
+ * 벤티지: "우리 이거 테마맵 이거 NXT에서는 반영 안 되나? 왜 기준 시간이 새벽 4시로 나오지?"
+ *
+ * 값은 **들어온다** — `ka20002` 를 통합(`stex_tp:"3"`)으로 부르니 프리 시세가 그대로 온다
+ * (실측 11/30 08:04: 반도체 +2.71% · 우주항공 +5.55%). 못 들어온 게 아니라 **자동 갱신이
+ * 09:00 부터**라, 프리장 한 시간 동안은 사람이 새로고침을 눌러야만 돌았다. 애프터(16~20시)를
+ * 장중에 넣으면서 **그 반대쪽 한 시간을 빠뜨린 것**이다 — `tradingNow` 는 이미 프리를 참으로
+ * 보는데 그 앞의 `minutes >= regularOpen` 이 막고 있었다.
+ *
+ * 조회는 10분에 65회다. 한 시간이 늘어도 하루 390회 — 09~20시에 이미 같은 속도로 도는 양이다.
+ * 08:00 전(「장전」)은 그대로 안 돈다. 그때는 등락률이 0 으로 와서 어차피 버려진다.
  */
 function expiryOf(at: number): number {
   const d = new Date(at);
   const kst = new Date(d.getTime() + (9 * 60 + d.getTimezoneOffset()) * 60_000);
   const minutes = kst.getHours() * 60 + kst.getMinutes();
   const date = new Date(at + 9 * 3600_000).toISOString().slice(0, 10);
-  const weekday = isTradingDay(); // (2026-09-10 전수 점검) 주말만 보던 것 — 추석엔 5분마다 65업종을 헛불렀다
-  const duringSession =
-    weekday &&
-    minutes >= MIN.regularOpen &&
-    (afterMarketEra(date) ? tradingNow(date, minutes) : minutes < 15 * 60 + 40);
+  /*
+   * (2026-09-10 전수 점검) 주말만 보던 것 — 추석엔 5분마다 65업종을 헛불렀다.
+   * ⚠️ **그 스냅샷이 찍힌 날**을 본다(`isTradingDay()` 는 오늘이다, 2026-11-30 고침).
+   * 나머지(`date`·`minutes`)가 전부 `at` 기준인데 여기만 오늘이면, 묵은 스냅샷을 잴 때
+   * 「토요일 16:00 에 깨운다」 같은 과거 시각이 나온다.
+   */
+  const weekday = isTradingDay(kst);
+  const duringSession = weekday && (
+    afterMarketEra(date)
+      ? /* 프리·정규장·애프터 전부 — 판정은 `marketHours` 한 곳에서 한다 */
+        tradingNow(date, minutes)
+      : minutes >= MIN.regularOpen && minutes < 15 * 60 + 40
+  );
 
   if (duringSession) return at + INTRADAY_TTL_MS;
 
-  // 다음 개장 09:00 KST — 오늘 09시가 아직 안 지났으면 오늘, 지났으면 그다음 평일
+  /*
+   * **다음에 장이 열리는 순간까지** 잔다 (2026-11-30 고침).
+   *
+   * 예전엔 무조건 「다음 09:00」이었다. 그래서 두 구멍이 있었다 —
+   *
+   *   ① 08:00~09:00 **NXT 프리**. 위에서 프리를 장중으로 쳐도 밤새 만료가 09:00 이면
+   *      백그라운드는 08:59 에야 깬다. 「장중으로 쳤다」와 「그때 깨운다」는 다른 말이다.
+   *   ② 15:30~16:00 **공백**. 이 30분에 만들어진 스냅샷은 만료가 **다음 날 09:00** 이라
+   *      16~20시 **애프터 네 시간이 통째로 빈다.** 15:29 에 만든 것이 15:39 에 만료되고,
+   *      그때 다시 만들면 그 시각이 공백이라 바로 다음 날로 넘어가 버린다. 애프터를 장중에
+   *      넣은 것(2026-09-12)이 이 자리에서 다시 새고 있었다.
+   *
+   * 그래서 시각 하나를 박지 않고 **오늘 남은 개장 시각 → 다음 거래일 프리** 순으로 고른다.
+   */
+  const opens = afterMarketEra(date) ? [MIN.nxtPreOpen, MIN.afterOpen] : [MIN.regularOpen];
+  /* 오늘이 휴장일이면 오늘 남은 개장 시각은 없다 — 다음 거래일로 넘어간다 */
+  const todayNext = weekday ? opens.find((m) => m > minutes) : undefined;
   const next = new Date(kst);
-  next.setHours(9, 0, 0, 0);
-  if (next.getTime() <= kst.getTime()) next.setDate(next.getDate() + 1);
-  // 주말을 건너뛴다. 안 그러면 토·일 아침마다 같은 종가를 받으려고 65회를 다시 부른다
-  while (!isTradingDay(next)) next.setDate(next.getDate() + 1); // (2026-09-10 전수 점검) 휴장일도 건너뛴다
+  if (todayNext !== undefined) {
+    next.setHours(0, todayNext, 0, 0);
+  } else {
+    next.setHours(0, opens[0], 0, 0);
+    next.setDate(next.getDate() + 1);
+    // 주말을 건너뛴다. 안 그러면 토·일 아침마다 같은 종가를 받으려고 65회를 다시 부른다
+    while (!isTradingDay(next)) next.setDate(next.getDate() + 1); // (2026-09-10 전수 점검) 휴장일도 건너뛴다
+  }
   return at + (next.getTime() - kst.getTime());
 }
 
@@ -426,8 +467,26 @@ export async function getMarketSnapshot(
 export function startSnapshotRefresher(client: KiwoomClient): void {
   const tick = () => {
     if (building) return;
+    /*
+     * **캐시가 비었으면 디스크부터** (2026-11-30).
+     *
+     * 예전엔 `!cache` 를 곧바로 `due` 로 쳐서 **force 로 다시 만들었다.** 그래서 서버가
+     * 장 밖에서 되살아나면(OOM 자동 부활·배포) 지난 거래일 종가를 **다시 받아 「지금」으로
+     * 도장을 찍었다** — 11/30 04:00 에 서버가 뜨자 지도가 금요일 값을 「4시 1분 기준」으로
+     * 달고 있었고, 벤티지가 그걸 보고 물었다. 데이터는 금요일 것인데 시각만 새벽이라
+     * **읽는 사람이 속는다.**
+     *
+     * force 없이 부르면 디스크에 적어 둔 것을 되살리고, 그게 아직 쓸 만하면 **조회 없이**
+     * 끝난다(만료 판정은 `expiryOf` 하나). 정말 낡았으면 그 안에서 다시 만든다.
+     */
+    if (!cache) {
+      void getMarketSnapshot(client).catch((err: unknown) => {
+        console.error("[snapshot] 복원/첫 갱신 실패:", err instanceof Error ? err.message : err);
+      });
+      return;
+    }
     // 만료 1분 전부터 미리 채운다
-    const due = !cache || Date.now() > expiryOf(cache.at) - 60_000;
+    const due = Date.now() > expiryOf(cache.at) - 60_000;
     if (!due) return;
     /*
      * 방금 0짜리를 받아 버렸다면 잠깐 쉰다. 만료 시각이 개장 09:00 이라 08:59부터 due 가
