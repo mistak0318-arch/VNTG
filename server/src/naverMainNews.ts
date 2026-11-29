@@ -24,6 +24,18 @@ export interface MainNewsItem {
   link: string;
   /** "20260825184107" → ISO */
   at: string;
+  /**
+   * 섹션 목록만 — **「몇 분 전」인지** (2026-11-29).
+   *
+   * 섹션은 절대 시각을 안 주고 「3시간전」처럼 **한 칸으로 뭉뚱그려** 준다. 그걸 받은
+   * 순간 기준으로 ISO 로 굳혀 두면(`at`), 5분 캐시가 묵는 동안 **기준선만 움직여서**
+   * 경계에 걸린 한 칸이 통째로 들락거린다 — 실측(2026-11-29): 3시간 창의 뉴스가 캐시
+   * 나이에 따라 26건이 됐다 17건이 됐다 했다. 여기 상대값을 같이 들고 나오면 창 비교가
+   * **안 흔들린다**(「3시간전」은 3시간 창에 든다 — 그 칸의 뜻이 그것이다).
+   *
+   * m-api(주요·속보)는 정확한 시각을 주므로 이 칸이 없다.
+   */
+  agoMin?: number;
 }
 
 /*
@@ -92,15 +104,19 @@ function unescapeHtml(s: string): string {
  * 그래서 **받은 시점에서 되짚어 만든다.** 분 단위는 정확하고, 시간·일 단위는 그만큼 거칠다.
  * 목록이 이미 최신순이라 **순서는 안 틀어진다** — 「얼마나 새 기사냐」를 읽는 데 쓰는 값이다.
  */
+function agoMinutes(text: string): number | null {
+  const t = text.replace(/\s/g, "");
+  if (/^방금/.test(t)) return 0;
+  const m = t.match(/^(\d+)(분|시간|일|주)전$/);
+  if (!m) return null;
+  const unit = { 분: 1, 시간: 60, 일: 1440, 주: 7 * 1440 }[m[2]] ?? 0;
+  return Number(m[1]) * unit;
+}
+
 function agoToIso(text: string, now = Date.now()): string {
   const t = text.replace(/\s/g, "");
-  if (/^방금/.test(t)) return new Date(now).toISOString();
-  const m = t.match(/^(\d+)(분|시간|일|주)전$/);
-  if (m) {
-    const n = Number(m[1]);
-    const unit = { 분: 60_000, 시간: 3600_000, 일: 86_400_000, 주: 7 * 86_400_000 }[m[2]] ?? 0;
-    return new Date(now - n * unit).toISOString();
-  }
+  const mins = agoMinutes(text);
+  if (mins !== null) return new Date(now - mins * 60_000).toISOString();
   /* 아주 오래된 기사는 `2026.09.18.` 로 온다 — 그 날 정오로 둔다(시각을 모른다) */
   const d = t.match(/^(\d{4})\.(\d{2})\.(\d{2})\.?$/);
   if (d) return `${d[1]}-${d[2]}-${d[3]}T12:00:00+09:00`;
@@ -157,6 +173,8 @@ async function fetchSectionBatch(sid2: string, pageNo: number, next?: string): P
       press: press ? unescapeHtml(press[1].replace(/<[^>]+>/g, "")) : "",
       link: link[1],
       at: when ? agoToIso(unescapeHtml(when[1]), now) : "",
+      /* 창 비교는 이것으로 — `at` 은 굳은 값이라 캐시가 묵으면 경계가 밀린다 */
+      agoMin: when ? (agoMinutes(unescapeHtml(when[1])) ?? undefined) : undefined,
     });
   }
 

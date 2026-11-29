@@ -57,7 +57,14 @@ function hhmm(iso: string): string {
 
 const WINDOWS = [60, 180, 360] as const;
 
-type Kind = "all" | "news" | "channel";
+/**
+ * 「주요」는 뉴스의 **부분집합**이다 (2026-11-29).
+ *
+ * 뉴스를 주요뉴스 한 갈래에서만 긁다가 **속보·증권 섹션까지** 넓혔다(3시간에 7건 → 25건).
+ * 넓히면 밀도는 오르지만 「사람이 추린 것」이 그 속에 묻힌다 — 그래서 갈래를 하나 더 둔다.
+ * 벤티지가 앞서 "주요뉴스 위주로"라고 했던 그 자리를 이 단추가 지킨다.
+ */
+type Kind = "all" | "news" | "major" | "channel";
 
 /**
  * **고른 방은 이 기기에 남는다** (2026-11-26 — 벤티지: "여기에 나오는 텔레그램 채널
@@ -203,17 +210,27 @@ function NowFeed() {
   const byRoom = all.filter(
     (i) => i.kind !== "channel" || picked.size === 0 || picked.has(roomKey(i)),
   );
-  const byKind = kind === "all" ? byRoom : byRoom.filter((i) => i.kind === kind);
-  const shown = kind === "news" && press ? byKind.filter((i) => i.from === press) : byKind;
+  const byKind =
+    kind === "all"
+      ? byRoom
+      : kind === "major"
+        ? byRoom.filter((i) => i.kind === "news" && i.major)
+        : byRoom.filter((i) => i.kind === kind);
+  /* 언론사 칩은 뉴스를 볼 때만 — 「주요」도 뉴스다 */
+  const shown = (kind === "news" || kind === "major") && press ? byKind.filter((i) => i.from === press) : byKind;
 
   const chShown = byRoom.filter((i) => i.kind === "channel").length;
   const chAll = data?.channelCount ?? 0;
   const newsAll = data?.newsCount ?? 0;
+  const majorAll = data?.majorCount ?? 0;
+  /* 네이버가 한 갈래를 막았으면 숫자가 줄어든다 — 조용한 밤과 가르려면 말해 줘야 한다 */
+  const badSources = (data?.sources ?? []).filter((s) => s.error);
 
   /** 뉴스 언론사 칩 — 많이 쓴 순 여덟 */
   const presses = (() => {
     const m = new Map<string, number>();
-    for (const i of all) if (i.kind === "news") m.set(i.from, (m.get(i.from) ?? 0) + 1);
+    /* 「주요」를 보는 중이면 그 안의 언론사만 — 눌러도 0건이 되는 칩을 내놓지 않는다 */
+    for (const i of all) if (i.kind === "news" && (kind !== "major" || i.major)) m.set(i.from, (m.get(i.from) ?? 0) + 1);
     return [...m.entries()]
       .map(([name, n]) => ({ name, n }))
       .sort((a, b) => b.n - a.n)
@@ -240,6 +257,7 @@ function NowFeed() {
         {([
           { k: "all" as const, label: "전체", n: `${newsAll + chShown}${picked.size ? `/${newsAll + chAll}` : ""}` },
           { k: "news" as const, label: "뉴스", n: `${newsAll}` },
+          { k: "major" as const, label: "주요", n: `${majorAll}` },
           { k: "channel" as const, label: "텔레그램", n: picked.size ? `${chShown}/${chAll}` : `${chAll}` },
         ]).map((b) => (
           <button
@@ -317,8 +335,20 @@ function NowFeed() {
         </div>
       )}
 
+      {/*
+        **갈래가 막히면 말한다** (2026-11-29). 뉴스는 주요뉴스·실시간 속보·증권 섹션 셋을
+        긁어 겹침을 빼는데, 한 갈래가 막히면 **숫자만 줄고 아무 말이 없다** — 조용한 밤과
+        구별이 안 된다. 숫자가 적은 날 「오늘 뉴스가 없네」와 「못 받았네」는 전혀 다른 소식이다.
+      */}
+      {badSources.length > 0 && (
+        <div className="page-note">
+          뉴스 갈래 {badSources.map((b) => b.label).join("·")}를 <b>못 받았습니다</b> — 그만큼 적게
+          보입니다 ({badSources[0].error}).
+        </div>
+      )}
+
       {/* 언론사 — 뉴스만 볼 때. 매체가 수십 개라 하나씩 좁혀 본다 */}
-      {kind === "news" && presses.length > 1 && (
+      {(kind === "news" || kind === "major") && presses.length > 1 && (
         <div className="filter-row">
           <button className={`filter-btn ${press === null ? "active" : ""}`} onClick={() => setPress(null)}>
             전부
@@ -365,7 +395,9 @@ function NowFeed() {
               <b>{hhmm(it.at)}</b>
               <em className="pt-n">{ago(it.at)}</em>
             </span>
-            <span className="nf-k">{it.kind === "news" ? "뉴스" : "채널"}</span>
+            <span className={`nf-k${it.kind === "news" && it.major ? " major" : ""}`}>
+              {it.kind === "channel" ? "채널" : it.major ? "주요" : "뉴스"}
+            </span>
             <span className="nf-b">
               <b className="nf-title">{it.title}</b>
               <em className="nf-from pt-n">

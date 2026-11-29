@@ -1,5 +1,5 @@
 import { recent as recentChannel } from "./channelStore.js";
-import { naverNews } from "./naverMainNews.js";
+import { naverNews, type MainNewsItem, type NaverCat } from "./naverMainNews.js";
 
 /**
  * **지금 — 뉴스와 채널을 한 줄로 섞는다** (2026-11-26 — 벤티지: "뉴스랑 텔레그램 동향이랑
@@ -81,6 +81,13 @@ export interface NewsFeed {
   items: FeedItem[];
   /** 어디까지 훑었나 — 「조용하다」와 「못 봤다」를 가른다 */
   newsCount: number;
+  /** 그중 **주요뉴스**(사람이 추린 목록)에 있던 건수 (2026-11-29) */
+  majorCount: number;
+  /**
+   * 갈래마다 **몇 건 얻었고 막혔는지** (2026-11-29). 「조용한 밤」과 「네이버가 막혔다」를
+   * 숫자만 보고는 못 가른다 — 화면이 이걸 읽어 꼬리말에 적는다.
+   */
+  sources: { cat: string; label: string; got: number; pages: number; error: string | null }[];
   channelCount: number;
   minutes: number;
   at: string;
@@ -101,25 +108,114 @@ function titleOf(text: string): string {
   return head(first || text, 80);
 }
 
+/**
+ * 한 갈래를 **창이 덮일 때까지** 넘긴다 (2026-11-29).
+ *
+ * 쪽수를 고정하면 안 된다. 뉴스가 쏟아지는 날엔 두 쪽이 한 시간밖에 못 덮고, 그러면
+ * **창의 앞쪽이 「조용한 것」처럼 보인다** — 조용한 게 아니라 안 가져온 것이다
+ * ([[silent-skip-find-shared-gate]] 와 같은 종류의 거짓말). 한가한 날엔 거꾸로 두 쪽이
+ * 낭비다. 그 쪽의 **가장 오래된 기사가 창 밖으로 나가면** 멈춘다 — 그게 덮였다는 뜻이다.
+ *
+ * 윗선(`MAX_PAGES`)을 둔다. 네이버가 갑자기 같은 쪽을 돌려주거나 시각이 깨져도 여기서 끝난다.
+ */
+const MAX_PAGES = 6;
+
+/**
+ * 이 기사가 **창 안인가.**
+ *
+ * 섹션 기사는 `agoMin`(「몇 분 전」)으로 잰다 — `at` 은 긁은 순간에 굳은 값이라 캐시가
+ * 묵는 동안 기준선만 움직여서, 경계에 걸린 한 칸이 통째로 들락거렸다(실측 2026-11-29:
+ * 같은 3시간 창이 26건 ↔ 17건). 「3시간전」은 3시간 창에 든다 — 그 칸의 뜻이 그것이다.
+ * 주요·속보는 정확한 시각이 오므로 그대로 잰다.
+ */
+function inWindow(it: MainNewsItem, minutes: number, cutoff: number): boolean {
+  if (typeof it.agoMin === "number") return it.agoMin <= minutes;
+  const t = Date.parse(it.at);
+  return Number.isFinite(t) && t >= cutoff;
+}
+
+/**
+ * 한 갈래의 결과 — **몇 건인지와 함께 「막혔는지」를 같이 들고 나온다.**
+ *
+ * ⚠️ 예전엔 `.catch(() => [])` 로 삼켰다. 그래서 증권 섹션이 한 번 막혔을 때 뉴스가
+ * 26건에서 17건으로 줄었는데 **화면에도 로그에도 아무 말이 없었다** — 그냥 조용한 밤처럼
+ * 보였다([[silent-skip-find-shared-gate]]). 실패는 숫자를 줄이는 게 아니라 **말해야** 한다.
+ */
+interface CatResult {
+  cat: NaverCat;
+  items: MainNewsItem[];
+  pages: number;
+  error: string | null;
+}
+
+async function catUntil(cat: NaverCat, minutes: number, cutoff: number): Promise<CatResult> {
+  const out: MainNewsItem[] = [];
+  let pages = 0;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    let r;
+    try {
+      r = await naverNews(cat, page);
+    } catch (err) {
+      /* 한 갈래가 막혀도 나머지로 그린다 — 다만 **빈손인 채로 조용히** 넘어가진 않는다 */
+      const msg = err instanceof Error ? err.message : "조회 실패";
+      console.warn(`[newsFeed] ${cat} ${page}쪽 실패 — ${msg}`);
+      return { cat, items: out, pages, error: msg };
+    }
+    pages++;
+    if (r.items.length === 0) break;
+    out.push(...r.items);
+    /* 이 쪽에 창 밖 기사가 하나라도 있으면 창은 덮인 것이다 — 같은 자로 잰다 */
+    if (r.items.some((x) => !inWindow(x, minutes, cutoff))) break;
+    if (!r.hasMore) break;
+  }
+  return { cat, items: out, pages, error: null };
+}
+
+/**
+ * 긁는 갈래 셋 — **증권 범위 안에서만** 넓힌다.
+ *
+ * 벤티지: "근데 여전히 뉴스는 별로 못 긁어오는거 같네?" (2026-11-29, 3시간에 6건)
+ *
+ * 주요뉴스는 **사람이 추려 올리는 목록**이라 하루 60건이 전부다 — 3시간이면 일곱 건
+ * 언저리고, 그게 바로 벤티지가 본 숫자다. 얇은 게 당연한 목록이라 쪽을 더 넘겨도 안 는다
+ * (실측: 2쪽이나 3쪽이나 7건).
+ *
+ * 그래서 **속보(flashnews)와 증권 섹션(258)** 을 같이 긁어 링크로 겹침을 뺀다.
+ * 실측(2026-11-29 22:2x, 3시간 창):
+ *
+ *     주요만          7건 · 매체 3      ← 지금
+ *     +속보          17건 · 매체 9
+ *     +속보+증권     27건 · 매체 13     ← 이걸로
+ *     +금융(259)     45건 · 매체 16     ← 증권 밖이라 안 넣는다
+ *
+ * 금융·산업·부동산까지 넣으면 숫자는 커지지만 「사회연대경제 공로상」 같은 게 섞인다.
+ * 벤티지가 앞서 "주요뉴스 위주로"라고 했으니 **범위는 증권에 두고 밀도만 올린다.**
+ * 대신 주요뉴스에서 온 줄에는 `major` 를 달아 화면이 앞세우거나 가려낼 수 있게 한다.
+ */
+const NEWS_CATS: NaverCat[] = ["main", "flash", "market"];
+/** 꼬리말에 적을 이름 — 네이버가 부르는 그대로 */
+const CAT_LABEL: Partial<Record<NaverCat, string>> = { main: "주요뉴스", flash: "실시간 속보", market: "증권 섹션" };
+
 export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
-  /*
-   * 주요뉴스 두 쪽. 두 쪽인 것은 **6시간 창까지 덮기** 위해서다(1쪽만으로는 두어 시간치).
-   * 한 쪽이 실패해도 나머지로 그린다 — 뉴스가 통째로 비는 것보다 낫다.
-   */
-  const [p1, p2, ch] = await Promise.all([
-    naverNews("main", 1).catch(() => ({ items: [], hasMore: false })),
-    naverNews("main", 2).catch(() => ({ items: [], hasMore: false })),
+  const cutoff = Date.now() - minutes * 60_000;
+
+  const [cats, ch] = await Promise.all([
+    Promise.all(
+      NEWS_CATS.map((c) =>
+        catUntil(c, minutes, cutoff).catch((err: Error) => ({ cat: c, items: [] as MainNewsItem[], pages: 0, error: err.message })),
+      ),
+    ),
     recentChannel(minutes).catch(() => ({ messages: [], scanned: 0, newest: null })),
   ]);
 
-  const cutoff = Date.now() - minutes * 60_000;
   const items: FeedItem[] = [];
-
   const seenLink = new Set<string>();
-  for (const it of [...p1.items, ...p2.items]) {
-    const t = Date.parse(it.at);
-    if (!Number.isFinite(t) || t < cutoff) continue;
-    /* 두 쪽이 겹칠 때가 있다(그 사이에 새 기사가 올라오면 한 칸씩 밀린다) */
+  /* 주요뉴스에 있던 링크 — 다른 갈래에서 같은 기사가 와도 「주요」를 잃지 않게 먼저 모은다 */
+  const mainLinks = new Set(cats[0].items.map((x) => x.link).filter(Boolean));
+
+  for (const it of cats.flatMap((c) => c.items)) {
+    if (!inWindow(it, minutes, cutoff)) continue;
+    /* 쪽이 겹치기도 하고(그 사이 새 기사가 올라오면 한 칸씩 밀린다) 갈래끼리도 겹친다 */
     if (!it.link || seenLink.has(it.link)) continue;
     seenLink.add(it.link);
     items.push({
@@ -129,11 +225,12 @@ export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
       from: it.press,
       link: it.link,
       body: head(it.summary ?? "", 160),
-      /* 사람이 추려 올린 목록이라 전부 주요다 — 갈래를 따로 달지 않는다 */
-      major: true,
+      /* 사람이 추려 올린 목록에 있던 것만 — 섞은 뒤로는 「전부 주요」가 아니다 */
+      major: mainLinks.has(it.link),
     });
   }
   const newsCount = items.length;
+  const majorCount = items.filter((x) => x.major).length;
 
   for (const m of ch.messages) {
     const t = Date.parse(m.at);
@@ -156,6 +253,14 @@ export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
   return {
     items: items.slice(0, limit),
     newsCount,
+    majorCount,
+    sources: cats.map((c) => ({
+      cat: c.cat,
+      label: CAT_LABEL[c.cat] ?? c.cat,
+      got: c.items.length,
+      pages: c.pages,
+      error: c.error,
+    })),
     channelCount,
     minutes,
     at: new Date().toISOString(),

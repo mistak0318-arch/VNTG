@@ -408,6 +408,10 @@ export interface NewsFeed {
   items: FeedItem[];
   /** 「조용한 것」과 「못 받은 것」을 가르는 수 */
   newsCount: number;
+  /** 그중 **주요뉴스**(네이버 편집자가 추린 목록)에 있던 건수 (2026-11-29) */
+  majorCount: number;
+  /** 갈래마다 몇 건 얻었고 막혔는지 — 숫자가 줄었을 때 까닭을 말할 수 있어야 한다 */
+  sources: { cat: string; label: string; got: number; pages: number; error: string | null }[];
   channelCount: number;
   minutes: number;
   at: string;

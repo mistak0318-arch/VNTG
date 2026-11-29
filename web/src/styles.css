@@ -23184,6 +23184,15 @@ tr.gv-strong td:first-child { color: var(--text); }
   color: var(--warn);
   border-color: var(--warn);
 }
+/*
+ * 「주요」 — 네이버 편집자가 추린 목록에 있던 기사 (2026-11-29). 속보·증권 섹션까지
+ * 넓히면서 그 속에 묻히지 않게 표를 따로 단다. 올림(=좋다)이 아니라 **갈래**라 파랑.
+ */
+.nf-k.major {
+  color: var(--blue);
+  border-color: var(--blue);
+  font-weight: 700;
+}
 .nf-b {
   display: flex;
   flex-direction: column;
