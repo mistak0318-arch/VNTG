@@ -243,7 +243,8 @@ function mapRow(row: Record<string, unknown>, spec: RankSpec): Record<string, un
  * 합집합으로 세운다 — 쓰던 기간이 하나도 안 사라진다. 기본값은 둘 다 5일로 같았다.
  */
 const SPAN_OPTIONS = [
-  { value: "1", label: "1일" },
+  /* 「1일」보다 「당일」이 읽힌다 — 줄마다 붙는 수급 단추와 같은 말을 쓴다 (2026-11-29) */
+  { value: "1", label: "당일" },
   { value: "3", label: "3일" },
   { value: "5", label: "5일" },
   { value: "10", label: "10일" },
@@ -270,7 +271,29 @@ const SPAN_VALUES = SPAN_OPTIONS.map((o) => Number(o.value));
  * 각각 `fgn·trust·pen·samo·smart`(억원)와 `days`(실제 더한 날). 원장이 없는 종목은
  * 값이 `null` — 「모른다」를 0 으로 적지 않는다.
  */
-const FLOW_SPANS = [5, 10, 20] as const;
+/**
+ * 줄마다 얹는 수급의 기간들.
+ *
+ * **당일(1일)을 넣었다** (2026-11-29 — 벤티지: "순매수 상위 것들 … 봅니깐 5일부터 기준으로
+ * 잡고 있네. 당일도 잡아줘. 당일 얼마나 많이 샀는지가 다음날 매수에 지표가 될 수 있으니깐").
+ *
+ * 조회는 안 는다 — `flowOf` 가 종목 원장을 10분 캐시해 두므로 기간 하나가 늘어도 **같은
+ * 배열을 한 번 더 자르고 더할 뿐**이다. 파일을 다시 읽지 않는다.
+ *
+ * ⚠️ 원장의 오늘 수급은 **마감 뒤 정리(15:55~16:10)** 에 들어온다. 그 전에 「당일」을 보면
+ * 가장 최근 거래일(=어제)이 잡힌다. 「없는 날」이 아니라 「아직 안 들어온 날」이라 0 으로
+ * 굳히지 않는다 — 화면이 `days` 로 실제 더한 날 수를 같이 받는다.
+ */
+const FLOW_SPANS = [1, 5, 10, 20] as const;
+/**
+ * 🧲 **쌍끌이 판정은 5·10·20일 그대로** — 당일을 끼워 넣지 않는다.
+ *
+ * `twinFromSpans` 는 `rows.length === 3` 을 본다. `FLOW_SPANS` 를 그대로 넘기면 넷이 되어
+ * **판정이 조용히 전부 false 가 된다**(표식이 소리 없이 사라진다). 그리고 쌍끌이는 실측으로
+ * 세 기간을 놓고 고른 기준이라([[signal-recheck-260911]]) 당일을 넣는 것은 기준 변경이다 —
+ * 문턱·무게는 12월 말까지 동결이다.
+ */
+const TWIN_SPANS = [5, 10, 20] as const;
 
 async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
   const codes = rows.map((r) => r.code);
@@ -289,7 +312,11 @@ async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
       };
     });
     /* 🧲 판정을 서버에서 붙인다 — 웹이 따로 셀 필요가 없다(정의 두 곳 문제, 2026-09-16) */
-    const spans = FLOW_SPANS.map((span, i) => ({ fgn: sums[i].get(r.code)?.fgn ?? null, smart: sums[i].get(r.code)?.smart ?? null }));
+    /* ⚠️ `TWIN_SPANS` 로만 — 당일을 끼우면 `twinFromSpans` 의 「셋」 조건이 깨져 표식이 사라진다 */
+    const spans = TWIN_SPANS.map((span) => {
+      const i = FLOW_SPANS.indexOf(span);
+      return { fgn: sums[i].get(r.code)?.fgn ?? null, smart: sums[i].get(r.code)?.smart ?? null };
+    });
     return { ...r, flow, ...twinFromSpans(spans) };
   });
 }
@@ -931,7 +958,7 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
             { key: "rank", label: "순위", type: "num" },
             { key: "cur_prc", label: "현재가", type: "num" },
             { key: "flu_rt", label: "등락률", type: "num" },
-            { key: "netEok", label: `${span}일 순매수(억)`, type: "signed" },
+            { key: "netEok", label: `${span === 1 ? "당일" : `${span}일`} 순매수(억)`, type: "signed" },
           ],
           exchange: false,
           /*

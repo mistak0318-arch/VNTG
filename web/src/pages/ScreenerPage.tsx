@@ -270,6 +270,18 @@ function cell(value: unknown, type?: string): { text: string; cls: string } {
 const RANK_COLS = new Set(["now_rank", "pred_rank", "rank", "prev_rank", "rank_chg"]);
 
 /**
+ * 줄마다 얹는 수급의 기간 — **서버 `rankSpec.FLOW_SPANS` 와 같아야 한다.**
+ * 서버가 안 주는 기간을 켜면 그 칸은 영영 빈다.
+ *
+ * 당일은 2026-11-29 에 들어왔다 (벤티지: "당일 얼마나 많이 샀는지가 다음날 매수에
+ * 지표가 될 수 있으니깐"). 기본에도 넣는다 — 켜 달라고 한 것을 꺼 두고 내보낼 이유가 없다.
+ */
+const FLOW_SPAN_CHOICES = [1, 5, 10, 20];
+const FLOW_SPAN_DEFAULT = [1, 5, 10, 20];
+/** 1일은 「1일」보다 「당일」이 읽힌다 — 표 머리와 단추에 같은 말을 쓴다 */
+const spanLabel = (n: number) => (n === 1 ? "당일" : `${n}일`);
+
+/**
  * 시세분석 탭 (2026-09-02 개편).
  *
  * 벤티지: "시세분석에 위쪽에 이걸로 하자 — 거래대금 상위, 시가총액 상위,
@@ -447,13 +459,20 @@ export function ScreenerPage({
     try {
       const got = JSON.parse(localStorage.getItem("vntg.screener.flows") ?? "null") as unknown;
       if (Array.isArray(got)) {
-        const ok = got.filter((n): n is number => [5, 10, 20].includes(n as number));
-        if (ok.length > 0) return ok.sort((a, b) => a - b);
+        const ok = got.filter((n): n is number => FLOW_SPAN_CHOICES.includes(n as number));
+        /*
+         * **옛 기본값은 「고른 적 없음」으로 본다** (2026-11-29). 당일을 새로 넣었는데,
+         * 적어 둔 값이 정확히 옛 기본(5·10·20)이면 그건 사람이 고른 게 아니라 **그냥
+         * 기본값이 굳은 것**이다 — 그대로 두면 당일 칸이 안 보여서 「넣어 줬다」가
+         * 거짓말이 된다. 하나라도 손댄 흔적(다른 조합)이 있으면 그 뜻을 지킨다.
+         */
+        const isOldDefault = ok.length === 3 && [5, 10, 20].every((n) => ok.includes(n));
+        if (ok.length > 0 && !isOldDefault) return ok.sort((a, b) => a - b);
       }
     } catch {
       /* 저장된 게 깨졌으면 기본 */
     }
-    return [5, 10, 20];
+    return [...FLOW_SPAN_DEFAULT];
   });
   /**
    * 주포를 **셋으로 펼쳐 보나** — 투신·연기금·사모 (벤티지 "기관은 주포순이니까 연기금,
@@ -770,7 +789,7 @@ export function ScreenerPage({
       key: `f_${sub.key}_${span}`,
       sub: sub.key,
       span,
-      label: `${sub.label} ${span}일`,
+      label: `${sub.label} ${spanLabel(span)}`,
     })),
   );
   const flowOf = (r: { flow?: Record<string, FlowSum> }, sub: keyof Omit<FlowSum, "days">, span: number) => {
@@ -837,9 +856,15 @@ export function ScreenerPage({
           : [{ kind: "tri", sub }],
       )
     : FLOW_COLS.map((col): FlowView => ({ kind: "col", col }));
-  /** 5·10·20일 부호 셋 — 「+ + −」. 모르면 「·」 */
+  /**
+   * 켜 둔 기간의 **부호들** — 「+ + −」. 모르면 「·」.
+   *
+   * ⚠️ 예전엔 `[5, 10, 20]` 이 박혀 있어서 **켜고 끈 기간을 안 따라갔다.** 당일을 넣으면서
+   * (2026-11-29) 드러났다 — 당일만 켜 둬도 접힌 칸은 5·10·20 을 보여 줬을 것이다.
+   * 펼친 칸과 접힌 칸이 다른 말을 하면 접는 뜻이 없다.
+   */
   const signTriple = (r: { flow?: Record<string, FlowSum> }, sub: keyof Omit<FlowSum, "days">) =>
-    [5, 10, 20].map((span) => {
+    flowSpans.map((span) => {
       const { v } = flowOf(r, sub, span);
       return { span, v, s: v == null ? "·" : v > 0 ? "+" : v < 0 ? "−" : "0" };
     });
@@ -1351,7 +1376,7 @@ export function ScreenerPage({
           <span className="scr-page-k" title="줄마다 붙는 외국인·주포 순매수를 며칠 더할지 — 전종목 원장에서, 조회 0회">
             수급
           </span>
-          {[5, 10, 20].map((n) => (
+          {FLOW_SPAN_CHOICES.map((n) => (
             <button
               key={n}
               className={`filter-btn ${flowSpans.includes(n) ? "active" : ""}`}
@@ -1369,9 +1394,13 @@ export function ScreenerPage({
                   /* 저장 못 해도 이번 세션에는 바뀐다 */
                 }
               }}
-              title="켜고 끕니다 — 주체마다 이 기간 칸이 붙습니다"
+              title={
+                n === 1
+                  ? "켜고 끕니다 — 가장 최근 거래일 하루치입니다. 오늘 수급은 마감 뒤 정리(16시쯤)에 들어옵니다"
+                  : "켜고 끕니다 — 주체마다 이 기간 칸이 붙습니다"
+              }
             >
-              {n}일
+              {spanLabel(n)}
             </button>
           ))}
           <button
@@ -2242,7 +2271,7 @@ export function ScreenerPage({
                               <td
                                 key={`c_${v.sub.key}`}
                                 className="num num-narrow scr-tri"
-                                title={`${tri.map((x) => `${x.span}일 ${eokSigned(x.v)}`).join(" · ")} — 눌러서 펼치기`}
+                                title={`${tri.map((x) => `${spanLabel(x.span)} ${eokSigned(x.v)}`).join(" · ")} — 눌러서 펼치기`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleSub(v.sub.key);
