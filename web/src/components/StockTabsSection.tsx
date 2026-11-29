@@ -10,7 +10,6 @@ import { type PeriodReturns } from "./CompanySnapshot";
 import { InvestorTrendTable } from "./InvestorTrendTable";
 import { NewsDisclosurePanel } from "./NewsDisclosurePanel";
 import { WhenNear } from "./WhenNear";
-import { BuzzSheet } from "./BuzzSheet";
 import { OpinionPanel } from "./OpinionPanel";
 import { ReportsPanel } from "./ReportsPanel";
 import { RawJson } from "./RawJson";
@@ -176,7 +175,6 @@ export function StockTabsSection({
   };
   const [editTabs, setEditTabs] = useState(false);
   /* 뉴스·공시 탭에서 띄우는 텔레그램 창 (2026-10-14) */
-  const [buzzOpen, setBuzzOpen] = useState(false);
   /*
    * **차트만 — 화면 높이를 따라간다** (2026-10-13 — 벤티지: "차트만 메뉴 들어가니까
    * 위에가 폭이 너무 없어서 좀 답답해 보인다").
@@ -583,34 +581,19 @@ export function StockTabsSection({
           이고 텔레그램은 **먼저 도는 말**이라, 둘을 따로 찾아다니면 어느 쪽이 먼저였는지를
           못 본다. 그게 이 종목을 보는 사람이 제일 알고 싶은 것인데.
 
-          화면은 이미 있다(`BuzzSheet` — 방·시각·원문까지). 띄워서 겹친다 — 10/14 에
-          뒤로가기가 겹친 시트를 한 겹씩 닫게 고쳐서 이제 안전하다.
+          ⚠️ 처음엔 **띄우는 시트**(`BuzzSheet`)를 여는 단추로 붙였다. 2026-11-30 에 걷었다 —
+          벤티지: "텔레그램 찾아보기 저거는 없어도 되지 않을까 싶다, 굳이 따로 둬야 되지
+          않아도 싶어." 같은 물음에 한 겹을 더 띄우고 있었고, 그 시트 안에도 뉴스 탭이 있어
+          **같은 목록이 두 군데**였다. 이제 패널 안 칩 하나다(뉴스·텔레그램·공시).
+          시트는 조회순위(`BuzzBadge`)에서 그대로 쓴다.
         */}
-        {tab === "feed" && (
-          <>
-            <button type="button" className="filter-btn sb-buzz" onClick={() => setBuzzOpen(true)}>
-              📨 텔레그램에서 「{name}」 찾아보기
-            </button>
-            <NewsDisclosurePanel code={code} name={name} />
-          </>
-        )}
+        {tab === "feed" && <NewsDisclosurePanel code={code} name={name} />}
         {tab === "finance" && <CompanyPanel code={code} name={name} info={info} returns={returns} />}
         {tab === "etf" && <EtfPanel code={code} onSelectStock={onSelectStock} />}
         {tab === "board" && <StockBoardPanel code={code} />}
         {tab === "raw" && <RawJson data={{ info, investorChart, daily }} />}
       </div>
 
-      {buzzOpen && (
-        <BuzzSheet
-          code={code}
-          name={name}
-          onClose={() => setBuzzOpen(false)}
-          onSelectStock={(c, n) => {
-            setBuzzOpen(false);
-            onSelectStock?.(c, n);
-          }}
-        />
-      )}
     </div>
   );
 }

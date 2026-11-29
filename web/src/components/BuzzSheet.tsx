@@ -17,6 +17,81 @@ import { MsgText } from "./MsgText";
  *
  * 종목 상세 시트와 같은 `overlay`/`sheet` 판이라 폰 뒤로가기로 닫힌다(`useSheetBack`).
  */
+/** 「N분 전」 — 시트와 종목 상세가 같은 말을 쓴다 */
+function stamp(at: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at;
+  const mins = Math.round((Date.now() - d.getTime()) / 60_000);
+  if (mins < 60) return `${Math.max(mins, 0)}분 전`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)}시간 전`;
+  return d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+const openOutside = (url: string) => window.open(url, "_blank", "noopener");
+
+/** 조회순위 시트가 주는 텔레그램 줄 하나 */
+export type BuzzTgRow = BuzzDetail["tg"][number];
+
+/**
+ * **종목을 말한 채널 글 목록** (2026-11-30 — 조회순위 시트에서 빼냈다).
+ *
+ * 종목 상세의 「뉴스·공시」 탭이 **같은 목록**을 그린다(벤티지: "뉴스, 텔레그램, 공지 이
+ * 순서대로 … 텔레그램 찾아보기 저거는 없어도 되지 않을까"). 띄우는 시트와 탭 안이 각자
+ * 그리면 접기·시각 표기가 금세 갈린다 — 그릴 자리는 여기 하나다.
+ */
+export function BuzzTgList({ rows, days }: { rows: BuzzTgRow[]; days: number }) {
+  /** 펼친 글 */
+  const [openTg, setOpenTg] = useState<Set<string>>(new Set());
+  if (rows.length === 0) {
+    return (
+      <div className="pt-n buzz-empty">
+        {days === 1 ? "24시간" : `${days}일`} 안에 이 종목을 말한 채널 글이 없습니다.
+      </div>
+    );
+  }
+  return (
+    <ul className="buzz-list">
+      {rows.map((h) => {
+        const k = `${h.channelId}:${h.messageId}`;
+        const open = openTg.has(k);
+        return (
+          <li
+            key={k}
+            className={`buzz-item${open ? " open" : ""}`}
+            onClick={() =>
+              setOpenTg((s) => {
+                const n = new Set(s);
+                if (n.has(k)) n.delete(k);
+                else n.add(k);
+                return n;
+              })
+            }
+            title={open ? "접기" : "펼치기"}
+          >
+            <div className="buzz-meta pt-n">
+              <b>{h.channelName}</b> · {stamp(h.at)}
+              {h.link && (
+                <button
+                  className="buzz-ext"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openOutside(h.link);
+                  }}
+                  title="텔레그램에서 열기"
+                >
+                  ↗
+                </button>
+              )}
+            </div>
+            {/* 접혀 있으면 앞 두 줄만 — 펼치면 전문 */}
+            <MsgText text={h.text} className={`buzz-tg-text${open ? "" : " clamp"}`} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function BuzzSheet({
   code,
   name,
@@ -36,8 +111,6 @@ export function BuzzSheet({
   const [reading, setReading] = useState<NewsItem | null>(null);
   const [body, setBody] = useState<{ link: string; text: string; reason?: string } | null>(null);
   const [bodyLoading, setBodyLoading] = useState(false);
-  /** 펼친 텔레그램 글 */
-  const [openTg, setOpenTg] = useState<Set<string>>(new Set());
 
   /* 폰 뒤로가기 = 닫기 (읽던 기사도 함께). 「‹ 목록」 단추가 따로 있다 */
   useSheetBack(true, onClose);
@@ -72,17 +145,6 @@ export function BuzzSheet({
       alive = false;
     };
   }, [reading]);
-
-  const stamp = (at: string): string => {
-    const d = new Date(at);
-    if (Number.isNaN(d.getTime())) return at;
-    const mins = Math.round((Date.now() - d.getTime()) / 60_000);
-    if (mins < 60) return `${Math.max(mins, 0)}분 전`;
-    if (mins < 24 * 60) return `${Math.floor(mins / 60)}시간 전`;
-    return d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  };
-
-  const openOutside = (url: string) => window.open(url, "_blank", "noopener");
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -199,50 +261,7 @@ export function BuzzSheet({
                 </ul>
               ))}
 
-            {tab === "tg" &&
-              (data.tg.length === 0 ? (
-                <div className="pt-n buzz-empty">{days === 1 ? "24시간" : `${days}일`} 안에 이 종목을 말한 채널 글이 없습니다.</div>
-              ) : (
-                <ul className="buzz-list">
-                  {data.tg.map((h) => {
-                    const k = `${h.channelId}:${h.messageId}`;
-                    const open = openTg.has(k);
-                    return (
-                      <li
-                        key={k}
-                        className={`buzz-item${open ? " open" : ""}`}
-                        onClick={() =>
-                          setOpenTg((s) => {
-                            const n = new Set(s);
-                            if (n.has(k)) n.delete(k);
-                            else n.add(k);
-                            return n;
-                          })
-                        }
-                        title={open ? "접기" : "펼치기"}
-                      >
-                        <div className="buzz-meta pt-n">
-                          <b>{h.channelName}</b> · {stamp(h.at)}
-                          {h.link && (
-                            <button
-                              className="buzz-ext"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openOutside(h.link);
-                              }}
-                              title="텔레그램에서 열기"
-                            >
-                              ↗
-                            </button>
-                          )}
-                        </div>
-                        {/* 접혀 있으면 앞 두 줄만 — 펼치면 전문 */}
-                        <MsgText text={h.text} className={`buzz-tg-text${open ? "" : " clamp"}`} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              ))}
+            {tab === "tg" && <BuzzTgList rows={data.tg} days={days} />}
           </>
         )}
       </div>

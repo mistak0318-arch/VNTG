@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type DisclosureItem, type NewsItem, type KrxNotice, type KrxNoticeKind, KRX_KIND_LABEL, krxViewerUrl, type NoticeCategory, NOTICE_CATEGORY_LABEL, noticeCategory } from "../api";
+/* 텔레그램 목록은 조회순위 시트가 쓰던 것을 그대로 — 두 군데서 그리면 갈린다 (2026-11-30) */
+import { BuzzTgList } from "./BuzzSheet";
+import { useBuzzDays } from "./BuzzBadge";
+import { api, type BuzzDetail, type DisclosureItem, type NewsItem, type KrxNotice, type KrxNoticeKind, KRX_KIND_LABEL, krxViewerUrl, type NoticeCategory, NOTICE_CATEGORY_LABEL, noticeCategory } from "../api";
 
 /**
  * 뉴스 + 공시 패널.
@@ -22,7 +25,7 @@ function fmtYmd(ymd: string): string {
   return `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}`;
 }
 
-export function NewsList({ query }: { query: string }) {
+export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 세대 — 바뀌면 다시 받는다 */ gen?: number }) {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [counts, setCounts] = useState<{ major: number; all: number } | null>(null);
   const [scope, setScope] = useState<"major" | "all">("major");
@@ -74,7 +77,7 @@ export function NewsList({ query }: { query: string }) {
     return () => {
       cancelled = true;
     };
-  }, [asked, query, scope]);
+  }, [asked, query, scope, gen]);
 
   // 필터 토글은 로딩 중에도 계속 보여야 화면이 덜컹거리지 않는다
   const filterRow = (
@@ -141,7 +144,7 @@ export function NewsList({ query }: { query: string }) {
  * KRX(KIND) 공시 — DART 위에 (2026-09-10 — 벤티지 "우리 KRX 공시는 안 받아오나?"). 시장조치
  * (공매도 과열·투자경고…)는 여기만 있다. 종류 꼬리표를 달고, 시장조치는 붉게.
  */
-function KrxList({ code, cat }: { code: string; cat: NoticeCategory | "all" }) {
+function KrxList({ code, cat, gen = 0 }: { code: string; cat: NoticeCategory | "all"; gen?: number }) {
   const [items, setItems] = useState<KrxNotice[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -153,7 +156,7 @@ function KrxList({ code, cat }: { code: string; cat: NoticeCategory | "all" }) {
     return () => {
       alive = false;
     };
-  }, [code]);
+  }, [code, gen]);
   if (!items || items.length === 0) return null;
   const measure = (k: KrxNoticeKind) => !["company", "market", "release"].includes(k);
   const shown = items.filter((n) => cat === "all" || noticeCategory(n.title, n.by) === cat);
@@ -187,7 +190,7 @@ function KrxList({ code, cat }: { code: string; cat: NoticeCategory | "all" }) {
   );
 }
 
-export function DisclosureList({ code }: { code: string }) {
+export function DisclosureList({ code, gen = 0 }: { code: string; /** 새로고침 세대 */ gen?: number }) {
   const [items, setItems] = useState<DisclosureItem[]>([]);
   /* 분류 칩 (2026-09-10 — 벤티지 "종류별로 나와 있는 카테고리 … 실적이랑 시장조치랑") */
   const [cat, setCat] = useState<NoticeCategory | "all">("all");
@@ -218,7 +221,7 @@ export function DisclosureList({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, gen]);
 
   if (loading) return <div className="empty">공시 불러오는 중...</div>;
   if (error) return <div className="error-banner">{error}</div>;
@@ -233,7 +236,7 @@ export function DisclosureList({ code }: { code: string }) {
         </button>
       ))}
     </div>
-    <KrxList code={code} cat={cat} />
+    <KrxList code={code} cat={cat} gen={gen} />
     {items.length === 0 && <div className="empty">최근 DART 공시가 없습니다. (ETF·ETN 등은 DART 대상이 아닙니다)</div>}
     {dartShown.length > 0 && <div className="feed-sub-h">DART 공시</div>}
     <div className="feed-list">
@@ -251,47 +254,95 @@ export function DisclosureList({ code }: { code: string }) {
   );
 }
 
-/** 종목 상세용 — 뉴스/공시를 좌우(PC) 또는 서브탭(모바일)으로 */
+/**
+ * 종목 상세의 「뉴스·공시」 탭 — **뉴스 · 텔레그램 · 공시** 한 줄 (2026-11-30).
+ *
+ * 벤티지: "뉴스, 텔레그램, 공지 이 순서대로 나열하게 해주고, 뭐 텔레그램 찾아보기 저거는
+ * 없어도 되지 않을까 … 새로고침 하나 둔 다음에 갱신해서 볼 수 있는 구조로 가자고"
+ *
+ * 텔레그램은 **따로 띄우는 시트**였다(「텔레그램에서 「○○」 찾아보기」 단추). 같은 물음
+ * (「이 종목에 무슨 말이 도나」)인데 한 겹을 더 띄워야 했고, 띄운 시트 안에도 뉴스 탭이
+ * 있어서 **같은 목록이 두 군데**였다. 단추를 걷고 칩 하나로 들인다. 목록 자체는 시트가
+ * 쓰던 `BuzzTgList` 그대로다 — 새로 그리면 접기·시각 표기가 갈린다.
+ *
+ * ⚠️ **PC 좌우 두 칸(뉴스 | 공시)을 걷었다.** 셋이 되면 세 칸은 좁고, 무엇보다 폭에 따라
+ * 구조가 갈리면 「텔레그램 칩이 PC 에만 없다」가 된다. 한 줄로 두 폭을 같이 쓴다.
+ *
+ * 새로고침은 **세대 번호**(`gen`)를 올린다 — 세 목록이 각자 자기 조회를 다시 한다.
+ */
 export function NewsDisclosurePanel({ code, name }: { code: string; name: string }) {
-  const [sub, setSub] = useState<"news" | "disclosure">("news");
-  const [wide, setWide] = useState(() => window.matchMedia("(min-width:900px)").matches);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width:900px)");
-    const handler = (e: MediaQueryListEvent) => setWide(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  if (wide) {
-    return (
-      <div className="feed-two-col">
-        <section>
-          <h3 className="feed-heading">뉴스</h3>
-          <NewsList query={name} />
-        </section>
-        <section>
-          <h3 className="feed-heading">공시 (DART)</h3>
-          <DisclosureList code={code} />
-        </section>
-      </div>
-    );
-  }
+  const [sub, setSub] = useState<"news" | "tg" | "disclosure">("news");
+  /** 누를 때마다 +1 — 아래 세 목록의 조회 의존성에 들어간다 */
+  const [gen, setGen] = useState(0);
 
   return (
     <div>
-      <div className="filter-row">
-        <button className={`filter-btn ${sub === "news" ? "active" : ""}`} onClick={() => setSub("news")}>
-          뉴스
-        </button>
+      <div className="filter-row nd-subs">
+        {([
+          { k: "news" as const, label: "뉴스" },
+          { k: "tg" as const, label: "텔레그램" },
+          { k: "disclosure" as const, label: "공시" },
+        ]).map((b) => (
+          <button
+            key={b.k}
+            className={`filter-btn ${sub === b.k ? "active" : ""}`}
+            onClick={() => setSub(b.k)}
+          >
+            {b.label}
+          </button>
+        ))}
         <button
-          className={`filter-btn ${sub === "disclosure" ? "active" : ""}`}
-          onClick={() => setSub("disclosure")}
+          type="button"
+          className="filter-btn nd-reload"
+          onClick={() => setGen((g) => g + 1)}
+          title="지금 보고 있는 목록을 다시 받습니다"
         >
-          공시
+          ↻ 새로고침
         </button>
       </div>
-      {sub === "news" ? <NewsList query={name} /> : <DisclosureList code={code} />}
+      {sub === "news" && <NewsList query={name} gen={gen} />}
+      {sub === "tg" && <StockTelegram code={code} gen={gen} />}
+      {sub === "disclosure" && <DisclosureList code={code} gen={gen} />}
+    </div>
+  );
+}
+
+/**
+ * 이 종목을 말한 **채널 글** — 조회순위 시트와 **같은 목록**을 그린다.
+ *
+ * 되짚는 기간은 사람이 정해 둔 값(`useBuzzDays`)을 그대로 쓴다 — 버즈 배지·시트와 같은
+ * 눈금이라야 「시트에선 다섯 건인데 여기선 두 건」 같은 일이 안 생긴다.
+ */
+function StockTelegram({ code, gen }: { code: string; gen: number }) {
+  const days = useBuzzDays();
+  const [data, setData] = useState<BuzzDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!code) return;
+    let alive = true;
+    setData(null);
+    setError(null);
+    api
+      .rankBuzzDetail(code, days)
+      .then((d) => alive && setData(d))
+      .catch((e: Error) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [code, days, gen]);
+
+  if (error) return <div className="error">{error}</div>;
+  if (!data) return <div className="empty">채널 글 불러오는 중…</div>;
+  return (
+    <div>
+      {data.words.length > 0 && (
+        <div className="table-note">
+          「{data.words.join("」「")}」 가 들어간 글을 <b>{days === 1 ? "24시간" : `${days}일`}</b> 안에서
+          찾았습니다.
+        </div>
+      )}
+      <BuzzTgList rows={data.tg} days={days} />
     </div>
   );
 }
