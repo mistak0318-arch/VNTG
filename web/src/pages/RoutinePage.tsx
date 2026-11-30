@@ -254,7 +254,7 @@ export function RoutinePage() {
   const doneCount = dueItems.filter((i) => day?.checks[i.id]?.done).length;
 
   return (
-    <div className="rt">
+    <div className="rt-page">
       {/* ① 오늘의 한마디 — 달력 위 */}
       {day?.quote && (
         <div className="rt-quote">

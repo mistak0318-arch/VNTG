@@ -391,7 +391,7 @@ export function IntradayFlow({
             프리마켓
           </span>
         )}
-        <span className="intraday-session main" style={{ width: `${regularEnd - regularStart}%` }}>
+        <span className="intraday-session rgl" style={{ width: `${regularEnd - regularStart}%` }}>
           정규장
         </span>
         {hasAfter && (

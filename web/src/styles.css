@@ -3457,7 +3457,12 @@ body.col-resizing { user-select: none; cursor: col-resize; }
   text-overflow: clip;
   padding-inline: 3px;
 }
-.intraday-session.main {
+/*
+ * 수식어가 **`main` 이었다** (2026-11-30 저녁에 고침). 전역 `.main { flex: 1 }` 이
+ * 같이 걸려서 인라인 `width: %` 가 무시됐다 — 셋의 폭 합이 마침 100 이라 결과가
+ * 같았을 뿐, 프리장이 빠진 날이면 정규장 칸이 그 자리를 삼켰다.
+ */
+.intraday-session.rgl {
   color: var(--text);
 }
 
@@ -10801,7 +10806,8 @@ td .ov-g-sig { display: inline-block; vertical-align: middle; }
 .ob-qty.left b { text-align: right; padding-right: 0.3rem; }
 .ob-qty.right b { text-align: left; padding-left: 0.3rem; }
 /* 막대는 잔량 크기를 눈으로 보게 - 숫자만 있으면 비교가 안 된다 */
-.ob-bar { position: absolute; top: 2px; bottom: 2px; border-radius: 0.15rem; opacity: 0.28; }
+/* `display:block` 을 못 박아 둔다 — 전역 `.ask { display: flex }` 가 `.ob-bar.ask` 에 걸린다 */
+.ob-bar { position: absolute; top: 2px; bottom: 2px; border-radius: 0.15rem; opacity: 0.28; display: block; }
 .ob-bar.ask { right: 0; background: var(--blue); }
 .ob-bar.bid { left: 0; background: var(--red); }
 .ob-mid { height: 2px; background: var(--border); margin: 0.25rem 0; }
@@ -23575,7 +23581,12 @@ tr.gv-strong td:first-child { color: var(--text); }
    하루 루틴 (2026-11-30) — 명언 · 달력 · 그날의 목록
    ====================================================================== */
 
-.rt { padding-bottom: 24px; }
+/*
+ * ⚠️ 뿌리 클래스가 **`.rt` 였다** (2026-11-30 저녁에 고침). 해외 시세표의 실시간 체결 점이
+ * `.uw-live-dot.rt` 라, 이 한 줄의 `padding-bottom:24px` 이 6px 짜리 점에 붙어
+ * **세로로 늘어난 초록 타원**이 됐다. 두 글자 뿌리 클래스는 남의 수식어와 부딪친다.
+ */
+.rt-page { padding-bottom: 24px; }
 .rt-muted { color: var(--muted); }
 
 .rt-btn,
@@ -23900,7 +23911,8 @@ tr.gv-strong td:first-child { color: var(--text); }
    추적기 (2026-11-30) — 바구니별 성적을 나란히
    ====================================================================== */
 
-.tk { padding-bottom: 24px; }
+/* 뿌리는 `-page` 로 — 두 글자짜리 `.tk` 는 남의 수식어와 부딪칠 자리다 (위 `.rt-page` 주석) */
+.tk-page { padding-bottom: 24px; }
 .tk-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .tk-head h2 { margin: 0; font-size: 1.15rem; }
 .tk-sub { font-size: 0.82rem; color: var(--muted); }

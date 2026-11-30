@@ -90,7 +90,7 @@ export function TrackerPage() {
     : null;
 
   return (
-    <div className="tk">
+    <div className="tk-page">
       <div className="tk-head">
         <h2>추적기</h2>
         <span className="tk-sub">
