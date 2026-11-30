@@ -1380,7 +1380,8 @@ export function BoardPage({ onSelectStock }: { onSelectStock?: (c: string, n: st
                   {b.key === "investor" && <InvestorBlock key={code} code={code} />}
                   {b.key === "broker" && <BrokerFlowPanel key={code} code={code} />}
                   {b.key === "program" && <ProgramFlowPanel key={code} code={code} />}
-                  {b.key === "supply" && <SupplyDetailPanel key={code} code={code} />}
+                  {/* 고른 탭은 **칸(id)** 에 딸린다 — 종목을 넘겨도 그대로다 (2026-12-01) */}
+                  {b.key === "supply" && <SupplyDetailPanel key={code} code={code} cellKey={id} />}
                   {b.key === "opinion" && <OpinionPanel key={code} code={code} />}
                   {/* 뉴스는 종목명으로 찾는다 — 코드로는 기사 검색이 안 된다 */}
                   {b.key === "news" && <NewsList key={code} query={name || code} />}

@@ -526,11 +526,21 @@ export function StockDiscoveryPage({
         <Unveil ready={info != null} resetKey={code} bars={[64, 180, 40, 120]}>
           {/* ---------------- 종목 머리 ---------------- */}
           <section className="card sd-head">
+            {/*
+              ⚠️ **배너와 가격 머리맡은 이 줄에 들어오면 안 된다** (2026-12-01 — 벤티지:
+              "종목발굴에서 저거 배지때문에 UI깨진다").
+
+              `.sd-head-top` 은 `flex` 한 줄이다. 여기에 상태 배너(`공매도 과열종목`…)와
+              `PriceHeader` 를 같이 넣었더니 **둘이 나란히** 섰다 — 배너가 왼쪽 절반을
+              차지하고 가격표가 오른쪽으로 밀렸다. `align-items: center` 때문에 짧은 배너가
+              키 큰 가격표 한가운데 둥둥 떠서 왼쪽이 통째로 빈 자리가 됐다.
+
+              개별종목분석(`StockAnalysisPage`)은 처음부터 **세로 블록**에 뒀다. 같게 맞춘다 —
+              이 줄에는 별·슈퍼·단추만, 배너와 가격표는 각자 제 줄을 통째로 쓴다.
+            */}
             <div className="sd-head-top">
               <WatchStar code={code} />
-<SuperMark code={code} />
-              <StockStatusBanner code={code} compact />
-              <PriceHeader info={info} code={code} />
+              <SuperMark code={code} />
               <div className="sd-head-actions">
                 {signal && (
                   <span className={`sd-badge ${signal.level}`} title="신호등 — 자세한 것은 아래 「신호등」 탭">
@@ -548,6 +558,8 @@ export function StockDiscoveryPage({
                 />
               </div>
             </div>
+            <StockStatusBanner code={code} compact />
+            <PriceHeader info={info} code={code} />
           </section>
 
           {/*

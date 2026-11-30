@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, fmtNum, pickList, signClass, type RawRecord } from "../api";
 import { SortableTh, useSortableTable } from "../useSortableTable";
+import { winStore } from "../boardStore";
 import { toBusinessDay, TrendLineChart, type TrendSeries } from "./TrendLineChart";
 
 /** ka10008(외국인), ka10014(공매도), ka20068(대차) 공식 문서 기준 필드명 */
@@ -275,8 +276,49 @@ const SUB_TABS: { key: SubTab; label: string }[] = [
   { key: "lending", label: "대차잔고" },
 ];
 
-export function SupplyDetailPanel({ code }: { code: string }) {
-  const [sub, setSub] = useState<SubTab>("foreign");
+/**
+ * **고른 탭은 칸마다 남는다** (2026-12-01 — 벤티지: "보드에서 공매도 대차 카드 이렇게
+ * 3개 해놓고 각각 탭으로 쓰는데 새로운 종목 이동될때마다 모두 외국인 지분율 탭을
+ * 가리키네. 내가 한번 수정하면 고정되게끔 해줘 각 카드마다").
+ *
+ * 보드는 종목이 바뀌면 패널을 **새로 만든다**(`key={code}`). 데이터가 섞이지 않게 하려고
+ * 일부러 그렇게 둔 것이라 그 자체는 맞다 — 문제는 그때 **고른 탭까지 같이 날아간** 것이다.
+ * 같은 카드를 셋 띄워 외국인·공매도·대차를 나란히 보던 쓰임이 종목 한 번 넘길 때마다
+ * 무너졌다.
+ *
+ * 그래서 탭만 밖에 적어 둔다. 열쇠는 **칸의 인스턴스 id**(`supply`, `supply#2`…)다 —
+ * 종목이 아니라 **칸**에 딸린 성질이기 때문이다. 종목별로 적으면 종목마다 다른 탭이
+ * 열려서 「셋을 나란히」가 또 깨진다.
+ *
+ * 저장은 `winStore`(창별)다. 모니터마다 다른 배치를 띄우는 화면이라 창끼리 안 싸워야 한다.
+ * `cellKey` 가 없으면(보드 밖 — 개별종목분석 탭 등) 여태처럼 외국인부터다.
+ */
+const SUB_KEY = "vntg.board.supplyTab";
+
+function readSub(cellKey: string | undefined): SubTab {
+  if (!cellKey) return "foreign";
+  try {
+    const all = JSON.parse(winStore.get(SUB_KEY) ?? "{}") as Record<string, unknown>;
+    const v = all[cellKey];
+    return v === "short" || v === "lending" || v === "foreign" ? v : "foreign";
+  } catch {
+    return "foreign";
+  }
+}
+
+export function SupplyDetailPanel({ code, cellKey }: { code: string; cellKey?: string }) {
+  const [sub, setSubState] = useState<SubTab>(() => readSub(cellKey));
+  const setSub = (v: SubTab) => {
+    setSubState(v);
+    if (!cellKey) return;
+    try {
+      const all = JSON.parse(winStore.get(SUB_KEY) ?? "{}") as Record<string, string>;
+      all[cellKey] = v;
+      winStore.set(SUB_KEY, JSON.stringify(all));
+    } catch {
+      /* 못 적어도 이번 종목에서는 고른 탭 그대로 본다 */
+    }
+  };
   const [foreign, setForeign] = useState<RawRecord | null>(null);
   const [short, setShort] = useState<RawRecord | null>(null);
   const [lending, setLending] = useState<RawRecord | null>(null);
