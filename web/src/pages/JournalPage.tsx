@@ -527,6 +527,22 @@ export function JournalPage({
   const [sells, setSells] = useState<SellFill[]>([]);
   /** 종목 한 생애 — 산 날부터 판 날까지 (2026-11-30) */
   const [rounds, setRounds] = useState<StockRound[]>([]);
+  /**
+   * **계좌가 말하는 오늘** (2026-11-30) — 업노트 제목줄의 당일 손익·BALANCE.
+   *
+   * ⚠️ 오늘을 보고 있을 때만 받는다. 11/20 을 펴 놓고 오늘 잔고를 적으면 **그 날의
+   * 기록이 아니다.** 노트가 말하는 그날 실현 손익은 따로 있고(아래 `dayRealized`),
+   * 둘은 묻는 게 달라 자리도 다르다.
+   */
+  const [acct, setAcct] = useState<{
+    todayPnl: number | null;
+    todayRate: number | null;
+    totalPnl: number | null;
+    totalRate: number | null;
+    assets: number | null;
+  } | null>(null);
+  /** 계좌를 마지막으로 물은 시각 — 날짜를 오갈 때마다 TR 을 태우지 않는다 */
+  const acctAt = useRef(0);
   const [openRound, setOpenRound] = useState<string | null>(null);
   const [allRounds, setAllRounds] = useState(false);
   useEffect(() => {
@@ -552,7 +568,35 @@ export function JournalPage({
       .journalRounds(date)
       .then((r) => seq === posSeq.current && setRounds(r.rounds))
       .catch(() => seq === posSeq.current && setRounds([]));
+    /*
+     * 계좌는 **오늘**에만. 과거 날짜에 오늘 잔고를 적으면 그 날의 기록이 아니다.
+     *
+     * 그리고 **1분 안에는 다시 안 묻는다.** 달력에서 날짜를 오늘↔과거로 오갈 때마다
+     * 키움 TR 이 한 건씩 나가면, 노트를 뒤적이는 것만으로 조회 예산을 태운다.
+     */
+    if (date !== today()) {
+      setAcct(null);
+    } else if (Date.now() - acctAt.current > 60_000) {
+      acctAt.current = Date.now();
+      api
+        .journalHead()
+        .then((r) => seq === posSeq.current && setAcct(r))
+        .catch(() => {
+          if (seq !== posSeq.current) return;
+          /* 실패하면 다음 기회에 다시 — 1분을 기다리게 두지 않는다 */
+          acctAt.current = 0;
+          setAcct(null);
+        });
+    }
   }, [date]);
+
+  /**
+   * **노트가 말하는 그날 실현 손익** — 판 줄의 합. 조회가 0 이고 **과거 날짜에도 맞다.**
+   * 계좌가 말하는 당일 손익(`acct.todayPnl`)과 **다른 숫자**다: 저쪽은 들고 있는 것의
+   * 평가변동까지 포함한 오늘치고, 이건 그날 **판 것만**의 확정 손익이다. 한 줄에 섞으면
+   * 어느 쪽인지 사라지므로 자리를 나눠 적는다.
+   */
+  const dayRealized = sells.reduce((a, b) => a + b.pnl, 0);
 
   /**
    * **구간별 매매·수익 현황** (2026-11-27 — 벤티지: "밑에 내 매매 이거 의미가 뭐야? …
@@ -972,6 +1016,48 @@ export function JournalPage({
           <span className="jn-streak">
             연속 <b>{s.streak}</b>일 · 총 <b>{s.days}</b>일 기록
           </span>
+          {/*
+            **제목줄의 숫자** (2026-11-30 — 업노트 제목줄에 늘 당일 손익과 BALANCE 가 있었다).
+
+            둘은 **다른 숫자**다. 계좌 쪽은 들고 있는 것의 평가변동까지 포함한 오늘치고,
+            노트 쪽은 그날 **판 것만**의 확정 손익이다. 한 칸에 섞으면 어느 쪽인지 사라진다.
+            계좌 줄은 **오늘일 때만** 나온다 — 11/20 을 펴 놓고 오늘 잔고를 적을 수는 없다.
+          */}
+          {acct && (acct.todayPnl !== null || acct.assets !== null) && (
+            <span className="jn-acct" title="키움 계좌평가잔고(kt00018) — 당일 손익은 키움이 준 값 그대로입니다">
+              {acct.todayPnl !== null && (
+                <>
+                  오늘{" "}
+                  <b className={acct.todayPnl > 0 ? "positive" : acct.todayPnl < 0 ? "negative" : ""}>
+                    {acct.todayPnl > 0 ? "+" : ""}
+                    {Math.round(acct.todayPnl).toLocaleString("ko-KR")}원
+                    {acct.todayRate !== null ? ` (${acct.todayRate > 0 ? "+" : ""}${acct.todayRate.toFixed(2)}%)` : ""}
+                  </b>
+                </>
+              )}
+              {acct.assets !== null && (
+                <span className="pt-n">
+                  {" "}
+                  · 잔고 {Math.round(acct.assets).toLocaleString("ko-KR")}원
+                  {acct.totalPnl !== null
+                    ? ` (평가 ${acct.totalPnl > 0 ? "+" : ""}${Math.round(acct.totalPnl).toLocaleString("ko-KR")})`
+                    : ""}
+                </span>
+              )}
+            </span>
+          )}
+          {dayRealized !== 0 && (
+            <span
+              className="jn-acct note"
+              title="이 노트에 적은 매도 줄의 실현 손익 합계입니다 — 계좌의 당일 손익과 다른 숫자입니다"
+            >
+              이 날 실현{" "}
+              <b className={dayRealized > 0 ? "positive" : "negative"}>
+                {dayRealized > 0 ? "+" : ""}
+                {Math.round(dayRealized).toLocaleString("ko-KR")}원
+              </b>
+            </span>
+          )}
           {dirty && !saving && <span className="jn-dirty">● 편집 중</span>}
         </div>
 

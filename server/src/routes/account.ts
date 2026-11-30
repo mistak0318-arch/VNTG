@@ -163,6 +163,43 @@ export function createAccountRouter(client: KiwoomClient): Router {
     }
   });
 
+  /**
+   * **복기노트 제목줄용 네 숫자** (2026-11-30 — 업노트 제목줄의 당일 손익·BALANCE).
+   *
+   * `/holdings` 와 **같은 TR**(kt00018)이다. 창구를 따로 둔 까닭은 저쪽이 보유종목
+   * 목록까지 통째로 주기 때문이다 — 노트 제목줄은 숫자 넷이면 되는데 그걸 받자고
+   * 수십 줄을 끌고 올 이유가 없다. 조회 수는 같다(한 건).
+   *
+   * ⚠️ `tdy_lspft`(당일 손익)는 **키움이 직접 주는 값**이다. 우리가 평가손익에서
+   * 비용을 또 빼면 두 번 빠진다 — 2026-10 에 한 번 당한 자리라 손대지 않고 그대로 쓴다.
+   */
+  router.get("/journal-head", async (_req, res, next) => {
+    try {
+      const { data } = await client.request<Record<string, unknown>>(
+        ACNT_RESOURCE,
+        "kt00018",
+        { qry_tp: "1", dmst_stex_tp: "KRX" },
+      );
+      const shown = (await overlayNxtPrices(client, data)) as Record<string, unknown>;
+      const n = (v: unknown): number | null => {
+        const x = Number(String(v ?? "").replace(/[^0-9.+-]/g, ""));
+        return Number.isFinite(x) ? x : null;
+      };
+      res.json({
+        /** 당일 손익(원) — 키움이 준 그대로 */
+        todayPnl: n(shown.tdy_lspft),
+        todayRate: n(shown.tdy_lspft_rt),
+        /** 총평가손익(원) */
+        totalPnl: n(shown.tot_evlt_pl),
+        totalRate: n(shown.tot_prft_rt),
+        /** 추정 예탁자산 = 주식 + 예수금 */
+        assets: n(shown.prsm_dpst_aset_amt),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // 계좌평가잔고내역 (kt00018) - 보유종목 리스트 + 총평가/총손익
   router.get("/holdings", async (req, res, next) => {
     try {

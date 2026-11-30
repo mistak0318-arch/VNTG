@@ -858,6 +858,18 @@ export const api = {
   authTotpClear: () => deleteJson<AuthConfigView>("/api/auth/totp"),
   authTotpNow: () => getJson<{ code: string }>("/api/auth/totp/now"),
   accountSummary: () => getJson("/api/account/summary"),
+  /**
+   * 복기노트 제목줄 — 당일 손익·총평가손익·예탁자산 (2026-11-30).
+   * `holdings` 와 같은 TR 이지만 숫자 넷만 받는다.
+   */
+  journalHead: () =>
+    getJson<{
+      todayPnl: number | null;
+      todayRate: number | null;
+      totalPnl: number | null;
+      totalRate: number | null;
+      assets: number | null;
+    }>("/api/account/journal-head"),
   accountDeposit: () => getJson("/api/account/deposit"),
   holdings: () => getJson("/api/account/holdings"),
   /** 보유 집중도 — 업종·내 테마별 비중 (2026-08-27) */
