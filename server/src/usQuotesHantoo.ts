@@ -405,6 +405,17 @@ export async function hantooUsQuotes(symbols: string[]): Promise<Map<string, UsH
           error: null,
         });
       }
+      /*
+       * **안 돌아온 종목을 적는다** (2026-11-30). 요청은 성공했는데 그 종목 줄이 응답에
+       * 없거나 `last` 가 빈 경우다 — 11/30 의 일본 종목이 그랬다. 꼬리를 떼어 제대로
+       * 물었는데도 값이 안 왔고, **에러가 아니라 빈 응답**이라 로그에 한 줄도 안 남았다.
+       * 조용히 야후로 떨어지는 것이 이 버그가 오래 숨은 이유였으니, 여기서 드러낸다.
+       */
+      const blank = batch.filter((sym) => (out.get(sym)?.price ?? null) === null);
+      if (blank.length > 0) {
+        const where = blank.map((sym) => `${askOf(sym)?.excd ?? "?"}/${askOf(sym)?.symb ?? sym}`);
+        console.warn(`[usQuote] 한투가 값을 안 준 ${blank.length}종목 — ${where.join(" ")}`);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "조회 실패";
       for (const s of batch) {

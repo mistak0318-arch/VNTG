@@ -388,7 +388,42 @@ interface Quote {
   /** Yahoo 가 알려주는 **체결 시각**(ms). "이 값이 언제 것인가"의 답 */
   quotedAt: number | null;
   error: string | null;
+  /**
+   * **야후가 이미 주던 값들** (2026-11-30).
+   *
+   * 한투가 못 주는 종목(일본·유럽)은 여기로 떨어지는데, 그 줄은 **원화·52주·거래량·강도·봉이
+   * 통째로 비었다.** 「한국투자증권만 주는 값이라」라고 화면에 적어 뒀는데 — 절반만 맞았다.
+   * 원화(환율이 필요하다)와 체결강도는 정말 한투 것이지만, **시·고·저·52주·통화는 이
+   * 응답(`chart?range=1d&interval=1d`)의 `meta` 에 처음부터 들어 있었다.** 안 읽었을 뿐이다.
+   *
+   * 조회가 **하나도 안 는다** — 같은 응답에서 몇 칸 더 꺼내는 것이다.
+   */
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  base: number | null;
+  volume: number | null;
+  high52: number | null;
+  low52: number | null;
+  currency: string | null;
 }
+
+/** 값이 하나도 없는 시세 — 실패 줄을 만들 때 쓴다 */
+const EMPTY_QUOTE: Quote = {
+  price: null,
+  changeRate: null,
+  state: null,
+  quotedAt: null,
+  error: null,
+  open: null,
+  high: null,
+  low: null,
+  base: null,
+  volume: null,
+  high52: null,
+  low52: null,
+  currency: null,
+};
 
 async function quoteOne(symbol: string): Promise<Quote> {
   try {
@@ -405,15 +440,28 @@ async function quoteOne(symbol: string): Promise<Quote> {
             previousClose?: number;
             marketState?: string;
             regularMarketTime?: number;
+            regularMarketDayHigh?: number;
+            regularMarketDayLow?: number;
+            regularMarketVolume?: number;
+            fiftyTwoWeekHigh?: number;
+            fiftyTwoWeekLow?: number;
+            currency?: string;
           };
+          indicators?: { quote?: { open?: (number | null)[] }[] };
         }[];
       };
     };
-    const m = j.chart?.result?.[0]?.meta;
+    const r0 = j.chart?.result?.[0];
+    const m = r0?.meta;
     if (!m?.regularMarketPrice) {
-      return { price: null, changeRate: null, state: null, quotedAt: null, error: "시세 없음" };
+      return { ...EMPTY_QUOTE, error: "시세 없음" };
     }
     const prev = m.chartPreviousClose ?? m.previousClose ?? null;
+    /*
+     * 시가는 `meta` 에 없다 — 하루짜리 봉의 `indicators.quote[0].open` 첫 칸이 그것이다.
+     * 없으면 null 로 둔다. 시가가 없으면 화면이 봉을 안 그린다(없는 값을 지어내지 않는다).
+     */
+    const open = r0?.indicators?.quote?.[0]?.open?.find((x) => typeof x === "number") ?? null;
     return {
       price: m.regularMarketPrice,
       changeRate: prev ? ((m.regularMarketPrice - prev) / prev) * 100 : null,
@@ -421,10 +469,18 @@ async function quoteOne(symbol: string): Promise<Quote> {
       state: m.marketState ?? null,
       quotedAt: m.regularMarketTime ? m.regularMarketTime * 1000 : null,
       error: null,
+      open,
+      high: m.regularMarketDayHigh ?? null,
+      low: m.regularMarketDayLow ?? null,
+      base: prev,
+      volume: m.regularMarketVolume ?? null,
+      high52: m.fiftyTwoWeekHigh ?? null,
+      low52: m.fiftyTwoWeekLow ?? null,
+      currency: m.currency ?? null,
     };
   } catch {
     void recordApiCall("yahoo", "chart", "failed");
-    return { price: null, changeRate: null, state: null, quotedAt: null, error: "조회 실패" };
+    return { ...EMPTY_QUOTE, error: "조회 실패" };
   }
 }
 
@@ -699,7 +755,7 @@ function toExtra(h: {
   currency: string | null;
   country: string | null;
   flag: string | null;
-}) {
+}, source: "hantoo" | "yahoo" = "hantoo") {
   return {
     wonPrice: h.wonPrice,
     // 오늘이 평소보다 붐비는지. 100이면 어제와 같다
@@ -724,7 +780,13 @@ function toExtra(h: {
     currency: h.currency,
     country: h.country,
     flag: h.flag,
-    source: "hantoo" as const,
+    /*
+     * ⚠️ **출처는 받아서 적는다** (2026-11-30). 예전엔 `"hantoo"` 가 박혀 있었다 —
+     * 이 함수를 한투만 불렀기 때문이다. 이제 야후로 떨어진 줄도 여기를 지나므로,
+     * 박아 두면 **화면이 「몇 종목이 야후로 채워졌나」를 0 이라고 말한다.**
+     * 값이 왜 비는지 설명하던 그 문구가 통째로 거짓이 된다.
+     */
+    source,
   };
 }
 
@@ -826,19 +888,17 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
           });
         }
         quotes.set(sym, {
+          ...EMPTY_QUOTE,
           price: rc.price,
           changeRate: rc.rate,
           state: h.state,
-          quotedAt: null,
-          error: null,
         });
       } else {
         quotes.set(sym, {
+          ...EMPTY_QUOTE,
           price: h.price,
           changeRate: h.changeRate,
           state: h.state,
-          quotedAt: null,
-          error: null,
         });
       }
       extra.set(sym, toExtra(h));
@@ -866,7 +926,47 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
         return [sym, q] as const;
       }),
     );
-    for (const [sym, q] of got) quotes.set(sym, q);
+    for (const [sym, q] of got) {
+      quotes.set(sym, q);
+      /*
+       * **야후로 떨어진 줄도 봉을 그린다** (2026-11-30 — 벤티지: "일본종목들 아직도
+       * 이러네? 봉도 없고").
+       *
+       * 여태 이 자리는 `quotes` 만 채우고 `extra` 는 비워 뒀다. 그래서 한투가 못 주는
+       * 종목은 **시·고·저·52주·통화까지 통째로 빈칸**이었고, 화면은 그걸 「한국투자증권만
+       * 주는 값」이라고 설명했다 — 절반만 맞는 말이었다. 원화(환율이 필요하다)와
+       * 체결강도는 정말 한투 것이지만 나머지는 **야후 응답에 처음부터 있었다.**
+       *
+       * 한투가 이미 채운 줄은 건드리지 않는다(`extra.has`). 저쪽이 원화·강도까지 주므로
+       * 더 두껍다 — 야후로 덮으면 있던 값이 사라진다.
+       */
+      if (!extra.has(sym) && q.price !== null) {
+        extra.set(
+          sym,
+          toExtra({
+            wonPrice: null,
+            volume: q.volume,
+            /* 전일 거래량은 이 응답에 없다 — 거래량비는 못 낸다. 0 으로 세면 거짓이 된다 */
+            prevVolume: null,
+            pos52:
+              q.high52 !== null && q.low52 !== null && q.high52 > q.low52
+                ? ((q.price - q.low52) / (q.high52 - q.low52)) * 100
+                : null,
+            high52: q.high52,
+            low52: q.low52,
+            power: null,
+            base: q.base,
+            open: q.open,
+            high: q.high,
+            low: q.low,
+            state: q.state,
+            currency: q.currency,
+            country: null,
+            flag: null,
+          }, "yahoo"),
+        );
+      }
+    }
   }
 
   const evaluated = groups.map((g) => {
