@@ -26,6 +26,11 @@ export interface IntraFlowPoint {
   individual: number;
   foreign: number;
   institution: number;
+  /**
+   * 표본이 아니라 **마감 확정치로 못 박은 점** (2026-11-30). 화면이 세로 축을 잴 때 이 점을 뺀다 —
+   * 마감 구간이 장중 폭의 다섯 배면 낮의 흐름이 바닥에 깔려 안 보인다(벤티지: "잔물결이 작아보이긴 하는데").
+   */
+  fixed?: true;
 }
 
 export type FlowMarket = "01" | "02" | "03";
@@ -142,7 +147,7 @@ async function pinToConfirmed(date: string, pts: IntraFlowPoint[]): Promise<Intr
   const d = new Date(Date.now() + 9 * 3600_000);
   const now = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   const at = now > FUT_CLOSE ? FUT_CLOSE : now;
-  const fixed = { t: at, individual: fix.individual, foreign: fix.foreign, institution: fix.institution };
+  const fixed = { t: at, individual: fix.individual, foreign: fix.foreign, institution: fix.institution, fixed: true as const };
   /* 같은 분(또는 그보다 이른 시각)이면 **덧붙이지 않고 갈아끼운다** — 같은 `t` 가 둘이면 간격 계산이 0 분을 본다 */
   return at > tail.t ? [...pts, fixed] : [...pts.slice(0, -1), { ...fixed, t: tail.t }];
 }

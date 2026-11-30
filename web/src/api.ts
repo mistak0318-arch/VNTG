@@ -2768,6 +2768,8 @@ export interface IntraFlowPoint {
   individual: number;
   foreign: number;
   institution: number;
+  /** 표본이 아니라 마감 확정치로 못 박은 점 — 세로 축을 잴 때 뺀다 (2026-11-30) */
+  fixed?: true;
 }
 
 /**
