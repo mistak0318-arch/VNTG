@@ -58,31 +58,51 @@ async function loadSamples(date: string): Promise<SampleFile> {
   return f;
 }
 
+/**
+ * **표본을 어디서 끊나** (2026-11-30 — 벤티지: "선물은 4시 10분에 끝나잖아 마지막까지. 안 받아온게 문제 아냐?").
+ *
+ * 맞았다. 15:40 에 손을 떼고 있었다. 그날 선물 곡선은 외국인 **+725** 로 끝났는데 바로 아래 확정 일별 수급은
+ * **-13,386** 이었다 — 규모가 네 배, 부호가 반대. **마지막 30분을 통째로 안 받은 것**이다.
+ *
+ * - **주식(01·02)은 15:40 그대로.** 그 뒤 값은 애프터가 섞인다 — 판정은 정규장 기준이라는 결정(09-16)을 따른다.
+ * - **선물(03)은 17:00 까지.** 주간거래가 16:10 에 끝나고 네이버가 ±10분 늦으니 여유를 둔다. 10분에 한 점이라
+ *   늘어나는 네이버 호출은 하루 여덟 건뿐이다.
+ */
+const SAMPLE_TO = { 주식: 15 * 60 + 40, 선물: 17 * 60 } as const;
+
 /** 시황 flow 섹션의 오늘 누적을 한 점 적는다 — 스케줄러가 장중 2분마다 부른다. 같은 분이면 안 적는다 */
 export async function sampleIntradayFlow(client: KiwoomClient): Promise<void> {
   const d = new Date(Date.now() + 9 * 3600_000);
   const minute = d.getUTCHours() * 60 + d.getUTCMinutes();
-  if (minute < 9 * 60 || minute > 15 * 60 + 40) return;
+  if (minute < 9 * 60 || minute > SAMPLE_TO.선물) return;
+  const date = d.toISOString().slice(0, 10).replace(/-/g, "");
+  const t = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  const srcs: [FlowMarket, { individual: number; foreign: number; institution: number }][] = [];
+
   /*
    * `force` 로 **지금 값**을 받는다 (2026-09-21 회귀 점검 🟡). flow 섹션 TTL 이 60초라 2분 주기에서는 늘 만료
    * 상태인데, `getSection` 은 만료면 **옛 값을 주고 뒤에서 갱신**한다 — 그래서 찍히는 점이 늘 한 회차(2분) 늦었다.
    * 어차피 만료라 갱신 조회는 나가고 있었으니 호출 수는 그대로고, 값만 제 시각 것이 된다.
+   *
+   * ⚠️ 15:40 이 넘으면 **키움은 아예 안 부른다** — 선물 때문에 창을 늘린 것이지 주식 조회를 늘린 게 아니다.
    */
-  const flow = (await getSection("flow", client, { force: true })).data as MarketFlow | null;
-  if (!flow) return;
-  const date = d.toISOString().slice(0, 10).replace(/-/g, "");
-  const t = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-  const f = await loadSamples(date);
-  let changed = false;
-  /* K200 선물(03)은 네이버 새 API(오늘 누적, 억원) — 같은 박자로 한 점 */
+  if (minute <= SAMPLE_TO.주식) {
+    const flow = (await getSection("flow", client, { force: true })).data as MarketFlow | null;
+    if (flow) srcs.push(["01", flow.kospi], ["02", flow.kosdaq]);
+  }
+
+  /* K200 선물(03)은 네이버 새 API(오늘 누적, 억원) */
   /*
    * 선물은 **5분에 한 번만** (2026-09-21 회귀 점검 🟡). 2분마다 부르면 네이버 호출이 하루 200회가 넘는다 —
    * 응답이 100바이트라도 차단 위험은 횟수에 붙는다. 곡선은 5분 간격이면 충분히 읽힌다.
    */
   const fut = d.getUTCMinutes() % 5 === 0 ? await futuresFlow(1).catch(() => []) : [];
   const futToday = fut.length > 0 && fut[fut.length - 1].date.replace(/-/g, "") === date ? fut[fut.length - 1] : null;
-  const srcs: [FlowMarket, { individual: number; foreign: number; institution: number }][] = [["01", flow.kospi], ["02", flow.kosdaq]];
   if (futToday) srcs.push(["03", futToday]);
+  if (srcs.length === 0) return;
+
+  const f = await loadSamples(date);
+  let changed = false;
   for (const [m, src] of srcs) {
     const arr = f[m] ?? (f[m] = []);
     const last = arr[arr.length - 1];
@@ -101,13 +121,41 @@ export async function sampleIntradayFlow(client: KiwoomClient): Promise<void> {
   }
 }
 
+/** 선물 주간거래 마감 — 마지막 점을 여기보다 뒤로 밀지 않는다 */
+const FUT_CLOSE = "16:10";
+
+/**
+ * **곡선의 끝을 확정치에 못 박는다** (2026-11-30).
+ *
+ * 창을 17:00 까지 늘렸어도 표본은 10분에 한 점이고 네이버는 ±10분 늦다 — 마지막 점이 그날 확정치와
+ * 어긋날 자리가 남는다. 그런데 바로 아래 「투자자별 순매수」가 **같은 값**을 적는다. 둘이 다르면
+ * 화면이 자기모순이다. 표본의 끝과 확정치가 다르면 **확정치를 마지막 점으로 붙인다** — 곡선은 늘
+ * 아래 숫자에서 끝난다. 호출은 안 는다(`futuresFlow` 는 5분 캐시, 시트가 어차피 부른다).
+ */
+async function pinToConfirmed(date: string, pts: IntraFlowPoint[]): Promise<IntraFlowPoint[]> {
+  const tail = pts[pts.length - 1];
+  if (!tail) return pts;
+  const days = await futuresFlow(1).catch(() => []);
+  const fix = days[days.length - 1];
+  if (!fix || fix.date !== date) return pts;
+  if (fix.individual === tail.individual && fix.foreign === tail.foreign && fix.institution === tail.institution) return pts;
+  const d = new Date(Date.now() + 9 * 3600_000);
+  const now = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  const at = now > FUT_CLOSE ? FUT_CLOSE : now;
+  const fixed = { t: at, individual: fix.individual, foreign: fix.foreign, institution: fix.institution };
+  /* 같은 분(또는 그보다 이른 시각)이면 **덧붙이지 않고 갈아끼운다** — 같은 `t` 가 둘이면 간격 계산이 0 분을 본다 */
+  return at > tail.t ? [...pts, fixed] : [...pts.slice(0, -1), { ...fixed, t: tail.t }];
+}
+
 /** 오늘(없으면 가장 최근 닷새 안) 표본 — 시간 오름차순 */
 async function sampledFlow(sosok: FlowMarket): Promise<{ date: string; points: IntraFlowPoint[] }> {
   for (let back = 0; back < 5; back++) {
     const ymd = kstDate(back);
     const f = await loadSamples(ymd);
     const pts = f[sosok] ?? [];
-    if (pts.length > 0) return { date: `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`, points: pts };
+    if (pts.length === 0) continue;
+    const date = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+    return { date, points: sosok === "03" ? await pinToConfirmed(date, pts) : pts };
   }
   return { date: "", points: [] };
 }

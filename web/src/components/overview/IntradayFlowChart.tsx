@@ -8,7 +8,8 @@ import { api, type IntraFlowPoint } from "../../api";
  * 선 세 개(개인·외국인·기관)의 **모양 자체가 장중 수급 변화**다 — 오전에 팔던
  * 외국인이 오후에 돌아섰는지가 이 그림 하나로 보인다.
  *
- * 코스피(01)·코스닥(02)은 억원, K200 선물(03)은 계약.
+ * 셋 다 **억원**이다 — 선물이 계약이던 건 옛 네이버 표 시절이고, 2026-09-18 새 API 부터 억원이다.
+ * 출처도 갈린다: 코스피·코스닥은 **키움** flow 섹션, 선물은 **네이버** FUT/trend.
  * 색은 사용자 지정(2026-08-26): 외국인 빨강 · 기관 찐한 노랑 · 개인 초록 —
  * 처음엔 국내 관행(외국인 파랑)으로 했는데 「색이 낯설다」고 해서 바꿨고,
  * 기관 주황은 빨강과 겹쳐 보여서 노랑으로 확정.
@@ -95,20 +96,39 @@ export function IntradayFlowChart({
    * 같은 −2,661 로 보이기 때문이다. 그 차이를 읽으라고 그림을 그려 놓고, 정작 읽는 일은
    * 사람에게 맡겨 두고 있었다.
    *
-   * **최근 20분의 변화**로 가른다(2분 간격이라 10칸). 누적의 부호가 아니라 **그 창에서
-   * 늘었나 줄었나**다 — 누적이 −2,661 이어도 그 사이에 샀으면 「매수 ↑」가 맞다.
+   * **최근 20분쯤의 변화**로 가른다. 누적의 부호가 아니라 **그 창에서 늘었나 줄었나**다 —
+   * 누적이 −2,661 이어도 그 사이에 샀으면 「매수 ↑」가 맞다.
    *
-   * ⚠️ 문턱은 **비율**로 잡는다. 고정 숫자를 쓰면 코스닥에서 늘 「주춤」이 되고, 선물은
-   * 단위가 계약이라 아예 뜻이 달라진다. 오늘 곡선이 닿은 최대폭의 3% 면 어느 시장에서든
-   * 「움직였다」고 할 만하다.
+   * ⚠️ **「10칸 뒤 = 20분」이 거짓말이었다** (2026-11-30). 2분 간격은 2026-09-18 에 닫힌 네이버
+   * Time 표 시절 얘기다. 지금은 우리가 찍는 표본이라 **선물은 10분에 한 점**이고(스케줄러 2분 ×
+   * 분%5), 값이 안 바뀌면 점을 아예 안 찍어서 간격이 들쭉날쭉하다. 그래서 「최근 20분 +1,017」이
+   * 「누적 +725」보다 큰 화면이 나왔다 — 실제로는 100분이 넘는 구간이었다.
+   * **점의 시각(`t`)에서 직접 잰다** — 20분을 넘기는 첫 점까지 물러나고, 적는 분수는 그 실측값이다.
+   *
+   * ⚠️ 문턱은 **비율**로 잡는다. 고정 숫자를 쓰면 코스닥에서 늘 「주춤」이 된다. 오늘 곡선이 닿은
+   * 최대폭의 3% 면 어느 시장에서든 「움직였다」고 할 만하다.
    */
-  const back = Math.min(pts.length - 1, 10); // 2분 간격 → 10칸 ≈ 20분
-  const prev = pts[pts.length - 1 - back];
+  const minOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const endM = minOf(last.t);
+  let bi = 0;
+  for (let i = pts.length - 2; i >= 0; i--) {
+    bi = i;
+    if (endM - minOf(pts[i].t) >= 20) break;
+  }
+  const prev = pts[bi];
+  const span = endM - minOf(prev.t);
   const th = Math.max(1, max * 0.03);
   const moves = SERIES.map((sr) => {
     const d = last[sr.key] - prev[sr.key];
     return { label: sr.label, color: sr.color, dir: d >= th ? 1 : d <= -th ? -1 : 0, delta: d };
   });
+  /** 점 간격의 중앙값 — 각주에 적는다. 「2분 간격」이라고 박아 두던 자리 */
+  const gaps = pts
+    .slice(1)
+    .map((p, i) => minOf(p.t) - minOf(pts[i].t))
+    .filter((g) => g > 0)
+    .sort((a, b) => a - b);
+  const gap = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : 0;
 
   return (
     <div className="ff-wrap">
@@ -127,7 +147,7 @@ export function IntradayFlowChart({
           ))}
         </span>
       </div>
-      {back >= 3 && (
+      {span >= 2 && (
         <div className="fi-now">
           {moves.map((m) => (
             <span key={m.label} className={m.dir > 0 ? "positive" : m.dir < 0 ? "negative" : "pt-n"}>
@@ -139,7 +159,9 @@ export function IntradayFlowChart({
               </em>
             </span>
           ))}
-          <span className="pt-n fi-now-note">최근 {back * 2}분 변화</span>
+          <span className="pt-n fi-now-note" title={`${prev.t} → ${last.t}`}>
+            최근 {span}분 변화
+          </span>
         </div>
       )}
       <div className="fi-scroll">
@@ -176,8 +198,13 @@ export function IntradayFlowChart({
         ))}
         </svg>
       </div>
+      {/*
+        각주도 거짓말을 하고 있었다 (2026-11-30) — 「네이버 · 2분 간격」은 셋 다 아니었다.
+        코스피·코스닥은 **키움**이고, 간격은 점에서 재야 안다. 선물은 네이버라 ±10분 늦다.
+      */}
       <div className="trade-note">
-        네이버 투자자별 매매동향(2분 간격 누적, ±10분 지연) · 마지막 시각 {last.t}
+        {market === "03" ? "네이버 선물 투자자별 매매동향(±10분 지연)" : "키움 투자자별 매매동향"}
+        {gap > 0 ? ` · ${gap}분 간격 누적` : ""} · {pts[0].t}~{last.t} {pts.length}점
       </div>
     </div>
   );
