@@ -215,24 +215,33 @@ export function ValuationStrip({
     <div className="val-strip">
       {hasAny ? (
       <div className="val-grid">
-        {/* 머리 — 칸마다 무슨 기준인지. 숫자 위에 있어야 숫자를 읽기 전에 읽는다 */}
-        <span className="val-rowlab" />
+        {/*
+          머리 — 칸마다 무슨 기준인지. 숫자 위에 있어야 숫자를 읽기 전에 읽는다.
+
+          **방향 한 마디가 머리줄 첫 칸으로 들어왔다** (2026-12-01 — 벤티지: "PER PBR
+          그리고 이익이 빠르게 느는 줄 이런것도 좀 줄이거나 합쳐도 될거 같은데").
+
+          전엔 제 줄을 통째로 썼는데(`grid-column: 1/-1`), 그 줄에 글자 여덟 개뿐이라
+          **한 줄을 통째로 쓰는 값이 아니었다.** 첫 칸은 원래 라벨 자리인데 머리줄에서는
+          **비어 있었다** — 거기 넣으면 줄 하나가 통째로 줄고, 「PER」 바로 위에 붙어
+          무엇에 대한 방향인지도 더 분명해진다.
+
+          ⚠️ 칸 수는 **그대로 넷**이어야 한다. 안 그리면 다음 행 라벨(PER)이 빈 칸으로
+          올라붙는다 — 그래서 방향이 없을 때도 빈 칸을 하나 둔다.
+        */}
+        {way ? (
+          <span className="val-note">
+            <em className={way.cls}>{way.text}</em>
+          </span>
+        ) : (
+          <span className="val-rowlab" />
+        )}
         {cols.map((c) => (
           <span className="val-head" key={c.key}>
             {c.label}
             {c.when && <i>{c.when}</i>}
           </span>
         ))}
-        {/*
-          방향 한 마디는 **제 줄을 통째로** 쓴다(`grid-column: 1/-1`). 빈 칸으로 자리만
-          잡아 두면 안 된다 — `:empty` 로 숨기는 순간 칸이 밀려 **PBR 라벨이 PER 행
-          끝으로 올라간다.** 안 그릴 것은 아예 안 그린다.
-        */}
-        {way && (
-          <span className="val-note">
-            <em className={way.cls}>{way.text}</em>
-          </span>
-        )}
 
         {/*
           행 사이 선은 **제 칸을 쓴다**(`.val-sep`). 칸마다 `border-bottom` 을 주면

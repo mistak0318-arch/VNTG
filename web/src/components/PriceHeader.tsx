@@ -748,7 +748,12 @@ export function PriceHeader({
             )}
           </div>
         )}
-        <div className="ph-cell">
+        {/*
+          `ph-dim` — **덜 중요한 칸은 작게** (2026-12-01 — 벤티지: "전일종가 전일비거래량
+          이런거는 작아도 될거 같고"). 전일종가는 저·시·고의 **기준**이지 오늘의 값이 아니고,
+          이미 저·시·고 옆마다 「% 전일 대비」로 녹아 있다. 자리는 지키되 크기는 양보한다.
+        */}
+        <div className="ph-cell ph-dim">
           {/* 전일종가는 두 거래소가 같다 — 정규장 종가를 기준값으로 쓰기 때문 */}
           <span className="ph-label">전일종가</span>
           <span className="ph-row">
@@ -882,7 +887,7 @@ export function PriceHeader({
             </span>
           </span>
         </div>
-        <div className="ph-cell">
+        <div className="ph-cell ph-dim">
           <span className="ph-label">전일比 거래량</span>
           <span className="ph-row">
             <span className="ph-value">{String(info.trde_pre ?? "-")}%</span>

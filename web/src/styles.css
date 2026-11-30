@@ -2166,7 +2166,8 @@ body.col-resizing { cursor: row-resize; }
  */
 .ph-ohl-grid {
   display: grid;
-  grid-template-columns: auto repeat(3, 1fr);
+  /* `minmax(0, 1fr)` — 1fr 은 내용보다 못 줄어든다. 일곱 자리(1,073,075)가 칸을 넘친다 */
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
   align-items: baseline;
   column-gap: 6px;
   row-gap: 1px;
@@ -24147,3 +24148,69 @@ tr.gv-strong td:first-child { color: var(--text); }
 .usd-grid { grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr)); }
 /* 아랫줄 보조값(날짜·원화·전일比)은 한 톤 작게 — 값과 같은 크기면 뭐가 값인지 흐려진다 */
 .usd-grid .ph-value.sub { font-size: 0.72rem; opacity: 0.85; }
+
+/* ======================================================================
+   시세 머리맡 — 크기로 서열을 매긴다 (2026-12-01)
+
+   벤티지: "이 부분 좀 각각이 더 잘보이게 할 수는 없나? 지금 저/시/고 가격이 너무
+   작고 빽빽해서 잘 안보이고 전일종가 전일비거래량 이런거는 작아도 될거 같고
+   PER PBR 그리고 이익이 빠르게 느는 줄 이런것도 좀 줄이거나 합쳐도 될거 같은데"
+
+   ⚠️ 문제는 글자가 작은 게 아니라 **전부 같은 크기**였다는 것이다. 칸이 열다섯인데
+   저·시·고와 전일종가가 같은 무게로 서 있으면 눈이 어디부터 볼지를 못 정한다.
+   키운 것(저·시·고)만큼 **줄인 것(전일종가·전일比 거래량·밸류 띠)이 있어야** 한다 —
+   다 키우면 아무것도 안 키운 것과 같다.
+   ====================================================================== */
+
+/* ── ① 저·시·고를 키운다 ───────────────────────────────────────────── */
+/*
+ * 이 칸은 **오늘 주가가 어디서 어디까지 갔나**를 말한다. 머리맡에서 큰 숫자 다음으로
+ * 먼저 읽혀야 하는 값인데 0.8667rem 으로 다른 열네 칸과 똑같았다.
+ */
+.ph-ohl .ph-value { font-size: 1.0rem; font-weight: 700; letter-spacing: -0.3px; }
+/* % 는 값에 딸린 꼬리다 — 같이 키우면 둘이 싸워서 도로 빽빽해진다 */
+.ph-ohl .ph-pct { font-size: 0.64rem; opacity: 0.85; margin-left: 3px; }
+/* 「빽빽」의 절반은 글자가 아니라 **줄 간격**이었다 (1px → 4px) */
+.ph-ohl-grid { row-gap: 4px; column-gap: 9px; }
+.ph-ohl-h { font-size: 0.7rem; padding-bottom: 1px; }
+.ph-ohl-c { line-height: 1.22; }
+/* 값이 커진 만큼 칸도 숨을 쉬어야 한다 */
+.ph-cell.ph-ohl { padding-top: 0.3rem; padding-bottom: 0.32rem; }
+
+/* ── ② 덜 중요한 칸은 줄인다 ──────────────────────────────────────── */
+.ph-cell.ph-dim .ph-value { font-size: 0.78rem; font-weight: 500; }
+.ph-cell.ph-dim .ph-label { opacity: 0.75; }
+
+/* ── ③ 밸류 띠를 줄인다 ───────────────────────────────────────────── */
+/*
+ * 방향 한 마디가 머리줄로 들어가 **줄 하나가 통째로 없어졌다**(ValuationStrip 주석).
+ * 남은 네 줄도 행마다 7px 씩 여백을 물고 있어서 그만큼 더 줄인다.
+ */
+.val-note {
+  grid-column: auto;
+  text-align: left;
+  font-size: 0.68rem;
+  white-space: nowrap;
+  padding: 3px 12px 4px 0;
+}
+.val-grid > * { padding: 2px 0 3px 12px; }
+.val-v { font-size: 0.86rem; }
+.val-v.lead { font-size: 1.02rem; }
+.val-sep { margin: 2px -50vw 1px; }
+.val-cap { font-size: 0.88rem; }
+.val-cap b { font-size: 1.02rem; }
+
+/*
+ * 보드는 **반대 요구**다 — 위 ①이 키운 것을 보드 안에서는 도로 줄인다.
+ * 벤티지가 같은 밤에 둘을 따로 말했다: 상세는 "저/시/고가 너무 작고 빽빽",
+ * 보드는 "너무 커서 아래 정보들이 안보이는데". 한 부품이 두 자리에서 다르게 선다
+ * (`.bd-psum` 껍질의 뜻이 그것이다). 다만 **서열은 남긴다** — 보드에서도 저·시·고가
+ * 전일종가보다는 커야 어디부터 볼지가 생긴다.
+ */
+.bd-psum .ph-ohl .ph-value { font-size: 0.86rem; }
+.bd-psum .ph-ohl .ph-pct { font-size: 0.6rem; }
+.bd-psum .ph-ohl-grid { row-gap: 2px; column-gap: 7px; }
+.bd-psum .ph-ohl-h { font-size: 0.62rem; padding-bottom: 0; }
+.bd-psum .ph-cell.ph-ohl { padding: 0.14rem 0.36rem; }
+.bd-psum .ph-cell.ph-dim .ph-value { font-size: 0.7rem; }
+.bd-psum .val-note { font-size: 0.6rem; padding: 1px 9px 2px 0; }
