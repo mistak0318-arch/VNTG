@@ -1277,6 +1277,42 @@ export function JournalPage({
           )}
         </div>
 
+        {/*
+          **관심섹터·관심종목** (2026-11-25 — 벤티지 2023 블로그 목차의 「관심섹터 및 이유 /
+          관심종목 및 이유」). 산 것만 적으면 **「봤는데 안 산 것」이 사라진다** — 나중에
+          「그때 왜 안 샀나」를 물을 수 없다. 노트가 이미 쉰 날(`stance`)은 세고 있었는데,
+          「무엇을 눈여겨봤나」는 빠져 있었다.
+
+          자리가 「오늘의 매매」보다 **앞**인 것은 순서가 그렇기 때문이다 — **보고 나서 한다.**
+          2026-11-30 에 여기로 올렸다(그 전엔 매매 칸 뒤였다). 벤티지의 2023 목차가
+          「그날 시장 → 섹터 → 종목 → 내 매매」로 흐르는데, 매매가 먼저 오면 그 흐름이 끊긴다.
+        */}
+        <label className="jn-field">
+          <span className="jn-label">
+            오늘 본 섹터 <em className="jn-hint">산 것 말고 눈여겨본 것</em>
+          </span>
+          <AutoText
+            className="jn-text"
+            minRows={1}
+            placeholder="예: 반도체 소부장 — 전공정이 먼저 가고 후공정이 따라오는 모양"
+            value={form.watchSector ?? ""}
+            onChange={(e) => setForm({ ...form, watchSector: e.target.value })}
+          />
+        </label>
+
+        <label className="jn-field">
+          <span className="jn-label">
+            오늘 본 종목 <em className="jn-hint">안 샀어도 적는다 — 나중에 「왜 안 샀나」가 복기가 된다</em>
+          </span>
+          <AutoText
+            className="jn-text"
+            minRows={1}
+            placeholder="예: 한화오션 — 수급은 좋은데 이미 3일 급등이라 걸렀다"
+            value={form.watchStocks ?? ""}
+            onChange={(e) => setForm({ ...form, watchStocks: e.target.value })}
+          />
+        </label>
+
         <div className="jn-field">
           <span className="jn-label">
             오늘의 매매{" "}
@@ -1588,39 +1624,6 @@ export function JournalPage({
           </div>
         </div>
 
-        {/*
-          **관심섹터·관심종목** (2026-11-25 — 벤티지 2023 블로그 목차의 「관심섹터 및 이유 /
-          관심종목 및 이유」). 산 것만 적으면 **「봤는데 안 산 것」이 사라진다** — 나중에
-          「그때 왜 안 샀나」를 물을 수 없다. 노트가 이미 쉰 날(`stance`)은 세고 있었는데,
-          「무엇을 눈여겨봤나」는 빠져 있었다.
-
-          자리가 「오늘 무엇을 했나」보다 **앞**인 것은 순서가 그렇기 때문이다 — 보고 나서 한다.
-        */}
-        <label className="jn-field">
-          <span className="jn-label">
-            오늘 본 섹터 <em className="jn-hint">산 것 말고 눈여겨본 것</em>
-          </span>
-          <AutoText
-            className="jn-text"
-            minRows={1}
-            placeholder="예: 반도체 소부장 — 전공정이 먼저 가고 후공정이 따라오는 모양"
-            value={form.watchSector ?? ""}
-            onChange={(e) => setForm({ ...form, watchSector: e.target.value })}
-          />
-        </label>
-
-        <label className="jn-field">
-          <span className="jn-label">
-            오늘 본 종목 <em className="jn-hint">안 샀어도 적는다 — 나중에 「왜 안 샀나」가 복기가 된다</em>
-          </span>
-          <AutoText
-            className="jn-text"
-            minRows={1}
-            placeholder="예: 한화오션 — 수급은 좋은데 이미 3일 급등이라 걸렀다"
-            value={form.watchStocks ?? ""}
-            onChange={(e) => setForm({ ...form, watchStocks: e.target.value })}
-          />
-        </label>
 
         <label className="jn-field">
           <span className="jn-label">오늘 무엇을 했나</span>
@@ -1729,64 +1732,6 @@ export function JournalPage({
           />
         </label>
 
-        {/*
-          **전일 매매복기** (2026-11-25). 벤티지의 2023 블로그 목차에 있던 자리인데
-          영문 템플릿 어디에도 없던 것이다 — **매수 순간의 판단은 다음 날에야 채점된다.**
-          우리는 「예측」은 채점하면서 정작 실제 매매는 안 하고 있었다.
-
-          채점은 기계가 한다(그날 적은 값 → 지금 값). 손절·목표를 적어 뒀으면 닿았는지까지.
-          사람이 적을 것은 그걸 보고 드는 생각 한 줄뿐이다.
-        */}
-        {prevRev && prevRev.date && prevRev.rows.length > 0 && (
-          <div className="jn-field">
-            <span className="jn-label">
-              전일 매매복기 <em className="jn-hint">{prevRev.date} 에 적은 매매가 지금 어떤가</em>
-            </span>
-            <div className="jn-prev">
-              {prevRev.rows.map((r) => (
-                <div className="jn-prev-row" key={`${r.kind}${r.code}${r.price}`}>
-                  <em className={`jn-prev-k ${r.kind}`}>{r.kind === "buy" ? "매수" : "매도"}</em>
-                  <b className="jn-prev-n">{r.name}</b>
-                  {/*
-                    **기준가를 보여 준다** (2026-11-27 — 벤티지: "전일 매매복기에 편입대비
-                    등락률을 보여줘야 되지 않나 싶은데. 이것만 딸랑 보여주면 의미 없을 듯").
-
-                    예전엔 `r.price`(사람이 적은 매입가)를 찍었다. 그런데 매입가를 안 적는
-                    것이 기본값이라 **거기가 늘 「0」이었다.** 등락률을 재는 기준은 이미
-                    서버가 고르고 있다(적은 매입가 → 적을 때 시세 → 그날 종가) — 화면도
-                    그 값을 보여 줘야 앞뒤가 맞는다. 무엇으로 쟀는지(`basis`)도 같이 적는다.
-                  */}
-                  <span className="num jn-prev-p">
-                    {r.basePrice !== null ? r.basePrice.toLocaleString("ko-KR") : "-"}
-                    {r.now !== null ? ` → ${r.now.toLocaleString("ko-KR")}` : ""}
-                    {r.basis && r.basis !== "매입가" && <small className="pt-n"> {r.basis}</small>}
-                  </span>
-                  {r.change === null ? (
-                    <span className="pt-n jn-prev-c">지금 값 없음</span>
-                  ) : (
-                    <span className={`num jn-prev-c ${r.change > 0 ? "positive" : r.change < 0 ? "negative" : ""}`}>
-                      {r.change > 0 ? "+" : ""}
-                      {r.change.toFixed(1)}%
-                      {/* 산 것이 올랐으면 잘한 것, **판 것이 올랐으면 아쉬운 것** — 방향이 반대다 */}
-                      <small className="pt-n">{r.kind === "buy" ? (r.change > 0 ? " 들고 있었으면" : " 물렸다면") : r.change > 0 ? " 판 뒤 더 올랐다" : " 잘 팔았다"}</small>
-                    </span>
-                  )}
-                  {(r.hitStop || r.hitTarget) && (
-                    <span className={`jn-prev-hit ${r.hitStop ? "stop" : "target"}`}>{r.hitStop ? "손절선 닿음" : "목표가 닿음"}</span>
-                  )}
-                  {r.note && <span className="jn-prev-note pt-n">{r.note}</span>}
-                </div>
-              ))}
-            </div>
-            <AutoText
-              className="jn-text"
-              minRows={2}
-              placeholder="어제 판단이 맞았나 — 틀렸으면 무엇을 잘못 봤나"
-              value={form.prevReview ?? ""}
-              onChange={(e) => setForm({ ...form, prevReview: e.target.value })}
-            />
-          </div>
-        )}
 
         <label className="jn-field">
           <span className="jn-label">내일 할 것</span>
@@ -1799,6 +1744,98 @@ export function JournalPage({
           />
         </label>
 
+        {/*
+          예측 종목 (2026-08-27) — **판단만 걸린 것.**
+          매매는 크기·타이밍이 섞여 성적이 판단력을 안 보여준다. 사지 않아도 예측은
+          할 수 있고, 그 적중률이 「내가 시장을 읽는가」에 답한다.
+          예측한 날 종가를 박제하고 다음 거래일 종가로 자동 채점된다.
+        */}
+        <div className="jn-field">
+          <span className="jn-label">
+            내일 예측{" "}
+            <em className="jn-hint">
+              다음 거래일 종가로 자동 채점됩니다 · 그날 시장 신호등·선물 수급도 함께 박제
+            </em>
+          </span>
+
+          <div className="jn-picks">
+            {(form.picks ?? []).map((p) => (
+              <div className={`jn-pick ${p.dir}`} key={p.id}>
+                <button
+                  className={`jn-pick-dir ${p.dir}`}
+                  onClick={() => patchPick(p.id, { dir: p.dir === "up" ? "down" : "up" })}
+                  title="눌러서 오름/내림 전환"
+                >
+                  {p.dir === "up" ? "▲ 오를 것" : "▼ 내릴 것"}
+                </button>
+                <span className="jn-pick-name">{p.name}</span>
+                {p.basePrice ? (
+                  <span className="pt-n">{fmtNum(p.basePrice)}원</span>
+                ) : (
+                  <span className="pt-n">저장하면 기준가 박제</span>
+                )}
+                {p.result && (
+                  <span className={`jn-pick-res ${p.result.hit ? "hit" : "miss"}`}>
+                    {p.result.hit ? "적중" : "빗나감"} {p.result.rate > 0 ? "+" : ""}
+                    {p.result.rate.toFixed(2)}%
+                  </span>
+                )}
+                <input
+                  className="pt-input wide"
+                  placeholder="왜 그렇게 보나 — 한 줄"
+                  value={p.note ?? ""}
+                  onChange={(e) => patchPick(p.id, { note: e.target.value })}
+                />
+                <button className="row-del-btn" onClick={() => removePick(p.id)} title="삭제">
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="jn-add">
+            <div className="pt-search">
+              <input
+                className="pt-input"
+                placeholder="예측할 종목 검색"
+                value={pickQuery}
+                onChange={(e) => setPickQuery(e.target.value)}
+                {...pickKeys.inputProps}
+              />
+              {pickCands.length > 0 && (
+                <ul className="pt-results" role="listbox">
+                  {pickCands.map((r, i) => (
+                    <li key={r.code}>
+                      <button {...pickKeys.itemProps(i)} onClick={() => addPick(r)}>
+                        {r.name} <span className="pt-n">{normalizeStockCode(r.code)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/*
+          ✂ **오늘의 주문·체결은 걷어냈다** (2026-11-27 — 벤티지: "오늘의 주문 체결은
+          없애줘. 메인 계좌에서 거래하는거라 의미 없을 듯").
+
+          2026-09-10 에 붙인 칸이었다. 전제는 「주문 메뉴로 주문한다」였는데, 실제로는
+          **메인 계좌에서 거래한다** — 그래서 여기엔 늘 「이날 주문 메뉴에서 나간 것이
+          없습니다」만 떴다. 빈 칸은 그냥 빈 칸이 아니라 **화면을 읽는 눈을 한 번 더
+          멈추게 한다.**
+
+          서버 쪽(`/journal/orders`, `ordersOfDay`)과 저장본의 `orders` 는 **그대로 둔다** —
+          주문 메뉴의 「복기 노트에 담기」가 쓰고, 지난 기록에도 이미 박혀 있다.
+          화면에서만 뺀다.
+        */}
+
+        {/*
+          ⬇ **시스 복기도 뒤로** (2026-11-30). 「내일 할 것」과 「내일 예측」 사이에 끼어
+          앞날 얘기 둘을 갈라놓고 있었다. 이 칸은 아래 전일 매매복기와 같은 **읽는 칸**이라
+          적는 흐름이 다 끝난 자리에 모아 둔다.
+        */}
         {/*
           **시스에게 복기 받기** — 업노트의 `[일일복기 프롬프트]` 를 버튼으로.
           보낼 거리가 있어야 뜻이 있으므로, 오늘 적은 게 아무것도 없으면 누르지 못하게 한다.
@@ -1887,91 +1924,69 @@ export function JournalPage({
         )}
 
         {/*
-          예측 종목 (2026-08-27) — **판단만 걸린 것.**
-          매매는 크기·타이밍이 섞여 성적이 판단력을 안 보여준다. 사지 않아도 예측은
-          할 수 있고, 그 적중률이 「내가 시장을 읽는가」에 답한다.
-          예측한 날 종가를 박제하고 다음 거래일 종가로 자동 채점된다.
+          ⬇ **맨 끝으로 내렸다** (2026-11-30). 벤티지의 2023 목차가 「그날 시장 → 섹터 →
+          종목 → 내 매매 → **전일 매매복기**」로 끝난다. 그리고 이 칸은 나머지와 성격이
+          다르다 — 위는 전부 **적는 칸**인데 이건 기계가 채점해 **읽는 칸**이다. 적는 흐름
+          한가운데 읽는 칸이 끼어 있으면 손이 거기서 한 번 멈춘다.
         */}
-        <div className="jn-field">
-          <span className="jn-label">
-            내일 예측{" "}
-            <em className="jn-hint">
-              다음 거래일 종가로 자동 채점됩니다 · 그날 시장 신호등·선물 수급도 함께 박제
-            </em>
-          </span>
-
-          <div className="jn-picks">
-            {(form.picks ?? []).map((p) => (
-              <div className={`jn-pick ${p.dir}`} key={p.id}>
-                <button
-                  className={`jn-pick-dir ${p.dir}`}
-                  onClick={() => patchPick(p.id, { dir: p.dir === "up" ? "down" : "up" })}
-                  title="눌러서 오름/내림 전환"
-                >
-                  {p.dir === "up" ? "▲ 오를 것" : "▼ 내릴 것"}
-                </button>
-                <span className="jn-pick-name">{p.name}</span>
-                {p.basePrice ? (
-                  <span className="pt-n">{fmtNum(p.basePrice)}원</span>
-                ) : (
-                  <span className="pt-n">저장하면 기준가 박제</span>
-                )}
-                {p.result && (
-                  <span className={`jn-pick-res ${p.result.hit ? "hit" : "miss"}`}>
-                    {p.result.hit ? "적중" : "빗나감"} {p.result.rate > 0 ? "+" : ""}
-                    {p.result.rate.toFixed(2)}%
-                  </span>
-                )}
-                <input
-                  className="pt-input wide"
-                  placeholder="왜 그렇게 보나 — 한 줄"
-                  value={p.note ?? ""}
-                  onChange={(e) => patchPick(p.id, { note: e.target.value })}
-                />
-                <button className="row-del-btn" onClick={() => removePick(p.id)} title="삭제">
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div className="jn-add">
-            <div className="pt-search">
-              <input
-                className="pt-input"
-                placeholder="예측할 종목 검색"
-                value={pickQuery}
-                onChange={(e) => setPickQuery(e.target.value)}
-                {...pickKeys.inputProps}
-              />
-              {pickCands.length > 0 && (
-                <ul className="pt-results" role="listbox">
-                  {pickCands.map((r, i) => (
-                    <li key={r.code}>
-                      <button {...pickKeys.itemProps(i)} onClick={() => addPick(r)}>
-                        {r.name} <span className="pt-n">{normalizeStockCode(r.code)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </div>
-
         {/*
-          ✂ **오늘의 주문·체결은 걷어냈다** (2026-11-27 — 벤티지: "오늘의 주문 체결은
-          없애줘. 메인 계좌에서 거래하는거라 의미 없을 듯").
+          **전일 매매복기** (2026-11-25). 벤티지의 2023 블로그 목차에 있던 자리인데
+          영문 템플릿 어디에도 없던 것이다 — **매수 순간의 판단은 다음 날에야 채점된다.**
+          우리는 「예측」은 채점하면서 정작 실제 매매는 안 하고 있었다.
 
-          2026-09-10 에 붙인 칸이었다. 전제는 「주문 메뉴로 주문한다」였는데, 실제로는
-          **메인 계좌에서 거래한다** — 그래서 여기엔 늘 「이날 주문 메뉴에서 나간 것이
-          없습니다」만 떴다. 빈 칸은 그냥 빈 칸이 아니라 **화면을 읽는 눈을 한 번 더
-          멈추게 한다.**
-
-          서버 쪽(`/journal/orders`, `ordersOfDay`)과 저장본의 `orders` 는 **그대로 둔다** —
-          주문 메뉴의 「복기 노트에 담기」가 쓰고, 지난 기록에도 이미 박혀 있다.
-          화면에서만 뺀다.
+          채점은 기계가 한다(그날 적은 값 → 지금 값). 손절·목표를 적어 뒀으면 닿았는지까지.
+          사람이 적을 것은 그걸 보고 드는 생각 한 줄뿐이다.
         */}
+        {prevRev && prevRev.date && prevRev.rows.length > 0 && (
+          <div className="jn-field">
+            <span className="jn-label">
+              전일 매매복기 <em className="jn-hint">{prevRev.date} 에 적은 매매가 지금 어떤가</em>
+            </span>
+            <div className="jn-prev">
+              {prevRev.rows.map((r) => (
+                <div className="jn-prev-row" key={`${r.kind}${r.code}${r.price}`}>
+                  <em className={`jn-prev-k ${r.kind}`}>{r.kind === "buy" ? "매수" : "매도"}</em>
+                  <b className="jn-prev-n">{r.name}</b>
+                  {/*
+                    **기준가를 보여 준다** (2026-11-27 — 벤티지: "전일 매매복기에 편입대비
+                    등락률을 보여줘야 되지 않나 싶은데. 이것만 딸랑 보여주면 의미 없을 듯").
+
+                    예전엔 `r.price`(사람이 적은 매입가)를 찍었다. 그런데 매입가를 안 적는
+                    것이 기본값이라 **거기가 늘 「0」이었다.** 등락률을 재는 기준은 이미
+                    서버가 고르고 있다(적은 매입가 → 적을 때 시세 → 그날 종가) — 화면도
+                    그 값을 보여 줘야 앞뒤가 맞는다. 무엇으로 쟀는지(`basis`)도 같이 적는다.
+                  */}
+                  <span className="num jn-prev-p">
+                    {r.basePrice !== null ? r.basePrice.toLocaleString("ko-KR") : "-"}
+                    {r.now !== null ? ` → ${r.now.toLocaleString("ko-KR")}` : ""}
+                    {r.basis && r.basis !== "매입가" && <small className="pt-n"> {r.basis}</small>}
+                  </span>
+                  {r.change === null ? (
+                    <span className="pt-n jn-prev-c">지금 값 없음</span>
+                  ) : (
+                    <span className={`num jn-prev-c ${r.change > 0 ? "positive" : r.change < 0 ? "negative" : ""}`}>
+                      {r.change > 0 ? "+" : ""}
+                      {r.change.toFixed(1)}%
+                      {/* 산 것이 올랐으면 잘한 것, **판 것이 올랐으면 아쉬운 것** — 방향이 반대다 */}
+                      <small className="pt-n">{r.kind === "buy" ? (r.change > 0 ? " 들고 있었으면" : " 물렸다면") : r.change > 0 ? " 판 뒤 더 올랐다" : " 잘 팔았다"}</small>
+                    </span>
+                  )}
+                  {(r.hitStop || r.hitTarget) && (
+                    <span className={`jn-prev-hit ${r.hitStop ? "stop" : "target"}`}>{r.hitStop ? "손절선 닿음" : "목표가 닿음"}</span>
+                  )}
+                  {r.note && <span className="jn-prev-note pt-n">{r.note}</span>}
+                </div>
+              ))}
+            </div>
+            <AutoText
+              className="jn-text"
+              minRows={2}
+              placeholder="어제 판단이 맞았나 — 틀렸으면 무엇을 잘못 봤나"
+              value={form.prevReview ?? ""}
+              onChange={(e) => setForm({ ...form, prevReview: e.target.value })}
+            />
+          </div>
+        )}
 
         {/* 저장은 **맨 아래** (2026-08-27) — 다 적고 나서 손이 가는 자리가 여기다 */}
         <div className="jn-save-bar">
