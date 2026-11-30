@@ -1709,7 +1709,7 @@ export const api = {
   /** 11번 오늘의 주문·체결 — 로그에서 바로 (2026-09-10) */
   /** 내 종목 현황 — 보유/정리 + 어제 대비 변화 (2026-11-25) */
   journalPositions: (date?: string) =>
-    getJson<{ rows: JournalPosition[]; prevDate: string | null }>(`/api/journal/positions${date ? `?date=${date}` : ""}`),
+    getJson<{ rows: JournalPosition[]; prevDate: string | null; sells: SellFill[] }>(`/api/journal/positions${date ? `?date=${date}` : ""}`),
   /** 전일 매매복기 — 어제 줄을 오늘 값으로 채점 (2026-11-25) */
   /** #매일읽기 — 내 원칙·매수전략·매도전략 (2026-11-25) */
   journalCreed: () => getJson<{ text: string; updatedAt: string }>("/api/journal/creed"),
@@ -5964,6 +5964,8 @@ export interface JournalTrade {
   note: string;
   /** 근거 태그 — 자유 서술은 그대로 두고, 셀 수 있는 형태를 같이 받는다 */
   reasons?: string[];
+  /** 왜 팔았나 태그 — 매수의 `reasons` 와 섞지 않는다 (서버 `SELL_TAGS`) */
+  sellReasons?: string[];
   level?: string;
   score?: number;
   passed?: string[];
@@ -6061,6 +6063,29 @@ export interface JournalPosition {
   moveToday: "신규" | "추가매수" | "일부매도" | "전량매도" | null;
 }
 
+/**
+ * **판 줄 하나의 성적** — 서버가 FIFO 로 맞춰 준다 (2026-11-30).
+ * 통계(`JournalStats`)와 **같은 규칙**이라 둘이 갈리지 않는다.
+ */
+export interface SellFill {
+  tradeId: string;
+  code: string;
+  name: string;
+  /** 맞물린 매수의 가중평균 단가 */
+  avgBuy: number;
+  matchedQty: number;
+  /** 실현 손익(원) — 세금·수수료는 안 뺀다 */
+  pnl: number;
+  rate: number;
+  /** 실현 R — 손절선을 적어 둔 로트가 있을 때만 */
+  r: number | null;
+  heldDays: number | null;
+  /** 살 때 적어 둔 목표가·손절선과 견준 결과. 둘 다 안 적었으면 null */
+  plan: "목표가" | "손절" | "계획 밖" | null;
+  planTarget: number | null;
+  planStop: number | null;
+}
+
 export interface JournalOrder {
   at: string;
   kind: "order" | "modify" | "cancel" | "fill" | "reject";
@@ -6120,6 +6145,10 @@ export interface JournalStats {
   /** 전체 실현 R — 손절선을 적은 매매에서만 */
   rStat: { count: number; avg: number | null; best: number | null; worst: number | null };
   reasonEdge: EdgeRow[];
+  /** 판 까닭별 성적 — 「내가 어떻게 파는 사람인가」 (2026-11-30) */
+  sellEdge: EdgeRow[];
+  /** 계획대로 팔았나 — 살 때 목표가·손절선을 적어 둔 매도만 */
+  sellPlan: { target: number; stop: number; off: number };
   signalEdge: EdgeRow[];
   marketEdge: EdgeRow[];
   watch: {
@@ -6154,6 +6183,7 @@ export interface JournalData {
   mistakeTags: { key: string; label: string; hint: string }[];
   moodTags: { key: string; label: string }[];
   reasonTags: { key: string; label: string; hint: string }[];
+  sellTags: { key: string; label: string; hint: string }[];
   watchTags: { key: string; label: string; hint: string }[];
 }
 

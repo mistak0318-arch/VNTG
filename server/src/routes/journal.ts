@@ -7,6 +7,7 @@ import {
   MISTAKE_TAGS,
   MOOD_TAGS,
   REASON_TAGS,
+  SELL_TAGS,
   WATCH_TAGS,
   journalStats,
   listEntries,
@@ -15,6 +16,7 @@ import {
   saveEntry,
   prevDayReview,
   journalPositions,
+  journalSellFills,
   journalWindows,
   captureContext,
 } from "../tradeJournal.js";
@@ -32,6 +34,7 @@ export function createJournalRouter(client: KiwoomClient): Router {
         mistakeTags: MISTAKE_TAGS,
         moodTags: MOOD_TAGS,
         reasonTags: REASON_TAGS,
+        sellTags: SELL_TAGS,
         watchTags: WATCH_TAGS,
       });
     } catch (err) {
@@ -101,7 +104,12 @@ export function createJournalRouter(client: KiwoomClient): Router {
   router.get("/positions", async (req, res, next) => {
     try {
       const date = String(req.query.date ?? "") || new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-      res.json(await journalPositions(date, client));
+      /*
+       * 판 줄의 성적을 **같이 싣는다** (2026-11-30). 창구를 따로 내면 화면이 한 번 더
+       * 부르는데, 둘 다 같은 노트 파일 하나만 읽으므로 나눌 이유가 없다.
+       */
+      const [pos, sells] = await Promise.all([journalPositions(date, client), journalSellFills(date)]);
+      res.json({ ...pos, sells });
     } catch (err) {
       next(err);
     }

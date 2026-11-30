@@ -11494,6 +11494,39 @@ svg path:not([fill]) { fill: none; }
 }
 .jn-trade-reasons .jn-tag.on { background: var(--accent, #2563eb); border-color: transparent; color: #fff; }
 .jn-trade-reasons .jn-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
+/*
+  **매도 태그는 파랑** (2026-11-30). 산 근거와 판 까닭이 같은 색이면 줄을 훑을 때 둘이
+  섞인다 — 이 노트에서 빨강·파랑은 줄곧 매수·매도였다(`jn-hold-m`, `jn-prev-k`).
+*/
+.jn-trade-reasons.sell .jn-tag.on { background: var(--blue); border-color: transparent; color: #fff; }
+/*
+  **판 줄의 성적** — 실현 손익·수익률·평단·보유일·실현 R·계획대로였나.
+  한 줄에 쭉 늘어놓되 좁으면 접힌다. 금액이 제일 크고, 나머지는 곁다리다.
+*/
+.jn-trade-fill {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.5rem;
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+}
+.jn-trade-fill b { font-size: 0.86rem; font-weight: 700; }
+.jn-trade-fill em { font-style: normal; font-weight: 600; }
+.jn-trade-fill.positive b, .jn-trade-fill.positive em { color: var(--red); }
+.jn-trade-fill.negative b, .jn-trade-fill.negative em { color: var(--blue); }
+.jn-fill-r {
+  font-weight: 700;
+  padding: 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+}
+/* 계획대로면 초록, 계획 밖이면 노랑 — 빨강은 손익이 이미 쓰고 있다 */
+.jn-fill-plan { font-weight: 700; padding: 0 0.35rem; border-radius: 999px; border: 1px solid; }
+.jn-fill-plan.on { color: var(--green, #35c759); border-color: var(--green, #35c759); }
+.jn-fill-plan.off { color: #f5c542; border-color: #f5c542; }
 .jn-stat-block.wide { grid-column: 1 / -1; }
 /* 이름 · 평균수익률 · 승률 · 평균R · 건수 — R 칸이 늘면서 다섯 칸이 됐다 */
 .jn-edge .cost-row { display: grid; grid-template-columns: 1fr 4rem 3rem 4rem 3.5rem; gap: 0.4rem; align-items: baseline; }

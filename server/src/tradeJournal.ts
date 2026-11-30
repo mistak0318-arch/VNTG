@@ -86,6 +86,44 @@ export const REASON_TAGS = [
 ] as const;
 
 /**
+ * **왜 팔았나** — 매도 사유 태그 (2026-11-30).
+ *
+ * ## 「매도는 못 센다」가 틀렸다
+ *
+ * 근거 태그는 매수에만 물었다. 까닭은 코드에 이렇게 적혀 있었다 — 「왜 팔았나는 결과를
+ * 이미 아는 상태의 판단이라 성적으로 셀 수가 없다」. **매수 근거를 재던 자로 재면** 그
+ * 말이 맞다. 매수 태그는 「이 근거로 산 게 올랐나」를 세는 것이고, 매도에는 그 뒤가 없다.
+ *
+ * 그런데 매도 태그가 재는 것은 **그게 아니다.** 「내가 어떤 사람인가」를 센다:
+ *
+ *   · 「무서워서」로 판 비율 — 규칙이 아니라 감정으로 나간 날이 몇 %인가
+ *   · 「근거 훼손」으로 판 것들이 **그 뒤 어떻게 됐나** — 잘 판 것인지 겁먹은 것인지
+ *   · 적어 둔 손절선이 깨졌을 때 **실제로 손절 태그가 찍혔나** — 지킨 비율
+ *
+ * 셋 다 셀 수 있고, 셋 다 매수 근거보다 성적을 크게 가른다. 신조(①체 ②추세 ③추종)에서
+ * **추종은 결국 파는 규율**인데, 여태 노트가 그것만 못 세고 있었다.
+ *
+ * ## 목록은 벤티지의 원칙에서 뽑았다
+ *
+ * `journalCreed` 의 「실전 투자 원칙」에 매도가 이미 둘 적혀 있다 — 수익률 10~20% 도달 시
+ * 미련 없이 **교체매매**(3번), 수급 주체 하나라도 이탈하면 비중 30~50% **즉시 매도**(4번).
+ * 남의 템플릿에서 가져오지 않고 그 둘을 칸으로 세웠다. 한국 자료가 공통으로 말하는
+ * 「매수 시점에 정해 둘 매도 기준 셋」(목표가 도달 · 손절 · **근거 훼손**)이 나머지다.
+ */
+export const SELL_TAGS = [
+  { key: "target", label: "목표가 도달", hint: "살 때 적어 둔 목표가에 닿아서" },
+  { key: "stop", label: "손절", hint: "적어 둔 손절선이 깨져서" },
+  { key: "thesisBroken", label: "근거 훼손", hint: "살 때 본 근거가 사라져서 — 가격과 상관없이" },
+  { key: "flowOut", label: "수급 이탈", hint: "외국인·기관 중 하나가 빠져서 (원칙 4번)" },
+  { key: "switch", label: "교체매매", hint: "더 나은 자리로 갈아타려고 (원칙 3번)" },
+  { key: "marketRisk", label: "시장이 위험", hint: "종목이 아니라 판이 바뀌어서" },
+  { key: "partial", label: "분할 익절", hint: "다 팔지 않고 일부만 덜어냈다" },
+  { key: "time", label: "시간 손절", hint: "안 움직여서 자리를 비웠다" },
+  { key: "fear", label: "무서워서", hint: "규칙이 아니라 감정으로 — 이것도 세어 둔다" },
+  { key: "cash", label: "돈이 필요해서", hint: "매매 판단이 아니다 — 성적에서 갈라 둔다" },
+] as const;
+
+/**
  * **관망한 이유** — 안 사는 것도 판단이다.
  *
  * 노트가 매매를 전제로 짜여 있었다. 그런데 시장이 어지러울 때는 **하루 종일 안 사는 날이
@@ -188,6 +226,14 @@ export interface JournalTrade {
    * 자유 서술(`note`)은 그대로 두고, 나중에 집계할 수 있는 형태를 같이 받는다.
    */
   reasons?: string[];
+  /**
+   * **왜 팔았나** 태그 (2026-11-30) — `SELL_TAGS`.
+   *
+   * ⚠️ `reasons` 와 **한 칸에 섞지 않는다.** 그쪽은 「이 근거로 산 게 올랐나」를 세는
+   * 자리라(`byReason`), 매도 태그가 끼어들면 그 집계가 통째로 거짓이 된다. 두 태그는
+   * 서로 다른 질문에 답하므로 칸도 둘이다.
+   */
+  sellReasons?: string[];
   /** 기록 시점의 신호등 (코드를 골랐을 때만) */
   level?: string;
   score?: number;
@@ -502,6 +548,129 @@ async function pricesNow(client: KiwoomClient | null, codes: string[]): Promise<
     if (i + 5 < take.length) await new Promise((r) => setTimeout(r, 1100));
   }
   return out;
+}
+
+/**
+ * **판 줄 하나하나의 성적** (2026-11-30).
+ *
+ * 통계 쪽은 진작부터 FIFO 로 실현 수익률·실현 R 을 냈다. 그런데 그 값은 **매수일에
+ * 귀속되어 집계로만** 나왔다 — 정작 판 줄을 보고 있는 사람에게는 「얼마 벌었나」가
+ * 한 글자도 안 보였다. 증권사 앱이 다 해 주는 그 숫자가 **복기 노트에만 없었다.**
+ *
+ * 같은 FIFO 를 한 번 더 돌려 매도 줄마다 붙인다. 통계와 **같은 규칙**이라 둘이 갈릴
+ * 일이 없다(가중 없이 건별, 손절선이 진입가 위면 버림).
+ *
+ * ## 「계획대로 팔았나」
+ *
+ * 살 때 적어 둔 목표가·손절선이 로트에 실려 있다. 판 가격을 그 둘과 견주면 세 갈래다 —
+ * **목표가 / 손절 / 계획 밖**. 셋째가 많으면 계획이 장식이라는 뜻이다. 아무것도 안
+ * 적고 산 로트는 `null` 이다. **안 적은 것을 「계획 밖」으로 세면 거짓**이 된다.
+ */
+export interface SellFill {
+  /** 그 매도 줄의 id */
+  tradeId: string;
+  code: string;
+  name: string;
+  /** 맞물린 매수의 가중평균 단가 */
+  avgBuy: number;
+  /** 실제로 맞물린 수량. 적어 둔 매수보다 많이 팔면 매도 수량보다 작다 */
+  matchedQty: number;
+  /** 실현 손익(원) — 세금·수수료는 안 뺀다(노트는 판단을 재지 정산을 하지 않는다) */
+  pnl: number;
+  /** 실현 수익률(%) */
+  rate: number;
+  /** 실현 R — 손절선을 적어 둔 로트가 섞여 있을 때만, 그 몫의 평균 */
+  r: number | null;
+  /** 들고 있던 날 수 — 제일 오래된 로트 기준 */
+  heldDays: number | null;
+  /** 계획대로였나. 목표가·손절선을 하나도 안 적었으면 null */
+  plan: "목표가" | "손절" | "계획 밖" | null;
+  planTarget: number | null;
+  planStop: number | null;
+}
+
+export async function journalSellFills(date: string): Promise<SellFill[]> {
+  const rows = (await readAll()).filter((r) => r.date <= date);
+  interface L {
+    date: string;
+    price: number;
+    qty: number;
+    stop: number | null;
+    target: number | null;
+  }
+  const lots = new Map<string, L[]>();
+  const out: SellFill[] = [];
+  for (const r of [...rows].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const t of r.trades ?? []) {
+      const key = t.code || t.name;
+      if (!key || t.price <= 0 || t.qty <= 0) continue;
+      if (t.kind === "buy") {
+        const arr = lots.get(key) ?? [];
+        arr.push({
+          date: r.date,
+          price: t.price,
+          qty: t.qty,
+          /* 통계 쪽과 같은 버림 규칙 — 손절선이 진입가 위면 적다 만 것이다 */
+          stop: typeof t.stop === "number" && t.stop > 0 && t.stop < t.price ? t.stop : null,
+          target: typeof t.target === "number" && t.target > t.price ? t.target : null,
+        });
+        lots.set(key, arr);
+        continue;
+      }
+      /* 매도 — 오래된 로트부터 맞문다 */
+      let left = t.qty;
+      let cost = 0;
+      let matched = 0;
+      const rs: number[] = [];
+      let firstLot: L | null = null;
+      const arr = lots.get(key) ?? [];
+      while (left > 0 && arr.length > 0) {
+        const lot = arr[0];
+        const take = Math.min(left, lot.qty);
+        if (!firstLot) firstLot = { ...lot };
+        cost += lot.price * take;
+        matched += take;
+        if (lot.stop !== null) rs.push((t.price - lot.price) / (lot.price - lot.stop));
+        lot.qty -= take;
+        left -= take;
+        if (lot.qty <= 0) arr.shift();
+      }
+      lots.set(key, arr);
+      /* 산 기록이 없는 매도(옛 기록·계좌 밖 매수)는 **안 센다** — 0% 로 세면 거짓이 된다 */
+      if (r.date !== date || matched <= 0 || !firstLot) continue;
+      const avgBuy = cost / matched;
+      const planned = firstLot.target !== null || firstLot.stop !== null;
+      out.push({
+        tradeId: t.id,
+        code: t.code,
+        name: t.name,
+        avgBuy,
+        matchedQty: matched,
+        pnl: (t.price - avgBuy) * matched,
+        rate: ((t.price - avgBuy) / avgBuy) * 100,
+        r: rs.length > 0 ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+        heldDays: daysBetween(firstLot.date, r.date),
+        plan: !planned
+          ? null
+          : firstLot.target !== null && t.price >= firstLot.target
+            ? "목표가"
+            : firstLot.stop !== null && t.price <= firstLot.stop
+              ? "손절"
+              : "계획 밖",
+        planTarget: firstLot.target,
+        planStop: firstLot.stop,
+      });
+    }
+  }
+  return out;
+}
+
+/** YYYY-MM-DD 두 날 사이의 날 수 — 달력 기준(거래일이 아니다) */
+function daysBetween(a: string, b: string): number | null {
+  const t1 = Date.parse(`${a}T00:00:00+09:00`);
+  const t2 = Date.parse(`${b}T00:00:00+09:00`);
+  if (!Number.isFinite(t1) || !Number.isFinite(t2)) return null;
+  return Math.round((t2 - t1) / 86_400_000);
 }
 
 export async function journalPositions(
@@ -1296,6 +1465,16 @@ export interface JournalStats {
    * 근거가 여럿이면 각각에 다 센다(섞여 있었다는 것 자체가 정보다).
    */
   reasonEdge: EdgeRow[];
+  /**
+   * **판 까닭별 성적** (2026-11-30). 매수 근거(`reasonEdge`)와 묻는 게 다르다 —
+   * 저쪽은 「이 근거로 산 게 올랐나」, 이쪽은 **「내가 어떻게 파는 사람인가」**다.
+   */
+  sellEdge: EdgeRow[];
+  /**
+   * 계획대로 팔았나 — 살 때 목표가·손절선을 **적어 둔** 매도만 센다.
+   * `off`(계획 밖)가 많으면 적어 둔 계획이 장식이라는 뜻이다.
+   */
+  sellPlan: { target: number; stop: number; off: number };
   /** 살 때 종목 신호등이 무슨 색이었나별 성적 */
   signalEdge: EdgeRow[];
   /** 그날 시장 국면별 성적 */
@@ -1438,6 +1617,7 @@ export interface EdgeRow {
 
 const MISTAKE_LABEL = new Map(MISTAKE_TAGS.map((t) => [t.key as string, t.label]));
 const REASON_LABEL = new Map(REASON_TAGS.map((t) => [t.key as string, t.label]));
+const SELL_LABEL = new Map(SELL_TAGS.map((t) => [t.key as string, t.label]));
 const WATCH_LABEL = new Map(WATCH_TAGS.map((t) => [t.key as string, t.label]));
 
 /**
@@ -1650,6 +1830,8 @@ export async function journalStats(): Promise<JournalStats> {
      * 그게 이 숫자를 믿을 수 있게 하는 유일한 이유다.
      */
     stop: number | null;
+    /** 살 때 적어 둔 목표가 — 「계획대로 팔았나」의 윗선 */
+    target: number | null;
   }
   const lots = new Map<string, Lot[]>();
   const realized = new Map<string, number[]>(); // 매수일 → 실현 수익률들
@@ -1661,6 +1843,13 @@ export async function journalStats(): Promise<JournalStats> {
    * 그 근거에 꽂힌다 — 내 로직 중 뭐가 맞는지가 그제야 숫자로 나온다.
    */
   const byReason = new Map<string, Fill[]>();
+  /**
+   * **판 까닭별 성적** (2026-11-30) — 매수 근거와 **다른 질문**에 답한다.
+   * 「무서워서」로 나간 건들의 평균이 몇 %인지, 「근거 훼손」으로 판 것이 잘 판 것이었는지.
+   */
+  const bySell = new Map<string, Fill[]>();
+  /** 계획대로 팔았나 — 살 때 목표가·손절선을 적어 둔 매도만 센다 */
+  const sellPlan = { target: 0, stop: 0, off: 0 };
   const byLevel = new Map<string, Fill[]>();
   const byMarket = new Map<string, Fill[]>();
   /** 전체 실현 R — 「내 매매가 대체로 몇 R 짜리인가」 */
@@ -1680,14 +1869,18 @@ export async function journalStats(): Promise<JournalStats> {
           market: r.context?.marketLevel ?? "",
           // 손절선이 진입가보다 위면 적다 만 것이다 — 그런 값으로 R 을 내면 부호가 뒤집힌다
           stop: typeof t.stop === "number" && t.stop > 0 && t.stop < t.price ? t.stop : null,
+          target: typeof t.target === "number" && t.target > t.price ? t.target : null,
         });
         lots.set(key, arr);
         continue;
       }
       let left = t.qty;
       const arr = lots.get(key) ?? [];
+      /* 「계획대로 팔았나」는 매도 건당 한 번 — 제일 오래된 로트(FIFO 의 머리)가 기준이다 */
+      let firstLot: Lot | null = null;
       while (left > 0 && arr.length > 0) {
         const lot = arr[0];
+        if (!firstLot) firstLot = { ...lot };
         const take = Math.min(left, lot.qty);
         const rate = ((t.price - lot.price) / lot.price) * 100;
         /*
@@ -1707,6 +1900,8 @@ export async function journalStats(): Promise<JournalStats> {
         realized.set(lot.date, got);
         // 한 매매에 근거가 여럿이면 **각각에 다 넣는다** — 어느 근거가 섞여 있었는지가 정보다
         for (const k of lot.reasons) byReason.set(k, [...(byReason.get(k) ?? []), fill]);
+        /* 판 까닭은 **그 매도 줄**에 적힌 것 — 로트가 아니라 `t` 에서 온다 */
+        for (const k of t.sellReasons ?? []) bySell.set(k, [...(bySell.get(k) ?? []), fill]);
         if (lot.level) byLevel.set(lot.level, [...(byLevel.get(lot.level) ?? []), fill]);
         if (lot.market) byMarket.set(lot.market, [...(byMarket.get(lot.market) ?? []), fill]);
         lot.qty -= take;
@@ -1714,6 +1909,12 @@ export async function journalStats(): Promise<JournalStats> {
         if (lot.qty <= 0) arr.shift();
       }
       lots.set(key, arr);
+      /* 아무것도 안 적고 산 로트는 **안 센다** — 「계획 밖」으로 세면 거짓이 된다 */
+      if (firstLot && (firstLot.target !== null || firstLot.stop !== null)) {
+        if (firstLot.target !== null && t.price >= firstLot.target) sellPlan.target += 1;
+        else if (firstLot.stop !== null && t.price <= firstLot.stop) sellPlan.stop += 1;
+        else sellPlan.off += 1;
+      }
     }
   }
   const returnOn = (date: string) => realized.get(date) ?? [];
@@ -1767,6 +1968,8 @@ export async function journalStats(): Promise<JournalStats> {
       worst: allR.length > 0 ? Math.min(...allR) : null,
     },
     reasonEdge: edge(byReason, (k) => REASON_LABEL.get(k) ?? k),
+    sellEdge: edge(bySell, (k) => SELL_LABEL.get(k) ?? k),
+    sellPlan,
     signalEdge: edge(byLevel, (k) => k),
     marketEdge: edge(byMarket, (k) => k),
     watch: (() => {

@@ -12,6 +12,7 @@ import {
   type EdgeRow,
   type PrevTradeReview,
   type JournalPosition,
+  type SellFill,
   type JournalWindow,
   type DayContext,
 } from "../api";
@@ -458,6 +459,8 @@ function buildReviewPrompt(
     if (t.stop) bits.push(`손절 ${t.stop.toLocaleString("ko-KR")}`);
     if (t.target) bits.push(`목표 ${t.target.toLocaleString("ko-KR")}`);
     if (t.reasons?.length) bits.push(`근거 ${t.reasons.join("·")}`);
+    /* 판 까닭도 AI 에게 넘긴다 — 안 넘기면 「왜 팔았는지 모르겠다」는 복기가 돌아온다 */
+    if (t.sellReasons?.length) bits.push(`매도사유 ${t.sellReasons.join("·")}`);
     if (t.note) bits.push(`"${t.note}"`);
     L.push(bits.join(" · "));
   });
@@ -519,12 +522,22 @@ export function JournalPage({
   const [prevRev, setPrevRev] = useState<{ date: string | null; rows: PrevTradeReview[] } | null>(null);
   /** 내 종목 현황 — 「내 매매가 어땠나」에 바로 답하는 값 (2026-11-25) */
   const [positions, setPositions] = useState<JournalPosition[]>([]);
+  /** 오늘 판 줄의 성적 — 서버가 FIFO 로 맞춰 준다 (2026-11-30) */
+  const [sells, setSells] = useState<SellFill[]>([]);
   useEffect(() => {
     const seq = ++posSeq.current;
     api
       .journalPositions(date)
-      .then((r) => seq === posSeq.current && setPositions(r.rows))
-      .catch(() => seq === posSeq.current && setPositions([]));
+      .then((r) => {
+        if (seq !== posSeq.current) return;
+        setPositions(r.rows);
+        setSells(r.sells ?? []);
+      })
+      .catch(() => {
+        if (seq !== posSeq.current) return;
+        setPositions([]);
+        setSells([]);
+      });
   }, [date]);
 
   /**
@@ -1316,6 +1329,93 @@ export function JournalPage({
                   </span>
                 )}
                 {/*
+                  **왜 팔았나** — 매도 태그 (2026-11-30).
+
+                  여태 매수에만 태그를 물었다. 까닭은 「판 건 결과를 이미 아는 판단이라
+                  성적으로 못 센다」였는데, 그건 **매수 근거를 재던 자로 쟀을 때** 얘기다.
+                  매도 태그가 재는 것은 적중률이 아니라 **내가 어떻게 파는 사람인가**다 —
+                  「무서워서」로 나간 비율, 손절선이 깨졌을 때 실제로 손절 태그가 찍힌 비율.
+                  신조(①체 ②추세 ③추종)에서 추종은 결국 파는 규율인데 그것만 못 세고 있었다.
+                */}
+                {t.kind === "sell" && (
+                  <span className="jn-trade-reasons sell">
+                    {(data?.sellTags ?? []).map((tag) => {
+                      const on = (t.sellReasons ?? []).includes(tag.key);
+                      return (
+                        <button
+                          key={tag.key}
+                          className={`jn-tag${on ? " on" : ""}`}
+                          title={tag.hint}
+                          onClick={() =>
+                            patchTrade(t.id, {
+                              sellReasons: on
+                                ? (t.sellReasons ?? []).filter((x) => x !== tag.key)
+                                : [...(t.sellReasons ?? []), tag.key],
+                            })
+                          }
+                        >
+                          {tag.label}
+                        </button>
+                      );
+                    })}
+                  </span>
+                )}
+                {/*
+                  **판 줄의 성적** — 서버가 FIFO 로 맞춘 값(`sells`). 저장한 뒤에 뜬다.
+
+                  증권사 앱이 다 해 주는 그 숫자가 **복기 노트에만 없었다.** 통계 쪽은
+                  진작부터 같은 FIFO 로 실현 수익률·R 을 냈는데 매수일에 귀속된 집계로만
+                  나와서, 정작 판 줄을 보는 사람에게는 한 글자도 안 보였다.
+                */}
+                {t.kind === "sell" &&
+                  (() => {
+                    const f = sells.find((x) => x.tradeId === t.id);
+                    if (!f) return null;
+                    const sign = f.pnl > 0 ? "positive" : f.pnl < 0 ? "negative" : "";
+                    return (
+                      <span className={`jn-trade-fill ${sign}`}>
+                        <b>
+                          {f.pnl > 0 ? "+" : ""}
+                          {Math.round(f.pnl).toLocaleString("ko-KR")}원
+                        </b>
+                        <em>
+                          {f.rate > 0 ? "+" : ""}
+                          {f.rate.toFixed(1)}%
+                        </em>
+                        <span className="pt-n" title="맞물린 매수의 가중평균 단가">
+                          평단 {Math.round(f.avgBuy).toLocaleString("ko-KR")}
+                          {f.heldDays !== null ? ` · ${f.heldDays}일 보유` : ""}
+                        </span>
+                        {f.r !== null && (
+                          <span
+                            className="jn-fill-r"
+                            title="실현 R — 살 때 건 위험 대비 얼마를 벌었나. 승률보다 이게 진짜 성적이다"
+                          >
+                            {f.r > 0 ? "+" : ""}
+                            {f.r.toFixed(1)}R
+                          </span>
+                        )}
+                        {f.plan && (
+                          <span
+                            className={`jn-fill-plan ${f.plan === "계획 밖" ? "off" : "on"}`}
+                            title={
+                              `살 때 적어 둔 ` +
+                              [
+                                f.planTarget !== null ? `목표가 ${f.planTarget.toLocaleString("ko-KR")}` : "",
+                                f.planStop !== null ? `손절선 ${f.planStop.toLocaleString("ko-KR")}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") +
+                              ` 와 견준 결과입니다`
+                            }
+                          >
+                            {f.plan}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })()}
+                {/*
                   ── 포지션 노트 — **매수에만.**
 
                   이 노트는 「무엇을 볼까」까지는 잘 적어 왔는데 **「얼마나 잃을 각오인가」를
@@ -2004,6 +2104,44 @@ export function JournalPage({
             ) : (
               <EdgeTable rows={s.reasonEdge} />
             )}
+          </div>
+
+          {/*
+            **어떻게 파는 사람인가** (2026-11-30).
+
+            위 표가 「무엇을 보고 산 것이 통했나」라면 이건 **파는 쪽**이다. 둘을 나란히
+            둬야 하는 이유는, 같은 종목을 같은 근거로 샀어도 **파는 규율이 성적을 가르기**
+            때문이다 — 신조의 ③추종이 바로 그것이다.
+
+            계획 대비는 **적어 둔 매매만** 센다. 안 적고 산 것을 「계획 밖」으로 세면,
+            계획을 안 세운 것과 세우고 어긴 것이 한 숫자에 섞인다.
+          */}
+          <div className="jn-stat-block wide">
+            <div className="cost-sub">어떻게 파는 사람인가</div>
+            {(() => {
+              const pl = s.sellPlan ?? { target: 0, stop: 0, off: 0 };
+              const planned = pl.target + pl.stop + pl.off;
+              return (
+                <>
+                  {planned > 0 && (
+                    <div className="jn-stat-note">
+                      살 때 계획을 적어 둔 매도 <b>{planned}건</b> 중 — 목표가{" "}
+                      <b className="positive">{pl.target}</b> · 손절 <b>{pl.stop}</b> ·{" "}
+                      <b className={pl.off > planned / 2 ? "jn-warn" : ""}>계획 밖 {pl.off}</b>
+                      {pl.off > planned / 2 && " — 적어 둔 계획이 장식이 되고 있습니다."}
+                    </div>
+                  )}
+                  {(s.sellEdge ?? []).length === 0 ? (
+                    <div className="jn-stat-note">
+                      아직 셀 게 없습니다. 매도를 적을 때 <b>판 까닭</b>을 고르면 여기에
+                      붙습니다 — 「무서워서」로 나간 비율과 그 성적이 이 표의 값입니다.
+                    </div>
+                  ) : (
+                    <EdgeTable rows={s.sellEdge} />
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/*
