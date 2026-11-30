@@ -23841,3 +23841,33 @@ tr.gv-strong td:first-child { color: var(--text); }
 .rt-day.sun { color: var(--red); }
 .rt-day.sat { color: var(--blue); }
 .rt-day.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+
+/*
+ * 관심종목 담기 시트가 잘려 저장을 못 하던 것 (2026-11-30 — 벤티지: "종목분석에서
+ * 관심종목 누르면 이렇게 잘려 나온다 팝업이. 저장을 못해 그래서").
+ *
+ * 컴포넌트는 포털로 `body` 에 옮겼다(조상의 `container-type` 에 갇히던 문제).
+ * 여기서는 **남은 절반**을 막는다 — 시트가 화면보다 길어졌을 때 저장 단추가
+ * 스크롤 아래로 숨는 것.
+ */
+
+/* 저장·취소 줄은 바닥에 붙어 따라온다. 시트가 아무리 길어도 늘 보인다 */
+.wa-sheet .wa-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: 10px;
+  padding: 10px 0 2px;
+  background: var(--panel);
+  /* 위에서 흘러오는 내용이 단추 밑으로 자연스럽게 사라지도록 */
+  box-shadow: 0 -10px 12px -8px var(--panel);
+  z-index: 1;
+}
+
+/*
+ * 그룹 목록이 260px 고정이었다. 작은 창·가로 화면에서는 그 한 칸이 시트 높이의
+ * 절반을 먹어 아래가 밀렸다 — 화면에 맞춰 줄어들게 둔다(최소 120px 은 남긴다).
+ */
+.wa-groups { max-height: clamp(120px, 34vh, 260px); }
+
+/* 포털로 올린 뒤에도 늘 종목상세 시트 위에 온다 */
+.wa-sheet { z-index: 1; }
