@@ -23895,3 +23895,97 @@ tr.gv-strong td:first-child { color: var(--text); }
 
 /* 포털로 올린 뒤에도 늘 종목상세 시트 위에 온다 */
 .wa-sheet { z-index: 1; }
+
+/* ======================================================================
+   추적기 (2026-11-30) — 바구니별 성적을 나란히
+   ====================================================================== */
+
+.tk { padding-bottom: 24px; }
+.tk-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.tk-head h2 { margin: 0; font-size: 1.15rem; }
+.tk-sub { font-size: 0.82rem; color: var(--muted); }
+.tk-spacer { flex: 1; }
+.tk-btn-g {
+  font: inherit;
+  font-size: 0.84rem;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.tk-btn-g:hover:not(:disabled) { background: var(--row-hover); }
+.tk-btn-g:disabled { opacity: 0.5; cursor: default; }
+.tk-job { font-size: 0.8rem; }
+
+.tk-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+.tk-meta b { color: var(--text); }
+.tk-dim { opacity: 0.7; }
+
+/* 결론 한 줄 — 표를 훑기 전에 「그래서 뭘 보면 되냐」에 답한다 */
+.tk-verdict {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: linear-gradient(135deg, rgba(53, 196, 106, 0.12), rgba(76, 141, 255, 0.07));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.tk-v-icon { font-size: 1.5rem; line-height: 1; flex: none; }
+.tk-v-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+.tk-legend {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.6;
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+  margin-bottom: 14px;
+}
+.tk-legend b { color: var(--text); font-weight: 600; }
+
+.tk-card { padding: 14px 16px; }
+.tk-g-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 9px; flex-wrap: wrap; }
+.tk-g-head strong { font-size: 0.98rem; }
+.tk-g-note { font-size: 0.76rem; color: var(--muted); }
+
+/* 좁은 화면에서는 표가 가로로 구른다 — 칸을 줄이면 비교가 안 된다 */
+.tk-wrap { overflow-x: auto; }
+.tk-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 660px; }
+.tk-table th, .tk-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+.tk-th-l { text-align: left; color: var(--muted); font-weight: 500; }
+.tk-th-n { text-align: right; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.tk-th-n:hover { color: var(--text); }
+.tk-th-n.on { color: var(--blue); }
+.tk-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 기간 묶음과 성적 묶음 사이에 얕은 금 — 숫자 열이 열이면 어디가 어딘지 흐려진다 */
+.tk-sep { border-left: 1px solid var(--border); }
+
+.tk-l { min-width: 15rem; }
+.tk-ic { margin-right: 5px; }
+.tk-lb { font-weight: 600; }
+.tk-desc { display: block; font-size: 0.74rem; color: var(--muted); margin-top: 1px; }
+
+/* 기준선 — 표마다 맨 위에 다시 깐다 */
+.tk-base { background: var(--row-hover); }
+.tk-base td { border-bottom: 1px solid var(--border); }
+.tk-na { color: var(--muted); opacity: 0.75; }
+
+/* 초과수익 — 0 을 기준으로 색이 갈린다. 「플러스면 빨강」이 아니라 **기준보다 나은가**다 */
+.tk-e.up { color: var(--red); font-weight: 600; }
+.tk-e.dn { color: var(--blue); font-weight: 600; }
+.tk-e.flat { color: var(--muted); }
+.tk-table .up { color: var(--red); }
+.tk-table .dn { color: var(--blue); }
+
+/* 기준선보다 못한 바구니는 한 칸 물린다 — 「되는 것」이 먼저 읽혀야 한다 */
+.tk-bad .tk-lb { color: var(--muted); }
+
+.tk-foot { font-size: 0.78rem; line-height: 1.65; margin-top: 12px; }
+
+.tk-stale { border-left: 2px solid var(--warn); padding-left: 10px; font-size: 0.8rem; }

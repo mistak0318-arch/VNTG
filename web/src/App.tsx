@@ -19,6 +19,8 @@ import { CisPage } from "./pages/CisPage";
 import { MemoPage } from "./pages/MemoPage";
 /* 하루 루틴 (2026-11-30) — 매일 하던 것을 다시 매일 하게 하는 체크 달력 */
 import { RoutinePage } from "./pages/RoutinePage";
+/* 추적기 (2026-11-30) — 바구니별 성적을 나란히 */
+import { TrackerPage } from "./pages/TrackerPage";
 import { MiniPage } from "./pages/MiniPage";
 import { BuzzSourcePage } from "./pages/BuzzSourcePage";
 import { HeaderTicker } from "./components/HeaderTicker";
@@ -122,6 +124,7 @@ type Tab =
   | "listTrack"
   | "journal"
   | "routine"
+  | "tracker"
   | "memo"
   | "usWatch"
   | "ask"
@@ -352,6 +355,11 @@ export const MENU: {
        * 두 원장을 견주는 것이 이 화면의 목적이라 나란히 있어야 한다.
        */
       { key: "listTrack", label: "신호등 분석", icon: "🔬" },
+      /*
+       * 추적기 (2026-11-30) — 신호등 분석 바로 아래. 저쪽이 「한 목록이 그 뒤 어땠나」면
+       * 이쪽은 **여러 조건을 한 자로 나란히** 재는 자리다(수급·신호등·그 교집합).
+       */
+      { key: "tracker", label: "추적기", icon: "🎯" },
       /*
        * 항해일지 (2026-08-31 · 2026-09-04 개명) — 시스가 굴리는 모의 계좌 넷.
        *
@@ -966,6 +974,7 @@ export default function App() {
       case "cis": return <CisPage onSelectStock={onSelectStock} />;
       case "journal": return <JournalPage onSelectStock={onSelectStock} />;
       case "routine": return <RoutinePage />;
+      case "tracker": return <TrackerPage />;
       case "memo": return <MemoPage onSelectStock={onSelectStock} />;
       case "usWatch": return <UsWatchPage />;
       /* 옛 키 — 합치기 전 즐겨찾기·링크가 남아 있어도 같은 화면이 뜬다 */

@@ -2228,6 +2228,10 @@ export const api = {
     getJson<{ quotes: Record<string, { price: number; changeRate: number }> }>(
       "/api/watchlist/quotes",
     ),
+  /* 추적기 (2026-11-30) — 바구니별 성적. 구워 둔 작은 파일을 읽는다 */
+  basketReport: () => getJson<{ report: BasketReport | null; stale: boolean; job: BasketJob }>("/api/basket"),
+  basketJob: () => getJson<BasketJob>("/api/basket/job"),
+  basketRun: (force = false) => postJson<{ ok: boolean; job: BasketJob }>("/api/basket/run", { force }),
   /* 하루 루틴 (2026-11-30) — 항목·체크·명언을 한 번에 받는다 */
   routineDay: (date?: string, quoteCategory?: string) =>
     getJson<RoutineDay>(
@@ -9173,4 +9177,44 @@ export interface RoutineDay {
   streak: { current: number; best: number };
   quote: RoutineQuote;
   quoteTotal: number;
+}
+
+/* ---------------- 추적기 (2026-11-30) ---------------- */
+
+export interface BasketStat {
+  key: string;
+  label: string;
+  icon: string;
+  desc: string;
+  group: "수급" | "신호등" | "교집합" | "기타";
+  n: number;
+  /** 하루 평균 몇 개 걸렸나 — 성적이 같으면 후보가 많은 쪽이 쓸모 있다 */
+  perDay: number;
+  /** 같은 날 전체 평균을 뺀 초과수익 % */
+  e1: number | null;
+  e5: number | null;
+  e10: number | null;
+  e20: number | null;
+  win20: number | null;
+  mfe: number | null;
+  mae: number | null;
+}
+
+export interface BasketReport {
+  builtAt: string;
+  sampleBuiltAt: string;
+  /** 표본 파일이 마지막으로 바뀐 때 — 다시 잴지는 이걸로 본다 */
+  sampleMtime: string;
+  n: number;
+  codeCount: number;
+  from: string;
+  to: string;
+  days: number;
+  baskets: BasketStat[];
+}
+
+export interface BasketJob {
+  status: "idle" | "running" | "done" | "error";
+  at: string;
+  msg: string;
 }

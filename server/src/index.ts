@@ -59,6 +59,8 @@ import { createNotesRouter } from "./routes/notes.js";
 import { createMemoRouter } from "./routes/memo.js";
 /* 하루 루틴 (2026-11-30) — 매일 하던 것을 다시 매일 하게 하는 체크 달력 */
 import { createRoutineRouter } from "./routes/routine.js";
+/* 추적기 (2026-11-30) — 바구니별 성적을 나란히 */
+import { createBasketRouter } from "./routes/basket.js";
 import { createEtfRouter } from "./routes/etf.js";
 import { createTelegramFeedRouter } from "./routes/telegramFeed.js";
 import { createOverviewRouter } from "./routes/overview.js";
@@ -340,6 +342,7 @@ app.use("/api/calendar", createCalendarRouter());
 app.use("/api/notes", createNotesRouter(client));
 app.use("/api/memo", createMemoRouter());
 app.use("/api/routine", createRoutineRouter());
+app.use("/api/basket", createBasketRouter());
 /* ETF 메뉴 (2026-08-27) — 전체 시세(ka40004). 상세 과세·추적오차는 market /etf/:code 가 병합 */
 app.use("/api/etf", createEtfRouter(client));
 /* VNTG 방 뷰어 (2026-08-27) — 봇이 보낸 방들을 브라우저에서 텔레그램처럼 */
