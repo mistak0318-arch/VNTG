@@ -24228,3 +24228,13 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 해제는 한 톤 죽여 둔다 — 늘 보이는 단추가 아니라 켰을 때만 나온다 */
 .etf-f-off { opacity: 0.8; }
 .etf-f-cut { font-style: normal; opacity: 0.75; }
+
+/* 시세분석 — 관심종목 그룹 고르개 (2026-12-01) */
+.scr-wg { gap: 5px; margin-bottom: 4px; }
+.scr-wg-lab { font-size: 0.72rem; color: var(--muted); margin-right: 3px; }
+/* 그룹마다 담긴 수 — 눌러 보기 전에 「거기 몇 개 있나」가 보여야 고를 수 있다 */
+.scr-wg-n {
+  font-style: normal; margin-left: 5px; padding: 0 4px; border-radius: 999px;
+  background: var(--panel-2); font-size: 0.64rem; opacity: 0.85;
+}
+.filter-btn.active .scr-wg-n { background: rgba(0, 0, 0, 0.18); }

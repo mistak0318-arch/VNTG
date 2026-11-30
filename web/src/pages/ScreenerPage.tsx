@@ -320,6 +320,20 @@ export const SCREENER_TABS = [
    * 표를 입혀 받는다. 「순위·전일」 자리에는 **본 순서**가 들어간다 — 전일 순위는 뜻이 없다.
    */
   { key: "recent", label: "최근조회", kind: "rank" as const },
+  /*
+   * **관심종목 · ETF** (2026-12-01 — 벤티지: "거래대금 상위 앞에 관심종목중에서 현미경하고,
+   * ETF 넣자. 그리고 시세분석에 관심종목 그룹 중 선택해서 넣어서 볼 수 있게 설정할 수 있는
+   * 기능도 좀 넣어줘").
+   *
+   * 「현미경」은 관심종목의 **한 그룹**이다. 그래서 현미경 전용 탭을 따로 두지 않고
+   * **그룹을 고르는 탭 하나**를 둔다 — 기본이 현미경이고, 다른 그룹도 같은 표로 본다.
+   * 탭을 그룹 수만큼 늘리면 그룹을 하나 만들 때마다 탭 줄이 길어진다.
+   *
+   * 둘 다 최근조회가 뚫어 둔 **코드 기반 표**를 쓴다(서버 `codeTable`) — 같은 표·같은 열·
+   * 같은 수급 칩. 새 조회를 두 벌 짜면 「거래대금 상위에는 있는데 여기만 없는 칸」이 생긴다.
+   */
+  { key: "watch", label: "관심종목", kind: "rank" as const },
+  { key: "etf", label: "ETF", kind: "rank" as const },
   { key: "trade-value", label: "거래대금 상위", kind: "rank" as const },
   /*
    * 실시간 조회순위 (2026-09-09 — 벤티지 "나도 시세 분석에 넣어달라고 하려고 했어").
@@ -626,17 +640,62 @@ export function ScreenerPage({
    * 목록이 어떻게 바뀌든 흔들리지 않게 한다.
    */
   const recentCodes = rankKey === "recent" ? recent.recent.map((r) => r.code).join(",") : "";
+
+  /*
+   * **관심종목 탭 — 어느 그룹을 볼까** (2026-12-01).
+   *
+   * 기본은 **현미경**이다. 벤티지가 콕 집어 말한 그룹이고, 「매수 직전」을 모아 두는
+   * 자리라 시세분석에서 제일 먼저 보고 싶을 곳이다. 없으면 첫 그룹으로 떨어진다.
+   * 고른 그룹은 이 기기에 남는다.
+   */
+  const [wGroups, setWGroups] = useState<string[]>([]);
+  const [wItems, setWItems] = useState<{ code: string; groups: string[]; order?: Record<string, number> }[]>([]);
+  const [wGroup, setWGroup] = useState<string>(() => localStorage.getItem("vntg.screener.watchGroup") ?? "현미경");
+  useEffect(() => {
+    if (rankKey !== "watch") return;
+    let alive = true;
+    void api
+      .watchGroups()
+      .then((r) => alive && setWGroups(r.groups))
+      .catch(() => undefined);
+    void api
+      .watchlist()
+      .then((r) => alive && setWItems(r.items.filter((i) => !i.divider).map((i) => ({ code: i.code, groups: i.groups, order: i.order }))))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [rankKey]);
+  /* 고른 그룹이 사라졌으면(이름 바꿈·삭제) 첫 그룹으로 — 빈 표를 띄워 놓고 이유를 안 말하면 고장으로 보인다 */
+  const wGroupEff = wGroups.length > 0 && !wGroups.includes(wGroup) ? wGroups[0] : wGroup;
+  const watchCodes =
+    rankKey === "watch"
+      ? wItems
+          .filter((i) => i.groups.includes(wGroupEff))
+          /* 그룹 안의 차례를 그대로 — 거기서 손으로 세워 둔 순서가 곧 뜻이다 */
+          .sort((a, b) => (a.order?.[wGroupEff] ?? 9999) - (b.order?.[wGroupEff] ?? 9999))
+          .map((i) => i.code)
+          .join(",")
+      : "";
   const fetchRank = useCallback(
     (quiet = false) => {
       if (!quiet) setLoading(true);
       setError(null);
       api
-        .rank(rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes ? recentCodes.split(",") : undefined)
+        .rank(
+          rankKey,
+          market,
+          exchange,
+          fetchLimit,
+          chosen,
+          candleOn,
+          recentCodes ? recentCodes.split(",") : watchCodes ? watchCodes.split(",") : undefined,
+        )
         .then((r) => setData(r))
         .catch((e: Error) => setError(e.message))
         .finally(() => setLoading(false));
     },
-    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes],
+    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes, watchCodes],
   );
 
   useEffect(() => {
@@ -701,7 +760,13 @@ export function ScreenerPage({
    * 아니다. 거래대금 상위에서 켜 둔 「거래대금 ≥ N억」·「보통주만」이 검색으로 연 작은 종목·ETF 를
    * 조용히 지웠다 — 목록에는 있는데 표에 없으니 「안 쌓인다」로 보였다.
    */
-  const noFilter = rankKey === "recent";
+  /*
+   * **거르지 않는 탭들.** 「거래대금 ≥ N억·보통주만」은 조건 검색을 위한 것인데, 이 셋은
+   * **내가 정한 목록**이거나(최근조회·관심종목) **그 자체가 모집단**이다(ETF). 켜 둔 조건이
+   * 내 관심종목의 작은 종목·ETF 를 조용히 지우면 「안 담겼나」로 보인다 (2026-09-23 최근조회
+   * 때 겪은 그대로다). ETF 는 `commonOnly`(보통주만) 하나로 통째로 사라진다.
+   */
+  const noFilter = rankKey === "recent" || rankKey === "watch" || rankKey === "etf";
   const rows = all.filter((r) => {
     if (noFilter) return true;
     if (filter.commonOnly && !r.common) return false;
@@ -1197,6 +1262,36 @@ export function ScreenerPage({
           )}
 
       <div className="scr-main">
+        {/*
+          **어느 관심종목 그룹을 볼까** (2026-12-01). 시장 단추 **위**에 둔다 —
+          이 탭에서는 「어느 그룹이냐」가 「코스피냐 코스닥이냐」보다 먼저 정해지는 물음이다.
+        */}
+        {rankKey === "watch" && (
+          <div className="filter-row scr-wg">
+            <span className="scr-wg-lab">관심종목 그룹</span>
+            {wGroups.length === 0 ? (
+              <span className="pt-n">그룹을 불러오는 중…</span>
+            ) : (
+              wGroups.map((g) => (
+                <button
+                  key={g}
+                  className={`filter-btn ${wGroupEff === g ? "active" : ""}`}
+                  onClick={() => {
+                    setWGroup(g);
+                    try {
+                      localStorage.setItem("vntg.screener.watchGroup", g);
+                    } catch {
+                      /* 못 적어도 이번 화면에서는 그 그룹으로 본다 */
+                    }
+                  }}
+                >
+                  {g}
+                  <i className="scr-wg-n">{wItems.filter((i) => i.groups.includes(g)).length}</i>
+                </button>
+              ))
+            )}
+          </div>
+        )}
         <div className="filter-row ctl-ribbon">
           {MARKETS.map((m) => (
             <button
@@ -2415,7 +2510,14 @@ export function ScreenerPage({
               </div>
             )}
             {noFilter && on && (
-              <div className="table-note">거르기 조건은 이 탭에서 쉽니다 — 최근조회는 연 종목을 전부 보여 줍니다.</div>
+              <div className="table-note">
+                거르기 조건은 이 탭에서 쉽니다 —{" "}
+                {rankKey === "watch"
+                  ? "내가 담은 것을 전부 보여 줍니다."
+                  : rankKey === "etf"
+                    ? "ETF 는 「보통주만」 하나로 통째로 사라집니다."
+                    : "최근조회는 연 종목을 전부 보여 줍니다."}
+              </div>
             )}
             {data.spec.note && <div className="table-note">{data.spec.note}</div>}
           </>

@@ -6,6 +6,7 @@ import { getMarketSnapshot } from "../marketSnapshot.js";
 import { latestRegularCloses } from "../dailyCloses.js";
 import { bare, extras, toNum } from "../rankExtras.js";
 import { alCode } from "../alCode.js";
+import { etfAll } from "./etf.js";
 import { getStockIndex } from "../stockListCache.js";
 import { flowRank, flowSums, SUBJECT_LABEL, type FlowSubject, twinFromSpans } from "../dailyStore.js";
 import { buzzDetail, buzzMany, markEntered, clampDays } from "../inquiryBuzz.js";
@@ -688,8 +689,38 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    * 다른 순위 탭과 **같은 표**가 되도록 `extras`(거래대금·회전율·시총·보통주 여부)와
    * `withFlow`(수급 칩·🧲 판정), 봉(`candle=1`)을 똑같이 붙인다.
    */
-  router.get("/recent", async (req, res, next) => {
-    try {
+  /** 세 입구가 나눠 쓰는 표 (2026-12-01) — 「최근조회」가 뚫어 둔 길이다. 아래 주석 참고 */
+  const CODE_COLS = [
+    { key: "rank", label: "순서", type: "num" as const },
+    { key: "stk_nm", label: "종목명", type: "text" as const },
+    { key: "cur_prc", label: "현재가", type: "price" as const },
+    { key: "flu_rt", label: "등락률", type: "pct" as const },
+    { key: "trde_prica", label: "거래대금", type: "num" as const },
+    { key: "now_trde_qty", label: "거래량", type: "num" as const },
+  ];
+
+  /**
+   * **코드 목록에 표를 입힌다** — 최근조회 · 관심종목 · ETF 가 같이 쓴다 (2026-12-01).
+   *
+   * 2026-09-22 에 「최근조회」가 이 길을 뚫었다: 목록은 다른 데 있고(브라우저 localStorage,
+   * 관심종목 원장, ETF 전체시세) 이 함수는 **그 코드에 표를 입히는 일만** 한다.
+   *
+   * 벤티지가 "거래대금 상위 앞에 관심종목중에서 현미경하고, ETF 넣자" 고 했을 때, 새 조회를
+   * 두 벌 더 짜는 대신 **이미 있는 길에 입구를 둘 더 낸** 까닭이 그것이다. 세 탭이 한 코드를
+   * 쓰면 한 곳만 고쳐도 셋이 같이 낫는다 — `recent` 가 겪은 「ETF 코드는 숫자가 아니다」
+   * 같은 일을 세 번 겪지 않는다.
+   *
+   * 값은 **ka10095** 로 받는다(50종목씩 묶음). 시황 스냅샷을 안 쓰는 까닭은 그게 업종
+   * 구성종목으로 만들어져 **ETF·리츠가 빠지기** 때문이다 — 여기 셋 다 ETF 가 섞이는 자리다.
+   */
+  async function codeTable(
+    req: Parameters<Parameters<Router["get"]>[1]>[0],
+    res: Parameters<Parameters<Router["get"]>[1]>[1],
+    kind: { key: string; label: string; rankLabel: string; note: string; empty: string },
+    given?: string[],
+  ) {
+    const RANK_LABEL = kind.rankLabel;
+    const COLS = CODE_COLS.map((c) => (c.key === "rank" ? { ...c, label: RANK_LABEL } : c));
       /*
        * ⚠️ **ETF 코드는 숫자가 아니다** (2026-10-07 — 벤티지: "etf 검색해서 넣어봣는데
        * 최근조회에 안떠"). `0091P0` 처럼 영문이 섞인다. 예전 필터 `^\d{6}$` 가 그런 줄을
@@ -701,35 +732,17 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
        */
       const codes = [
         ...new Set(
-          String(req.query.codes ?? "")
-            .split(",")
-            .map((c) => bare(c.trim()))
+          (given ?? String(req.query.codes ?? "").split(","))
+            .map((c) => bare(String(c).trim()))
             .filter((c) => /^[0-9A-Z]{6}$/i.test(c)),
         ),
-      ].slice(0, 50);
+      ].slice(0, 200); /* ka10095 는 50씩 묶어 부른다 — 200 이면 네 번 */
 
       const market = ["000", "001", "101"].includes(String(req.query.market)) ? String(req.query.market) : "000";
-      const spec = {
-        key: "recent",
-        label: "최근조회",
-        columns: [
-          /* 거래대금 상위의 「순위·전일」 자리 — 여기서는 본 순서다(전일 순위는 뜻이 없다) */
-          { key: "rank", label: "최근", type: "num" as const },
-          { key: "stk_nm", label: "종목명", type: "text" as const },
-          { key: "cur_prc", label: "현재가", type: "price" as const },
-          { key: "flu_rt", label: "등락률", type: "pct" as const },
-          { key: "trde_prica", label: "거래대금", type: "num" as const },
-          { key: "now_trde_qty", label: "거래량", type: "num" as const },
-        ],
-        exchange: false,
-        choices: [],
-        note:
-          "최근에 연 종목입니다 — 어느 기기에서 열었든 한 목록이고(2026-09-23), 최근에 본 것이 맨 위입니다. " +
-          "표는 거래대금 상위와 같고, 거래대금은 억원입니다. 거르기 조건은 이 탭에 적용되지 않습니다.",
-      };
+      const spec = { key: kind.key, label: kind.label, columns: COLS, exchange: false, choices: [], note: kind.note };
 
       if (codes.length === 0) {
-        res.json({ spec, market, exchange: "3", rows: [], empty: "아직 연 종목이 없습니다 — 종목을 한 번 열면 여기 쌓입니다." });
+        res.json({ spec, market, exchange: "3", rows: [], empty: kind.empty });
         return;
       }
 
@@ -784,6 +797,83 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
       }
 
       res.json({ spec, market, exchange: "3", rows: outRows });
+  }
+
+  /**
+   * **최근조회** (2026-09-22 — 벤티지: "시세분석 거래대금 상위 앞부분에 최근조회 넣어서 내가
+   * 최근에 조회한 목록 보이게 해줄래? 표구성은 거래대금 상위랑 동일하게").
+   *
+   * 목록 자체는 **브라우저에 있다**(`useRecentStocks`, localStorage) — 기기마다 보는 종목이
+   * 다르니 서버에 둘 이유가 없다. 그래서 화면이 코드를 들고 와야 한다. 순서도 화면이 준
+   * 순서 그대로다(가장 최근이 맨 위).
+   */
+  router.get("/recent", async (req, res, next) => {
+    try {
+      await codeTable(req, res, {
+        key: "recent",
+        label: "최근조회",
+        rankLabel: "최근",
+        note:
+          "최근에 연 종목입니다 — 어느 기기에서 열었든 한 목록이고(2026-09-23), 최근에 본 것이 맨 위입니다. " +
+          "표는 거래대금 상위와 같고, 거래대금은 억원입니다. 거르기 조건은 이 탭에 적용되지 않습니다.",
+        empty: "아직 연 종목이 없습니다 — 종목을 한 번 열면 여기 쌓입니다.",
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **관심종목** (2026-12-01 — 벤티지: "거래대금 상위 앞에 관심종목중에서 현미경하고 …
+   * 시세분석에 관심종목 그룹 중 선택해서 넣어서 볼 수 있게 설정할 수 있는 기능도").
+   *
+   * 「현미경」은 관심종목의 **한 그룹**이다. 그래서 현미경 전용 탭을 따로 두지 않고
+   * **그룹을 고르는 탭 하나**를 둔다 — 기본이 현미경이고, 다른 그룹도 같은 표로 본다.
+   * 어느 그룹을 보는지는 화면이 알고 있으므로 코드도 화면이 들고 온다(최근조회와 같다).
+   */
+  router.get("/watch", async (req, res, next) => {
+    try {
+      await codeTable(req, res, {
+        key: "watch",
+        label: "관심종목",
+        rankLabel: "순서",
+        note:
+          "관심종목 그룹을 그대로 줄 세웠습니다 — 순서는 그 그룹에서 정해 둔 차례입니다. " +
+          "표는 거래대금 상위와 같고, 거래대금은 억원입니다. 거르기 조건은 이 탭에 적용되지 않습니다.",
+        empty: "이 그룹에 담긴 종목이 없습니다.",
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **ETF** (2026-12-01, 같은 요청). 여기만 코드를 **서버가 고른다** — ETF 전체시세
+   * (ka40004, 캐시)에서 거래대금 상위를 자른다. 화면이 ETF 목록을 따로 받아 코드를
+   * 보내게 하면 같은 목록을 두 번 받게 된다.
+   */
+  router.get("/etf", async (req, res, next) => {
+    try {
+      const limit = Math.min(Math.max(Number(req.query.limit) || 100, 20), 200);
+      const all = await etfAll(client).catch(() => []);
+      const codes = [...all]
+        .sort((a, b) => b.tradeValue - a.tradeValue)
+        .slice(0, limit)
+        .map((r) => r.code);
+      await codeTable(
+        req,
+        res,
+        {
+          key: "etf",
+          label: "ETF",
+          rankLabel: "순위",
+          note:
+            "ETF 전체시세(ka40004)에서 거래대금 상위를 자른 것입니다 — 레버리지·인버스도 그대로 듭니다. " +
+            "거래대금은 억원입니다. 거르기 조건은 이 탭에 적용되지 않습니다.",
+          empty: "ETF 목록을 받지 못했습니다.",
+        },
+        codes,
+      );
     } catch (err) {
       next(err);
     }
