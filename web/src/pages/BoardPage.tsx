@@ -15,6 +15,7 @@ import { IntradayFlow } from "../components/IntradayPanels";
 import { NewsList, DisclosureList } from "../components/NewsDisclosurePanel";
 import { FinancePanel } from "../components/FinancePanel";
 import { CompanySnapshot } from "../components/CompanySnapshot";
+import { CompanyAbout } from "../components/CompanyAbout";
 import { SectorMoodPanel } from "../components/SectorMoodPanel";
 import { StockNotes } from "../components/StockNotes";
 import { BreadthPanel } from "../components/BreadthPanel";
@@ -472,7 +473,17 @@ function PriceSummaryCell({
   const live = useLive(() => api.stockInfo(code), [code], 3000);
   const info = (live.data ?? null) as Record<string, unknown> | null;
   return (
-    <>
+    /*
+      **`bd-psum` 은 줄이기 위한 껍질이다** (2026-11-30 — 벤티지: "보드에서의 가격요약
+      부분 글자랑 위에 박스들이 너무 커서 아래 정보들이 안보이는데 … 최대한 많은 정보가
+      보이게").
+
+      안쪽 부품(`PriceHeader`·`IntradayLevelsBar`·`StockSummaryPanel`)은 **종목상세와
+      같은 것**이라 CSS 를 바로 고치면 상세까지 같이 작아진다. 상세는 한 종목을 들여다보는
+      자리라 지금 크기가 맞고, 보드는 **여러 칸을 동시에 띄우는** 자리라 다르다.
+      그래서 크기만 이 껍질 안에서 덮어쓴다 — 값과 구조는 한 벌 그대로.
+    */
+    <div className="bd-psum">
       {/* 관심종목 담기 (2026-09-08 — 벤티지 "여기에도 넣어줘야지") */}
       <div className="bd-star">
         <WatchToggleButton code={code} name={name ?? code} price={Math.abs(Number(info?.cur_prc ?? 0))} />
@@ -481,7 +492,7 @@ function PriceSummaryCell({
       <PriceHeader info={info} code={code} />
       <IntradayLevelsBar code={code} />
       <StockSummaryPanel code={code} onSelectStock={onSelectStock} />
-    </>
+    </div>
   );
 }
 
@@ -1376,7 +1387,29 @@ export function BoardPage({ onSelectStock }: { onSelectStock?: (c: string, n: st
                   {b.key === "disclosure" && <DisclosureList key={code} code={code} />}
                   {b.key === "finance" && <FinancePanel key={code} code={code} />}
                   {b.key === "summary" && (
-                    <CompanySnapshot key={code} info={info} returns={null} />
+                    <>
+                      {/*
+                        **「이 회사 뭐하는 회사인가」가 빠져 있었다** (2026-11-30 — 벤티지:
+                        "보드의 기업분석 창에 이 회사 뭐하는 회사인지 검색하는거 빠져있네
+                        우리 종목상세에 있는거 말야").
+
+                        PER·PBR·EPS 열여섯 칸이 먼저 깔려 있었는데, 그 숫자들은 **회사를
+                        아는 사람에게만** 말을 한다. 종목상세가 쓰는 바로 그 부품을
+                        그대로 얹는다 — 복사본을 만들면 한쪽만 고치는 날이 온다.
+
+                        버튼이지 자동이 아니다(열 때 조회 0회·AI 0회). 보드는 종목을
+                        방향키로 넘기는 자리라, 열 때마다 AI 가 돌면 훑기만 해도 돈이 나간다.
+                      */}
+                      {name && (
+                        <CompanyAbout
+                          key={code}
+                          code={code}
+                          name={name}
+                          price={Math.abs(Number(info?.cur_prc)) || null}
+                        />
+                      )}
+                      <CompanySnapshot key={`${code}-snap`} info={info} returns={null} />
+                    </>
                   )}
                   {b.key === "sector" && (
                     <SectorMoodPanel key={code} code={code} onSelectStock={onSelectStock} />
