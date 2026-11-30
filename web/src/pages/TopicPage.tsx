@@ -3,6 +3,7 @@ import { api, type ChannelEntry, type FeedItem, type NewsFeed } from "../api";
 import { TopicPulseBlock } from "../components/TopicPulse";
 import { NewsPage } from "./NewsPage";
 import { TelegramPage } from "./TelegramPage";
+import { ResearchPage } from "./ResearchPage";
 import { RefreshBar } from "../components/RefreshBar";
 import { useTabActive } from "../tabActive";
 
@@ -29,12 +30,22 @@ import { useTabActive } from "../tabActive";
  * 고치는 날이 반드시 온다 — MAP 을 시황 대시보드에 넣을 때와 같은 판단이다.
  */
 
-type Tab = "now" | "news" | "telegram";
+type Tab = "now" | "news" | "telegram" | "research";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "now", label: "지금" },
   { key: "news", label: "뉴스·공시" },
   { key: "telegram", label: "텔레그램" },
+  /*
+   * **리서치가 텔레그램 옆에 붙었다** (2026-11-30 — 벤티지: "시황에 리서치 기능 지금의
+   * 화제에 합치자 텔레그램 옆에다가").
+   *
+   * 앞의 셋과 **같은 사건을 다른 시차로** 말하는 자리라 한 메뉴가 맞다. 채널이 먼저
+   * 떠들고(분), 뉴스가 받아 적고(시간), 그 다음 **애널리스트가 숫자를 고친다**(일).
+   * 목표주가가 바뀐 종목을 보고 「며칠 전 어느 방이 먼저 말했나」를 왼쪽 탭에서
+   * 되짚을 수 있어야 한다 — 메뉴가 갈려 있으면 그 되짚기가 안 된다.
+   */
+  { key: "research", label: "리서치" },
 ];
 
 /** 몇 분 전인지 — 「22:03」보다 「7분 전」이 빠르게 읽힌다 */
@@ -454,6 +465,7 @@ export function TopicPage({ onSelectStock }: { onSelectStock: (code: string, nam
       {/* 원래 화면을 **그대로** 끼운다 — 복사본을 만들면 한쪽만 고치는 날이 온다 */}
       {tab === "news" && <NewsPage onSelectStock={onSelectStock} />}
       {tab === "telegram" && <TelegramPage onSelectStock={onSelectStock} />}
+      {tab === "research" && <ResearchPage onSelectStock={onSelectStock} />}
     </div>
   );
 }
