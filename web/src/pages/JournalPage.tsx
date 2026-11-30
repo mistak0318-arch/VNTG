@@ -13,6 +13,7 @@ import {
   type PrevTradeReview,
   type JournalPosition,
   type SellFill,
+  type StockRound,
   type JournalWindow,
   type DayContext,
 } from "../api";
@@ -524,6 +525,10 @@ export function JournalPage({
   const [positions, setPositions] = useState<JournalPosition[]>([]);
   /** 오늘 판 줄의 성적 — 서버가 FIFO 로 맞춰 준다 (2026-11-30) */
   const [sells, setSells] = useState<SellFill[]>([]);
+  /** 종목 한 생애 — 산 날부터 판 날까지 (2026-11-30) */
+  const [rounds, setRounds] = useState<StockRound[]>([]);
+  const [openRound, setOpenRound] = useState<string | null>(null);
+  const [allRounds, setAllRounds] = useState(false);
   useEffect(() => {
     const seq = ++posSeq.current;
     api
@@ -538,6 +543,15 @@ export function JournalPage({
         setPositions([]);
         setSells([]);
       });
+    /*
+     * 한 생애는 **노트 파일 하나만 읽는다**(시세 조회가 0 이라 창구를 따로 둬도 싸다).
+     * 위 `positions` 와 같이 싣지 않은 이유는, 저쪽이 시세까지 받아 느릴 때 이게 같이
+     * 묶여 늦어지면 안 되기 때문이다 — 이건 늘 즉시 그려져야 한다.
+     */
+    api
+      .journalRounds(date)
+      .then((r) => seq === posSeq.current && setRounds(r.rounds))
+      .catch(() => seq === posSeq.current && setRounds([]));
   }, [date]);
 
   /**
@@ -2032,6 +2046,101 @@ export function JournalPage({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/*
+        **종목 한 생애** (2026-11-30 — 벤티지: "진짜 투자자가 적어서 관리하는 노트처럼").
+
+        노트는 **하루에 하나**다. 그래서 「이 종목을 왜 샀고 왜 팔았나」를 보려면 산 날을
+        열고, 추가매수한 날을 열고, 판 날을 열어야 했다 — 사이에 다른 날이 끼니 세 번 다
+        읽어도 한 줄기로 안 이어진다. **정작 복기해야 할 단위가 화면에 없었다.**
+
+        라운드는 **보유 수량이 0 이 되는 순간** 끊는다. 같은 종목을 몇 달 뒤 다시 사면
+        다른 판이다 — 한 덩어리로 묶으면 반년 전 실패와 어제의 성공이 한 숫자로 뭉개진다.
+      */}
+      {rounds.length > 0 && (
+        <div className="jn-rounds">
+          <div className="cost-sub">
+            종목 한 생애 <em className="jn-hint">산 날부터 판 날까지 — 눌러서 펼칩니다</em>
+          </div>
+          {(allRounds ? rounds : rounds.slice(0, 8)).map((r) => {
+            const key = `${r.code}:${r.openDate}`;
+            const on = openRound === key;
+            const sign = r.realizedPnl > 0 ? "positive" : r.realizedPnl < 0 ? "negative" : "";
+            return (
+              <div className={`jn-round${on ? " open" : ""}`} key={key}>
+                <button className="jn-round-head" onClick={() => setOpenRound(on ? null : key)}>
+                  <b className="jn-round-n">{r.name}</b>
+                  {/* 수량을 안 적었으면 보유인지 정리인지 **모른다** — 단정하지 않는다 */}
+                  <span className={`jn-round-s${r.open ? " hold" : ""}`}>
+                    {r.vague ? "수량 안 적음" : r.open ? "보유" : "정리"}
+                  </span>
+                  <span className="pt-n jn-round-d">
+                    {r.openDate.slice(5)} ~ {r.closeDate ? r.closeDate.slice(5) : "지금"}
+                    {r.heldDays !== null ? ` · ${r.heldDays}일` : ""}
+                  </span>
+                  {r.realizedPnl !== 0 && (
+                    <span className={`jn-round-p ${sign}`}>
+                      {r.realizedPnl > 0 ? "+" : ""}
+                      {Math.round(r.realizedPnl).toLocaleString("ko-KR")}원
+                      {r.realizedRate !== null && (
+                        <em>
+                          {" "}
+                          {r.realizedRate > 0 ? "+" : ""}
+                          {r.realizedRate.toFixed(1)}%
+                        </em>
+                      )}
+                    </span>
+                  )}
+                  {r.r !== null && <span className="jn-fill-r">{r.r > 0 ? "+" : ""}{r.r.toFixed(1)}R</span>}
+                </button>
+                {on && (
+                  <div className="jn-round-legs">
+                    {r.legs.map((g, i) => (
+                      <div className={`jn-leg ${g.kind}`} key={`${g.date}${i}`}>
+                        <span className="jn-leg-d pt-n">{g.date.slice(5)}</span>
+                        <span className={`jn-leg-k ${g.kind}`}>{g.kind === "buy" ? "매수" : "매도"}</span>
+                        <span className="jn-leg-q">
+                          {g.qty > 0 ? `${g.qty.toLocaleString("ko-KR")}주 ` : ""}
+                          {g.price.toLocaleString("ko-KR")}
+                        </span>
+                        {(g.stop !== null || g.target !== null) && (
+                          <span className="pt-n jn-leg-plan">
+                            {g.stop !== null ? `손절 ${g.stop.toLocaleString("ko-KR")}` : ""}
+                            {g.stop !== null && g.target !== null ? " · " : ""}
+                            {g.target !== null ? `목표 ${g.target.toLocaleString("ko-KR")}` : ""}
+                          </span>
+                        )}
+                        {[...g.reasons, ...g.sellReasons].length > 0 && (
+                          <span className="jn-leg-tags">
+                            {[...g.reasons, ...g.sellReasons]
+                              .map(
+                                (k) =>
+                                  (data?.reasonTags ?? []).find((x) => x.key === k)?.label ??
+                                  (data?.sellTags ?? []).find((x) => x.key === k)?.label ??
+                                  k,
+                              )
+                              .join(" · ")}
+                          </span>
+                        )}
+                        {g.note && <span className="jn-leg-note">{g.note}</span>}
+                      </div>
+                    ))}
+                    <div className="jn-stat-note">
+                      평단 <b>{Math.round(r.avgBuy).toLocaleString("ko-KR")}</b> · 산 수량{" "}
+                      {r.buyQty.toLocaleString("ko-KR")} · 판 수량 {r.sellQty.toLocaleString("ko-KR")}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {rounds.length > 8 && (
+            <button className="filter-btn jn-round-more" onClick={() => setAllRounds((v) => !v)}>
+              {allRounds ? "접기" : `나머지 ${rounds.length - 8}판 더 보기`}
+            </button>
+          )}
         </div>
       )}
 

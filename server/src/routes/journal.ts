@@ -17,6 +17,7 @@ import {
   prevDayReview,
   journalPositions,
   journalSellFills,
+  journalRounds,
   journalWindows,
   captureContext,
 } from "../tradeJournal.js";
@@ -110,6 +111,19 @@ export function createJournalRouter(client: KiwoomClient): Router {
        */
       const [pos, sells] = await Promise.all([journalPositions(date, client), journalSellFills(date)]);
       res.json({ ...pos, sells });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **종목 한 생애** (2026-11-30) — 처음 산 날부터 전량 판 날까지 한 덩어리.
+   * `:date` 보다 **위**에 둔다. 아래에 두면 `/rounds` 가 날짜로 잡힌다.
+   */
+  router.get("/rounds", async (req, res, next) => {
+    try {
+      const upto = String(req.query.date ?? "") || undefined;
+      res.json({ rounds: await journalRounds(upto) });
     } catch (err) {
       next(err);
     }

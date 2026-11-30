@@ -11527,6 +11527,67 @@ svg path:not([fill]) { fill: none; }
 .jn-fill-plan { font-weight: 700; padding: 0 0.35rem; border-radius: 999px; border: 1px solid; }
 .jn-fill-plan.on { color: var(--green, #35c759); border-color: var(--green, #35c759); }
 .jn-fill-plan.off { color: #f5c542; border-color: #f5c542; }
+
+/*
+  **종목 한 생애** (2026-11-30) — 산 날부터 판 날까지 한 판.
+  접힌 줄은 「무엇을 얼마에 벌었나」만, 펼치면 그 판의 모든 줄이 시간순으로.
+*/
+.jn-rounds { display: grid; gap: 4px; margin-bottom: 14px; }
+.jn-round { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.jn-round.open { border-color: var(--muted); }
+.jn-round-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  width: 100%;
+  padding: 7px 10px;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.76rem;
+}
+.jn-round-n { font-size: 0.86rem; }
+.jn-round-s {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.jn-round-s.hold { color: var(--red); border-color: var(--red); }
+.jn-round-d { font-variant-numeric: tabular-nums; }
+/* 금액은 오른쪽 끝으로 밀어 눈이 한 줄에서 찾게 한다 */
+.jn-round-p { margin-left: auto; font-weight: 700; font-size: 0.82rem; white-space: nowrap; }
+.jn-round-p em { font-style: normal; font-size: 0.74rem; }
+.jn-round-p.positive { color: var(--red); }
+.jn-round-p.negative { color: var(--blue); }
+.jn-round-legs { padding: 2px 10px 9px; display: grid; gap: 3px; }
+.jn-leg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.45rem;
+  font-size: 0.74rem;
+  padding: 3px 0 3px 7px;
+  border-left: 2px solid var(--border);
+}
+.jn-leg.buy { border-left-color: var(--red); }
+.jn-leg.sell { border-left-color: var(--blue); }
+.jn-leg-d { font-variant-numeric: tabular-nums; }
+.jn-leg-k { font-weight: 700; }
+.jn-leg-k.buy { color: var(--red); }
+.jn-leg-k.sell { color: var(--blue); }
+.jn-leg-q { font-variant-numeric: tabular-nums; }
+.jn-leg-plan { font-size: 0.7rem; }
+.jn-leg-tags { font-size: 0.7rem; color: var(--muted); }
+/* 적어 둔 한 줄이 이 노트의 값이다 — 색을 살려 둔다 */
+.jn-leg-note { flex: 1 1 100%; color: var(--text); opacity: 0.9; }
+.jn-round-more { align-self: start; font-size: 0.74rem; }
 .jn-stat-block.wide { grid-column: 1 / -1; }
 /* 이름 · 평균수익률 · 승률 · 평균R · 건수 — R 칸이 늘면서 다섯 칸이 됐다 */
 .jn-edge .cost-row { display: grid; grid-template-columns: 1fr 4rem 3rem 4rem 3.5rem; gap: 0.4rem; align-items: baseline; }

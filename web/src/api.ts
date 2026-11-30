@@ -1710,6 +1710,9 @@ export const api = {
   /** 내 종목 현황 — 보유/정리 + 어제 대비 변화 (2026-11-25) */
   journalPositions: (date?: string) =>
     getJson<{ rows: JournalPosition[]; prevDate: string | null; sells: SellFill[] }>(`/api/journal/positions${date ? `?date=${date}` : ""}`),
+  /** 종목 한 생애 — 산 날부터 판 날까지 (2026-11-30) */
+  journalRounds: (date?: string) =>
+    getJson<{ rounds: StockRound[] }>(`/api/journal/rounds${date ? `?date=${date}` : ""}`),
   /** 전일 매매복기 — 어제 줄을 오늘 값으로 채점 (2026-11-25) */
   /** #매일읽기 — 내 원칙·매수전략·매도전략 (2026-11-25) */
   journalCreed: () => getJson<{ text: string; updatedAt: string }>("/api/journal/creed"),
@@ -6084,6 +6087,43 @@ export interface SellFill {
   plan: "목표가" | "손절" | "계획 밖" | null;
   planTarget: number | null;
   planStop: number | null;
+}
+
+/**
+ * **종목 한 생애** (2026-11-30) — 처음 산 날부터 전량 판 날까지 한 덩어리.
+ * 노트는 하루에 하나라, 정작 복기해야 할 이 단위가 화면에 없었다.
+ */
+export interface RoundLeg {
+  date: string;
+  kind: "buy" | "sell";
+  price: number;
+  qty: number;
+  note: string;
+  reasons: string[];
+  sellReasons: string[];
+  stop: number | null;
+  target: number | null;
+  level: string | null;
+  marketLevel: string | null;
+}
+
+export interface StockRound {
+  code: string;
+  name: string;
+  openDate: string;
+  /** 전량 판 날. 아직 들고 있으면 null */
+  closeDate: string | null;
+  legs: RoundLeg[];
+  buyQty: number;
+  sellQty: number;
+  avgBuy: number;
+  realizedPnl: number;
+  realizedRate: number | null;
+  r: number | null;
+  heldDays: number | null;
+  open: boolean;
+  /** 수량을 안 적은 줄이 섞였다 — 보유인지 정리인지 모른다 */
+  vague: boolean;
 }
 
 export interface JournalOrder {

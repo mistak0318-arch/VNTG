@@ -665,6 +665,191 @@ export async function journalSellFills(date: string): Promise<SellFill[]> {
   return out;
 }
 
+/**
+ * **종목 한 생애** (2026-11-30) — 처음 산 날부터 전량 판 날까지를 한 덩어리로.
+ *
+ * ## 왜 날짜별 노트로는 안 되나
+ *
+ * 노트는 **하루에 하나**다. 그래서 「이 종목을 왜 샀고 왜 팔았나」를 보려면 11/20 을 열고,
+ * 11/24 를 열고, 11/27 을 열어야 한다. 사이에 낀 날들이 섞여 있으니 세 번 다 읽어도
+ * 한 줄기로 안 이어진다 — **정작 복기해야 할 단위가 화면에 없었다.**
+ *
+ * 진짜 투자자의 노트는 이 단위로 돌아본다. 살 때 뭘 봤고, 중간에 더 샀는지, 계획이
+ * 어땠고, 결국 무엇 때문에 팔았는지 — 그게 한 판이다.
+ *
+ * ## 라운드를 어디서 자르나
+ *
+ * **보유 수량이 0 이 되는 순간**이다. 같은 종목을 몇 달 뒤에 다시 사면 그건 다른 판이다.
+ * 한 덩어리로 묶으면 반년 전 실패와 어제의 성공이 한 숫자로 뭉개진다.
+ *
+ * 수량을 안 적은 줄(`qty` 0)은 라운드를 못 가른다 — 그 종목은 **한 라운드로 둔다.**
+ * 끊을 근거가 없는데 끊으면 없는 사실을 지어내는 것이다.
+ */
+export interface RoundLeg {
+  date: string;
+  kind: "buy" | "sell";
+  price: number;
+  qty: number;
+  note: string;
+  reasons: string[];
+  sellReasons: string[];
+  stop: number | null;
+  target: number | null;
+  /** 살 때 박제된 종목 신호등 */
+  level: string | null;
+  /** 그날 시장 신호등 */
+  marketLevel: string | null;
+}
+
+export interface StockRound {
+  code: string;
+  name: string;
+  openDate: string;
+  /** 전량 판 날. 아직 들고 있으면 null */
+  closeDate: string | null;
+  legs: RoundLeg[];
+  buyQty: number;
+  sellQty: number;
+  /** 매수 가중평균 단가 */
+  avgBuy: number;
+  /** 판 몫의 실현 손익(원) */
+  realizedPnl: number;
+  /** 판 몫의 실현 수익률(%) */
+  realizedRate: number | null;
+  /** 평균 실현 R — 손절선을 적어 둔 매수가 섞여 있을 때만 */
+  r: number | null;
+  /** 연 날부터 닫은 날까지(아직 열려 있으면 오늘까지) */
+  heldDays: number | null;
+  /** 아직 들고 있나 */
+  open: boolean;
+  /**
+   * **수량을 안 적은 줄이 섞여 있다** — 그러면 보유인지 정리인지 알 수 없다.
+   * 화면은 이때 「보유」라고 적지 않는다. 모르는 것을 단정하면 거짓이 된다.
+   */
+  vague: boolean;
+}
+
+export async function journalRounds(upto?: string): Promise<StockRound[]> {
+  const all = await readAll();
+  const rows = (upto ? all.filter((r) => r.date <= upto) : all).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  const today = upto ?? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+  /** 종목별로 열려 있는 라운드 */
+  interface Live {
+    round: StockRound;
+    /** 남은 로트 — FIFO */
+    lots: { price: number; qty: number; stop: number | null }[];
+    /** 수량을 한 번이라도 안 적었나 — 그러면 0 이 되어도 안 끊는다 */
+    vague: boolean;
+    cost: number;
+    boughtQty: number;
+    rs: number[];
+  }
+  const live = new Map<string, Live>();
+  const out: StockRound[] = [];
+
+  const close = (key: string, date: string | null) => {
+    const l = live.get(key);
+    if (!l) return;
+    l.round.closeDate = date;
+    l.round.open = date === null;
+    l.round.vague = l.vague;
+    l.round.avgBuy = l.boughtQty > 0 ? l.cost / l.boughtQty : 0;
+    l.round.r = l.rs.length > 0 ? l.rs.reduce((a, b) => a + b, 0) / l.rs.length : null;
+    l.round.heldDays = daysBetween(l.round.openDate, date ?? today);
+    out.push(l.round);
+    live.delete(key);
+  };
+
+  for (const r of rows) {
+    for (const t of r.trades ?? []) {
+      const key = t.code || t.name;
+      if (!key || t.price <= 0) continue;
+      let l = live.get(key);
+      if (!l) {
+        /* 산 기록 없이 매도부터 나오는 것은 **라운드를 열지 않는다** — 계좌 밖에서 산 것이다 */
+        if (t.kind === "sell") continue;
+        l = {
+          round: {
+            code: t.code,
+            name: t.name,
+            openDate: r.date,
+            closeDate: null,
+            legs: [],
+            buyQty: 0,
+            sellQty: 0,
+            avgBuy: 0,
+            realizedPnl: 0,
+            realizedRate: null,
+            r: null,
+            heldDays: null,
+            open: true,
+            vague: false,
+          },
+          lots: [],
+          vague: false,
+          cost: 0,
+          boughtQty: 0,
+          rs: [],
+        };
+        live.set(key, l);
+      }
+      const stop = typeof t.stop === "number" && t.stop > 0 && t.stop < t.price ? t.stop : null;
+      const target = typeof t.target === "number" && t.target > t.price ? t.target : null;
+      l.round.legs.push({
+        date: r.date,
+        kind: t.kind,
+        price: t.price,
+        qty: t.qty,
+        note: t.note ?? "",
+        reasons: t.reasons ?? [],
+        sellReasons: t.sellReasons ?? [],
+        stop,
+        target,
+        level: t.level ?? null,
+        marketLevel: r.context?.marketLevel ?? null,
+      });
+      if (t.qty <= 0) l.vague = true;
+      if (t.kind === "buy") {
+        l.round.buyQty += t.qty;
+        l.cost += t.price * t.qty;
+        l.boughtQty += t.qty;
+        if (t.qty > 0) l.lots.push({ price: t.price, qty: t.qty, stop });
+        continue;
+      }
+      /* 매도 — FIFO 로 맞물려 실현 손익을 쌓는다 (판 줄 성적과 같은 규칙) */
+      l.round.sellQty += t.qty;
+      let left = t.qty;
+      while (left > 0 && l.lots.length > 0) {
+        const lot = l.lots[0];
+        const take = Math.min(left, lot.qty);
+        l.round.realizedPnl += (t.price - lot.price) * take;
+        if (lot.stop !== null) l.rs.push((t.price - lot.price) / (lot.price - lot.stop));
+        lot.qty -= take;
+        left -= take;
+        if (lot.qty <= 0) l.lots.shift();
+      }
+      /* 전량 정리 — 라운드를 닫는다. 수량을 안 적은 줄이 섞였으면 못 끊는다 */
+      if (!l.vague && l.round.sellQty >= l.round.buyQty && l.round.buyQty > 0) {
+        const sold = Math.min(l.round.sellQty, l.round.buyQty);
+        const avg = l.boughtQty > 0 ? l.cost / l.boughtQty : 0;
+        l.round.realizedRate = avg > 0 ? (l.round.realizedPnl / (avg * sold)) * 100 : null;
+        close(key, r.date);
+      }
+    }
+  }
+  /* 아직 안 판 라운드 — 열린 채로 내보낸다 */
+  for (const key of [...live.keys()]) close(key, null);
+  /* 최근에 움직인 것부터 */
+  return out.sort((a, b) =>
+    (b.closeDate ?? b.legs.at(-1)?.date ?? b.openDate).localeCompare(
+      a.closeDate ?? a.legs.at(-1)?.date ?? a.openDate,
+    ),
+  );
+}
+
 /** YYYY-MM-DD 두 날 사이의 날 수 — 달력 기준(거래일이 아니다) */
 function daysBetween(a: string, b: string): number | null {
   const t1 = Date.parse(`${a}T00:00:00+09:00`);
