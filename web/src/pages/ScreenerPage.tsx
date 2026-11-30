@@ -1265,6 +1265,17 @@ export function ScreenerPage({
         {/*
           **어느 관심종목 그룹을 볼까** (2026-12-01). 시장 단추 **위**에 둔다 —
           이 탭에서는 「어느 그룹이냐」가 「코스피냐 코스닥이냐」보다 먼저 정해지는 물음이다.
+
+          ⚠️ 처음엔 칩으로 깔았다가 **한 줄 고르개로 바꿨다** (같은 날 저녁 — 벤티지:
+          "관심종목 이렇게 포도알 처럼 나오는데 ui 개편 좀 해줘").
+
+          그룹이 **열세 개**였다. 칩으로 깔면 폰에서 다섯 줄을 먹고, 정작 보러 온 표가
+          화면 밖으로 밀려난다 — 고르개가 표보다 커진 것이다. 칩은 서넛일 때 좋은 꼴이지
+          열셋일 때의 꼴이 아니다.
+
+          고르개 하나면 **늘 한 줄**이고, 폰에서는 눌렀을 때 뜨는 native 목록이 열셋을
+          한 번에 펼쳐 준다 — 칩 다섯 줄을 눈으로 훑는 것보다 빠르다. 담긴 수는 이름 옆에
+          적어 둔다(눌러 보기 전에 「거기 몇 개 있나」가 보여야 고를 수 있다).
         */}
         {rankKey === "watch" && (
           <div className="filter-row scr-wg">
@@ -1272,23 +1283,31 @@ export function ScreenerPage({
             {wGroups.length === 0 ? (
               <span className="pt-n">그룹을 불러오는 중…</span>
             ) : (
-              wGroups.map((g) => (
-                <button
-                  key={g}
-                  className={`filter-btn ${wGroupEff === g ? "active" : ""}`}
-                  onClick={() => {
-                    setWGroup(g);
-                    try {
-                      localStorage.setItem("vntg.screener.watchGroup", g);
-                    } catch {
-                      /* 못 적어도 이번 화면에서는 그 그룹으로 본다 */
-                    }
-                  }}
-                >
-                  {g}
-                  <i className="scr-wg-n">{wItems.filter((i) => i.groups.includes(g)).length}</i>
-                </button>
-              ))
+              <select
+                className="group-select scr-wg-sel"
+                value={wGroupEff}
+                onChange={(e) => {
+                  setWGroup(e.target.value);
+                  try {
+                    localStorage.setItem("vntg.screener.watchGroup", e.target.value);
+                  } catch {
+                    /* 못 적어도 이번 화면에서는 그 그룹으로 본다 */
+                  }
+                }}
+              >
+                {wGroups.map((g) => (
+                  <option key={g} value={g}>
+                    {g} ({wItems.filter((i) => i.groups.includes(g)).length})
+                  </option>
+                ))}
+              </select>
+            )}
+            {/*
+              **비어 있으면 그렇다고 말한다.** 「매수직전 0」 같은 그룹을 고르면 표가 통째로
+              비는데, 그냥 비워 두면 「고장인가」를 묻게 된다.
+            */}
+            {wGroups.length > 0 && watchCodes === "" && (
+              <span className="pt-n">이 그룹엔 담긴 종목이 없습니다 — 다른 그룹을 골라 보세요.</span>
             )}
           </div>
         )}

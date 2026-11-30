@@ -24229,12 +24229,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .etf-f-off { opacity: 0.8; }
 .etf-f-cut { font-style: normal; opacity: 0.75; }
 
-/* 시세분석 — 관심종목 그룹 고르개 (2026-12-01) */
-.scr-wg { gap: 5px; margin-bottom: 4px; }
-.scr-wg-lab { font-size: 0.72rem; color: var(--muted); margin-right: 3px; }
-/* 그룹마다 담긴 수 — 눌러 보기 전에 「거기 몇 개 있나」가 보여야 고를 수 있다 */
-.scr-wg-n {
-  font-style: normal; margin-left: 5px; padding: 0 4px; border-radius: 999px;
-  background: var(--panel-2); font-size: 0.64rem; opacity: 0.85;
-}
-.filter-btn.active .scr-wg-n { background: rgba(0, 0, 0, 0.18); }
+/*
+ * 시세분석 — 관심종목 그룹 고르개 (2026-12-01).
+ * 칩 열세 개가 폰에서 다섯 줄을 먹어 표를 화면 밖으로 밀어냈다 → 한 줄 고르개로.
+ */
+.scr-wg { gap: 6px; margin-bottom: 4px; flex-wrap: nowrap; }
+.scr-wg-lab { font-size: 0.72rem; color: var(--muted); flex: none; }
+/* `.group-select` 기본 110px 로는 「슈퍼신호등+교차 (5)」가 잘린다 */
+.scr-wg-sel { max-width: none; min-width: 11rem; padding: 4px 8px; font-size: 0.82rem; }
