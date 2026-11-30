@@ -48,12 +48,25 @@ function price(v: number | null, currency?: string | null): string {
     : v.toFixed(2);
 }
 
+/** 시계가 말하는 세션 이름 — 값이 하나도 없을 때의 폴백 */
+const CLOCK_LABEL: Record<ReturnType<typeof sessionAt>, string> = {
+  pre: "프리장",
+  regular: "정규장",
+  after: "애프터장",
+  day: "주간거래",
+};
+
 /**
  * 괄호에 든 세션 이름 — **값이 실제로 붙은 종목에서** 가져온다.
  * 시각으로만 재면 값이 하나도 없는 날에도 이름이 뜬다.
+ *
+ * ⚠️ 폴백이 **「시간외」**였다 (2026-11-30 고침). 벤티지가 주간거래 개장 직후에 본 머리가
+ * 그것이다 — 「(시간외)」는 미국에 하루 세 판이 도는 마당에 **아무것도 말하지 않는 이름**이라,
+ * 「아직 안 열렸나 / 우리가 못 받았나 / 고장인가」가 구별이 안 됐다. 값이 없으면 시계가
+ * 말하는 판 이름을 쓴다. 값이 아직 없다는 사실은 부르는 쪽이 「· 체결 전」으로 덧붙인다.
  */
 export function sideNameOf(stocks: UsQuoteRow[]): string {
-  return stocks.map((s) => sideQuote(s)).find((q) => q)?.label ?? "시간외";
+  return stocks.map((s) => sideQuote(s)).find((q) => q)?.label ?? CLOCK_LABEL[sessionAt()];
 }
 
 /**
@@ -113,6 +126,17 @@ export function UsWatchTable({
   tick,
 }: UsWatchTableProps) {
   const sideName = sideNameOf(stocks);
+  /*
+   * **값이 아직 하나도 없다** — 머리에 그렇다고 적는다 (2026-11-30).
+   *
+   * 주간거래는 겨울 10:00·여름 09:00(한국)에 열리는데, **열리자마자 체결이 있는 건 아니다.**
+   * 그때 한투가 주는 `last` 는 금요일 종가 그대로이고 `tvol` 이 0 이라, 우리는 일부러 안
+   * 보여 준다(`sideQuote` 의 `dayOk`) — 안 움직인 값에 「주간거래」 딱지를 붙이면 거짓말이다.
+   * 숨기는 건 맞는데 **숨겼다는 말을 안 한 것**이 틀렸다. 벤티지가 10:10 에 「왜 동기화가
+   * 안 되냐」고 물은 자리다(10:11 에 떴다 — 우리가 늦은 게 아니라 체결이 없었다).
+   */
+  const sideReady = stocks.some((s) => sideQuote(s) !== null);
+  const sideHead = sideReady ? sideName : `${sideName} · 체결 전`;
   /* 칸 너비 조절 — 시세분석과 같은 공통 모듈. 머리 칸 오른쪽 가장자리를 끈다 */
   const cw = useColumnWidths("usWatch");
   /*
@@ -220,14 +244,14 @@ export function UsWatchTable({
       "현재가"
     ) : (
       <>
-        현재가 <span className="uw-day-h">({sideName})</span>
+        현재가 <span className="uw-day-h">({sideHead})</span>
       </>
     ),
     rate: regularNow ? (
       "등락률"
     ) : (
       <>
-        등락률 <span className="uw-day-h">({sideName})</span>
+        등락률 <span className="uw-day-h">({sideHead})</span>
       </>
     ),
     won: "원화",

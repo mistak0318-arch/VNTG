@@ -196,7 +196,21 @@ const RESOLVE_PER_CALL = 12;
 
 async function resolveExcd(symbols: string[]): Promise<void> {
   const map = await loadExcd();
-  const unknown = symbols.filter((s) => !map[s] && hantooCanHave(s));
+  /*
+   * ⚠️ **꼬리가 있는 티커는 여기 들어오면 안 된다** (2026-11-30).
+   *
+   * `6981.T` 의 거래소는 꼬리에 **이미 적혀 있다**(`hantooPair` → TSE). 그런데 여태 이 줄이
+   * 걸러내지 않아서, 일본·홍콩·중국 종목이 매번 이 루프로 들어왔다. 그리고 **영원히 못
+   * 찾았다** — 한투에 `SYMB=6981.T` 로 물으니 아홉 거래소 어디에도 없고, 설령 찾았더라도
+   * 아래에서 지도에 적는 열쇠는 한투가 돌려준 `6981` 이라 `map["6981.T"]` 는 끝내 빈다.
+   *
+   * 실측(`server/data/usExchanges.json`): 142종목 전부 NAS·AMS·NYS, **점 붙은 키 0개**.
+   * 그래서 비미국 종목은 전부 야후로 떨어졌고 — 원화·52주·거래량비·체결강도·봉이 통째로
+   * 빈칸이었다(벤티지: "봉차트 안뜨는 것도 있네 미국것만 뜨는건가"). 게다가 못 찾을 것을
+   * 매 호출 다시 찾느라 **한투 조회를 헛되이 태웠다**(12종목이면 요청당 최대 16건).
+   * 찾았다고 로그에 남지도, 실패했다고 남지도 않으니(`found`·`failed` 둘 다 0) 조용했다.
+   */
+  const unknown = symbols.filter((s) => !map[s] && hantooCanHave(s) && !hantooPair(s));
   if (unknown.length === 0) return;
 
   const todo = unknown.slice(0, RESOLVE_PER_CALL);
@@ -297,9 +311,19 @@ export async function hantooUsQuotes(symbols: string[]): Promise<Map<string, UsH
   await resolveExcd(symbols);
   const map = await loadExcd();
 
-  const known = symbols.filter((s) => map[s]);
+  /**
+   * 이 티커를 한투에 **어떻게 물을까** — 거래소코드와 꼬리 뗀 심볼 (2026-11-30).
+   *
+   * 꼬리가 있으면 거래소가 거기 적혀 있으니 지도를 볼 것도 없다(`6981.T` → TSE·`6981`).
+   * 종목 상세는 처음부터 이렇게 했는데(`excdOf` + `hantooSymb`) 관심종목 표만 지도를
+   * 그대로 믿었다 — **같은 API 를 쓰면서 두 화면이 다른 값**을 보인 까닭이다.
+   */
+  const askOf = (s: string): { excd: string; symb: string } | null =>
+    hantooPair(s) ?? (map[s] ? { excd: map[s], symb: s } : null);
+
+  const known = symbols.filter((s) => askOf(s));
   for (const s of symbols) {
-    if (!map[s]) {
+    if (!askOf(s)) {
       // 못 찾은 건 야후가 받아 간다. 유럽은 처음부터 이쪽이다
       out.set(s, {
         symbol: s,
@@ -331,11 +355,23 @@ export async function hantooUsQuotes(symbols: string[]): Promise<Map<string, UsH
 
   for (let i = 0; i < known.length; i += 10) {
     const batch = known.slice(i, i + 10);
+    /*
+     * 한투는 **우리가 보낸 심볼**을 그대로 돌려준다 — 즉 꼬리가 없다. 받은 줄을 원래
+     * 티커(`6981.T`)로 되돌릴 표를 같이 만든다. 되돌리지 않으면 `out` 의 열쇠가 `6981`
+     * 이 되어 관심종목 쪽에서 `hantoo.get("6981.T")` 가 영영 빈다.
+     */
+    const back = new Map<string, string>();
+    const pairs = batch.map((symbol) => {
+      const a = askOf(symbol)!;
+      back.set(`${a.excd}:${a.symb}`, symbol);
+      return { excd: a.excd, symbol: a.symb };
+    });
     try {
-      const rows = await multRaw(batch.map((symbol) => ({ excd: map[symbol], symbol })));
+      const rows = await multRaw(pairs);
       for (const r of rows) {
-        const symbol = String(r.symb ?? "").trim();
-        if (!symbol) continue;
+        const got = String(r.symb ?? "").trim();
+        if (!got) continue;
+        const symbol = back.get(`${String(r.excd ?? "").trim()}:${got}`) ?? got;
         const high52 = num(r.h52p);
         const low52 = num(r.l52p);
         const price = num(r.last);
@@ -375,7 +411,7 @@ export async function hantooUsQuotes(symbols: string[]): Promise<Map<string, UsH
         if (!out.has(s)) {
           out.set(s, {
             symbol: s,
-            excd: map[s],
+            excd: askOf(s)?.excd ?? "",
             koreanName: null,
             price: null,
             changeRate: null,
