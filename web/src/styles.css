@@ -24214,3 +24214,17 @@ tr.gv-strong td:first-child { color: var(--text); }
 .bd-psum .ph-cell.ph-ohl { padding: 0.14rem 0.36rem; }
 .bd-psum .ph-cell.ph-dim .ph-value { font-size: 0.7rem; }
 .bd-psum .val-note { font-size: 0.6rem; padding: 1px 9px 2px 0; }
+
+/* ======================================================================
+   ETF 판 필터 막대 (2026-12-01)
+   벤티지: "ETF 판에도 필터 좀 넣자 거래대금이나 레버리지 제외 이런거 말야.
+   국내 해외 이런것들 각 탭별로"
+   ====================================================================== */
+
+.etf-f { gap: 6px 10px; align-items: center; }
+/* 한 묶음(국내·해외 / 거래대금 칸)은 **붙여** 둔다 — 떨어져 있으면 따로따로로 읽힌다 */
+.etf-f-g { display: inline-flex; align-items: center; gap: 3px; }
+.etf-f-lab { font-size: 0.7rem; color: var(--muted); margin-right: 2px; }
+/* 해제는 한 톤 죽여 둔다 — 늘 보이는 단추가 아니라 켰을 때만 나온다 */
+.etf-f-off { opacity: 0.8; }
+.etf-f-cut { font-style: normal; opacity: 0.75; }

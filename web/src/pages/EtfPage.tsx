@@ -15,6 +15,8 @@ import { SortableTh, useSortableTable } from "../useSortableTable";
 import { WatchStar } from "../useWatchedCodes";
 import { SuperMark } from "../useSuperMarks";
 import { EtfWatchTab } from "../components/EtfWatchTab";
+import { EtfFilterBar } from "../components/EtfFilterBar";
+import { etfRowPasses, useEtfFilter } from "../etfFilter";
 
 /**
  * ETF (2026-08-27 — "퇴직연금에서 ETF도 투자하거든").
@@ -87,15 +89,18 @@ function EtfListTab({ onSelectStock }: { onSelectStock: (code: string, name: str
     void load();
   }, [load]);
 
+  const [f, setF] = useEtfFilter("list");
   const kept = useMemo(() => {
     /* 기본은 **거래대금 상위** (2026-08-27 사용자 지정) — 정렬 3번째 클릭의 「원래 순서」도 이것 */
-    const list = [...(rows ?? [])].sort((a, b) => b.tradeValue - a.tradeValue);
+    let list = [...(rows ?? [])].sort((a, b) => b.tradeValue - a.tradeValue);
+    /* 거르기는 검색보다 **먼저** — 검색은 이름을 아는 것을 찾는 일이라 거른 뒤가 맞다 */
+    list = list.filter((r) => etfRowPasses(f, r.name, r.tradeValue));
     const needle = q.trim().toLowerCase();
     if (!needle) return list;
     return list.filter(
       (r) => r.name.toLowerCase().includes(needle) || r.index.toLowerCase().includes(needle) || r.code.includes(needle),
     );
-  }, [rows, q]);
+  }, [rows, q, f]);
   const sort = useSortableTable(kept);
 
   /* 오늘의 특이점 — 표를 정렬하기 전에 먼저 눈에 들어와야 하는 것들 */
@@ -125,6 +130,7 @@ function EtfListTab({ onSelectStock }: { onSelectStock: (code: string, name: str
 
   return (
     <>
+      <EtfFilterBar f={f} set={setF} shown={kept.length} total={rows?.length ?? 0} />
       <div className="filter-row">
         <RefreshBar onRefresh={() => void load()} loading={loading} updatedAt={updatedAt ?? undefined} />
         <input
@@ -234,7 +240,17 @@ function EtfCumTab({ onSelectStock }: { onSelectStock: (code: string, name: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const sort = useSortableTable<CumRow>(rows ?? []);
+  /*
+   * **이 탭이 필터를 제일 먼저 필요로 했다** (2026-12-01). 등락률 순으로 줄 세우면
+   * 2배로 움직이는 레버리지가 위를 다 차지해서, 스물 몇 줄이 전부 레버리지였다.
+   * 표가 답하려는 물음은 「요즘 어느 쪽이 오르나」이지 「무엇이 2배로 움직이나」가 아니다.
+   */
+  const [f, setF] = useEtfFilter("cum");
+  const shown = useMemo(
+    () => (rows ?? []).filter((r) => etfRowPasses(f, r.name, r.tradeValue)),
+    [rows, f],
+  );
+  const sort = useSortableTable<CumRow>(shown);
 
   useEffect(() => {
     let alive = true;
@@ -264,16 +280,20 @@ function EtfCumTab({ onSelectStock }: { onSelectStock: (code: string, name: stri
 
   return (
     <>
+      <EtfFilterBar f={f} set={setF} shown={shown.length} total={rows?.length ?? 0} />
       <div className="filter-row">
         <span className="pt-n">
-          ETF 거래대금 상위 100 을 일봉으로 직접 계산 — 3·5·10·20·60일 누적을 한 표에.
+          ETF 거래대금 상위 200 을 일봉으로 직접 계산 — 3·5·10·20·60일 누적을 한 표에.
           기본은 5일 누적순, 머리를 눌러 다른 구간으로 정렬합니다. 처음 한 번은 30초쯤
           걸립니다 (10분 캐시).
         </span>
       </div>
       {error && <div className="error-banner">{error}</div>}
       {busy && rows === null && <div className="empty">계산 중… (종목마다 일봉을 받습니다)</div>}
-      {rows !== null && rows.length > 0 && (
+      {rows !== null && rows.length > 0 && shown.length === 0 && (
+        <div className="empty">거른 조건에 맞는 ETF 가 없습니다 — 위의 「↺ 해제」로 되돌릴 수 있습니다.</div>
+      )}
+      {rows !== null && shown.length > 0 && (
         <div className="data-table-wrap">
           <table className="data-table">
             <thead>
@@ -346,13 +366,17 @@ function EtfSupplyTab({ onSelectStock }: { onSelectStock: (code: string, name: s
     void load();
   }, [load]);
 
-  const rows = pickList(data ?? undefined, ["eql_nettrde_rank"]).filter(
+  const [f, setF] = useEtfFilter("supply");
+  const all = pickList(data ?? undefined, ["eql_nettrde_rank"]).filter(
     (r) => (r as { etf?: boolean }).etf === true,
   );
+  /* 이 응답에는 거래대금이 없다 — 금액 칸을 안 그린다(`hasAmt={false}`) */
+  const rows = all.filter((r) => etfRowPasses(f, String((r as RawRecord).stk_nm ?? "")));
   const sort = useSortableTable(rows);
 
   return (
     <>
+      <EtfFilterBar f={f} set={setF} hasAmt={false} shown={rows.length} total={all.length} />
       <div className="filter-row">
         <RefreshBar onRefresh={() => void load()} loading={loading} />
         {[
@@ -437,13 +461,16 @@ function EtfContTab({ onSelectStock }: { onSelectStock: (code: string, name: str
     void load();
   }, [load]);
 
-  const rows = pickList(data ?? undefined, ["orgn_frgnr_cont_trde_prst"]).filter(
+  const [f, setF] = useEtfFilter("cont");
+  const all = pickList(data ?? undefined, ["orgn_frgnr_cont_trde_prst"]).filter(
     (r) => (r as { etf?: boolean }).etf === true,
   );
+  const rows = all.filter((r) => etfRowPasses(f, String((r as RawRecord).stk_nm ?? "")));
   const sort = useSortableTable(rows);
 
   return (
     <>
+      <EtfFilterBar f={f} set={setF} hasAmt={false} shown={rows.length} total={all.length} />
       <div className="filter-row">
         <RefreshBar onRefresh={() => void load()} loading={loading} />
         {[
