@@ -11234,7 +11234,31 @@ td .ov-g-sig { display: inline-block; vertical-align: middle; }
 }
 .auth-bar > span:first-child { flex: 1; min-width: 12rem; }
 .auth-bar-btns { display: flex; gap: 0.4rem; }
-.board-cell-sub { font-size: 0.75rem; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 8rem; }
+/*
+ * **칸마다 종목명을 굵게** (2026-11-30 — 벤티지: "보드에서 각판에 종목명 색을 좀
+ * 두껍게 해서 강조표시 좀 해줘").
+ *
+ * 0.75rem · `--muted` · 400 이었다. 판 제목(「투자자 수급」)과 같은 회색이라 둘이
+ * 한 덩어리로 읽혔고, 칸을 여럿 띄우고 종목만 바꿔 가며 보는 화면에서 **정작
+ * 무엇을 보고 있는지가 가장 안 보였다.**
+ *
+ * 판 제목은 늘 그 자리에 있는 이름표라 한 번 외우면 안 읽는다. 바뀌는 쪽은
+ * 종목이다 — 그래서 **바뀌는 쪽을 밝고 굵게** 한다. 자물쇠로 고정한 칸과 연동을
+ * 따르는 칸이 섞여 있을 때 특히 효과가 크다.
+ */
+.board-cell-sub {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 굵어진 만큼 한 글자쯤 더 들어갈 자리를 준다 — 「SK스퀘어」가 「SK스퀘…」로 잘리던 폭이다 */
+  max-width: 9rem;
+}
+/* 판 제목은 한 칸 뒤로 물린다 — 대비가 생겨야 종목명이 먼저 읽힌다 */
+.board-cell-t { color: var(--muted); }
 
 /* 보드 화면 구성 편집 — 이름·순서·삭제를 한 줄에 */
 /* 편집은 아래로 펼쳐 한 줄에 하나씩 — 한 줄에 욱여넣으면 누르기가 어렵다 */
