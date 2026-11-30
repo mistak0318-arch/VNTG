@@ -23546,3 +23546,298 @@ tr.gv-strong td:first-child { color: var(--text); }
   flex-wrap: wrap;
 }
 .idx-legend .idx-time { margin-left: auto; }
+
+/* ======================================================================
+   하루 루틴 (2026-11-30) — 명언 · 달력 · 그날의 목록
+   ====================================================================== */
+
+.rt { padding-bottom: 24px; }
+.rt-muted { color: var(--muted); }
+
+.rt-btn,
+.rt-btn-g {
+  font: inherit;
+  font-size: 0.86rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+}
+.rt-btn { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+.rt-btn:disabled { opacity: 0.45; cursor: default; }
+.rt-btn-g { background: transparent; color: var(--text); }
+.rt-btn-g:hover { background: var(--row-hover); }
+
+/* ---- 오늘의 한마디 — 달력 위. 이 화면에서 가장 먼저 읽히는 자리다 ---- */
+.rt-quote {
+  background: linear-gradient(135deg, rgba(76, 141, 255, 0.12), rgba(53, 196, 106, 0.08));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 22px;
+  margin-bottom: 14px;
+}
+.rt-quote-text {
+  font-size: 1.22rem;
+  line-height: 1.6;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+.rt-quote-by {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rt-quote-tag {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.74rem;
+}
+.rt-quote-n { font-size: 0.74rem; opacity: 0.75; }
+
+/* ---- 두 칸: 달력 | 목록. 좁으면 한 칸으로 접힌다 ---- */
+.rt-grid { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .rt-grid { grid-template-columns: 1fr; } }
+
+.rt-cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.rt-cal-head strong { flex: 1; text-align: center; font-size: 1.02rem; }
+.rt-today { font-size: 0.78rem; padding: 4px 9px; }
+
+.rt-cal-dow,
+.rt-cal-body { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.rt-cal-dow { margin-bottom: 4px; }
+.rt-cal-dow span { text-align: center; font-size: 0.74rem; color: var(--muted); padding: 2px 0; }
+.rt-cal-dow .sun { color: var(--red); }
+.rt-cal-dow .sat { color: var(--blue); }
+
+.rt-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  font: inherit;
+}
+.rt-cell.empty { cursor: default; }
+.rt-cell:hover:not(.empty) { background: var(--row-hover); }
+.rt-cell.today { border-color: var(--border); }
+.rt-cell.on { border-color: var(--blue); background: var(--row-hover); }
+.rt-cell-d { font-size: 0.82rem; line-height: 1; }
+
+/*
+  다 한 날만 가득 찬 동그라미, 하다 만 날은 그만큼 차오른다.
+  **못 한 날은 아무 표시도 없다** — 빨갛게 칠하면 달력을 안 열게 된다.
+*/
+.rt-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: conic-gradient(var(--green) var(--fill, 0%), rgba(139, 152, 165, 0.28) 0);
+}
+.rt-dot.full { box-shadow: 0 0 0 2px rgba(53, 196, 106, 0.22); }
+
+.rt-streak {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.84rem;
+}
+.rt-streak b { color: var(--green); font-size: 1.05rem; }
+
+/* ---- 그날의 목록 ---- */
+.rt-list-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.rt-badge {
+  margin-left: 7px;
+  font-size: 0.7rem;
+  background: var(--blue);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 7px;
+  vertical-align: middle;
+}
+.rt-progress { font-size: 0.88rem; color: var(--muted); }
+.rt-clear { color: var(--green); }
+
+.rt-slot { margin-bottom: 16px; }
+.rt-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  color: var(--muted);
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 7px;
+}
+.rt-add { font-size: 0.76rem; padding: 3px 9px; }
+.rt-none { font-size: 0.82rem; color: var(--muted); padding: 7px 2px; }
+
+.rt-item { padding: 7px 4px; border-radius: 9px; }
+.rt-item:hover { background: var(--row-hover); }
+.rt-item.done .rt-label { color: var(--muted); text-decoration: line-through; }
+.rt-item.off { opacity: 0.45; }
+
+.rt-check { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.rt-check input { width: 17px; height: 17px; accent-color: var(--green); cursor: pointer; flex: none; }
+.rt-icon { font-size: 1.05rem; flex: none; }
+.rt-label { flex: 1; word-break: keep-all; }
+
+.rt-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 3px 0 0 44px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.rt-at { font-variant-numeric: tabular-nums; }
+.rt-at-done { color: var(--green); font-variant-numeric: tabular-nums; }
+.rt-off-tag { border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
+.rt-go {
+  font: inherit;
+  font-size: 0.74rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--blue);
+  cursor: pointer;
+}
+.rt-go:hover { background: var(--row-hover); }
+.rt-tiny {
+  font: inherit;
+  font-size: 0.78rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 1px 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rt-tiny:hover:not(:disabled) { background: var(--row-hover); color: var(--text); }
+.rt-tiny:disabled { opacity: 0.3; cursor: default; }
+
+.rt-item-memo { margin: 2px 0 0 44px; font-size: 0.78rem; color: var(--muted); }
+.rt-note {
+  display: block;
+  width: calc(100% - 44px);
+  margin: 5px 0 0 44px;
+  font: inherit;
+  font-size: 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 9px;
+  color: var(--text);
+}
+
+/* ======================================================================
+   편집 시트.
+   화면보다 길어지면 **안쪽만 구른다** — 머리와 발(저장 단추)은 늘 보인다.
+   잘려서 저장을 못 누르는 일이 생기면 이 메뉴는 그날로 끝이다.
+   ====================================================================== */
+.rt-sheet-back {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 70;
+}
+.rt-sheet {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: min(520px, 100%);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rt-sheet-head,
+.rt-sheet-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 16px;
+}
+.rt-sheet-head { border-bottom: 1px solid var(--border); justify-content: space-between; }
+.rt-sheet-foot { border-top: 1px solid var(--border); }
+.rt-spacer { flex: 1; }
+.rt-del { color: var(--red); border-color: transparent; }
+
+/* 가운데만 구른다 */
+.rt-sheet-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+
+.rt-f { display: block; margin-bottom: 14px; }
+.rt-f > span:first-child { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; }
+.rt-f input[type="text"],
+.rt-f input:not([type]),
+.rt-f input[type="time"],
+.rt-f select,
+.rt-f textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 0.92rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 11px;
+  color: var(--text);
+  box-sizing: border-box;
+}
+.rt-f textarea { resize: vertical; }
+.rt-f-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rt-f-row input[type="time"] { width: auto; }
+.rt-hint { font-size: 0.74rem; color: var(--muted); margin-top: 4px; }
+
+.rt-icons { display: flex; flex-direction: column; gap: 7px; }
+.rt-icon-g { font-size: 0.72rem; color: var(--muted); margin-bottom: 2px; }
+.rt-icon-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.rt-icon-pick {
+  font-size: 1.1rem;
+  line-height: 1;
+  width: 34px;
+  height: 34px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.rt-icon-pick:hover { background: var(--row-hover); }
+.rt-icon-pick.on { border-color: var(--blue); background: var(--row-hover); }
+
+.rt-days { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.rt-day {
+  font: inherit;
+  font-size: 0.82rem;
+  width: 32px;
+  height: 32px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rt-day.sun { color: var(--red); }
+.rt-day.sat { color: var(--blue); }
+.rt-day.on { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }

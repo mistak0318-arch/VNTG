@@ -17,6 +17,8 @@ import { PaperTradePage } from "./pages/PaperTradePage";
 import { JournalPage } from "./pages/JournalPage";
 import { CisPage } from "./pages/CisPage";
 import { MemoPage } from "./pages/MemoPage";
+/* 하루 루틴 (2026-11-30) — 매일 하던 것을 다시 매일 하게 하는 체크 달력 */
+import { RoutinePage } from "./pages/RoutinePage";
 import { MiniPage } from "./pages/MiniPage";
 import { BuzzSourcePage } from "./pages/BuzzSourcePage";
 import { HeaderTicker } from "./components/HeaderTicker";
@@ -119,6 +121,7 @@ type Tab =
   | "superSignal"
   | "listTrack"
   | "journal"
+  | "routine"
   | "memo"
   | "usWatch"
   | "ask"
@@ -360,6 +363,11 @@ export const MENU: {
        */
       { key: "cis", label: "항해일지", icon: "🧭" },
       { key: "journal", label: "복기 노트", icon: "📓" },
+      /*
+       * 하루 루틴 (2026-11-30) — 복기 노트 바로 아래. 복기가 「한 매매를 왜 그렇게
+       * 했나」라면 이쪽은 「오늘 그걸 했나」다. 둘이 붙어 있어야 저녁에 한 번에 돈다.
+       */
+      { key: "routine", label: "하루 루틴", icon: "🗓️" },
       { key: "memo", label: "메모장", icon: "📝" },
       /* 「지금의 화제」 안으로 들어갔다 (2026-11-26). 라우트는 남긴다 — 위 주석 참고 */
       /* { key: "telegram", label: "텔레그램 동향", icon: "📡" }, */
@@ -957,6 +965,7 @@ export default function App() {
       case "listTrack": return <ListTrackPage onSelectStock={onSelectStock} />;
       case "cis": return <CisPage onSelectStock={onSelectStock} />;
       case "journal": return <JournalPage onSelectStock={onSelectStock} />;
+      case "routine": return <RoutinePage />;
       case "memo": return <MemoPage onSelectStock={onSelectStock} />;
       case "usWatch": return <UsWatchPage />;
       /* 옛 키 — 합치기 전 즐겨찾기·링크가 남아 있어도 같은 화면이 뜬다 */

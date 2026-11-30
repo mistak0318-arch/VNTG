@@ -2228,6 +2228,31 @@ export const api = {
     getJson<{ quotes: Record<string, { price: number; changeRate: number }> }>(
       "/api/watchlist/quotes",
     ),
+  /* 하루 루틴 (2026-11-30) — 항목·체크·명언을 한 번에 받는다 */
+  routineDay: (date?: string, quoteCategory?: string) =>
+    getJson<RoutineDay>(
+      `/api/routine?${date ? `date=${date}&` : ""}${quoteCategory ? `quoteCategory=${encodeURIComponent(quoteCategory)}` : ""}`,
+    ),
+  routineMonth: (year: number, month: number) =>
+    getJson<{ year: number; month: number; days: RoutineDaySummary[] }>(
+      `/api/routine/month?year=${year}&month=${month}`,
+    ),
+  routineQuoteCategories: () =>
+    getJson<{ total: number; categories: { c: string; n: number }[] }>("/api/routine/quote-categories"),
+  routineItemAdd: (patch: Partial<RoutineItem> & { label: string }) =>
+    postJson<{ item: RoutineItem }>("/api/routine/items", patch),
+  routineItemUpdate: (id: string, patch: Partial<RoutineItem>) =>
+    patchJson<{ item: RoutineItem }>(`/api/routine/items/${id}`, patch),
+  /** 기본은 **보관**이라 지난 기록이 남는다. `purge` 면 기록까지 지운다 */
+  routineItemRemove: (id: string, purge = false) =>
+    deleteJson<{ ok: boolean; items: RoutineItem[] }>(`/api/routine/items/${id}${purge ? "?purge=1" : ""}`),
+  routineReorder: (slot: RoutineSlot, ids: string[]) =>
+    postJson<{ items: RoutineItem[] }>("/api/routine/reorder", { slot, ids }),
+  routineCheck: (date: string, itemId: string, patch: { done?: boolean; note?: string }) =>
+    postJson<{ check: RoutineCheck; checks: Record<string, RoutineCheck>; streak: { current: number; best: number } }>(
+      "/api/routine/check",
+      { date, itemId, ...patch },
+    ),
   /* 메모장 — 자유 메모 + 일기 (종목 메모와 다른 저장소) */
   memoList: (q = "", tag = "") =>
     getJson<{ items: MemoEntry[] }>(
@@ -9098,4 +9123,54 @@ export interface CisRaceStore {
   at: string | null;
   races: Record<string, CisRaceResult | undefined>;
   adopted: Record<string, { from: string; label: string; edge: number; why: string; at: string } | undefined>;
+}
+
+/* ---------------- 하루 루틴 (2026-11-30) ---------------- */
+
+export type RoutineSlot = "오전" | "오후" | "저녁";
+
+export interface RoutineItem {
+  id: string;
+  slot: RoutineSlot;
+  label: string;
+  icon: string;
+  /** 권장 시각 `"HH:MM"`. 알림이 아니라 **눈으로 보는 기준**이다 */
+  at: string | null;
+  memo: string;
+  /** 비면 매일. 0=일 … 6=토 */
+  days: number[];
+  order: number;
+  /** 우리 앱 메뉴 키 — 누르면 그 화면으로 건너간다 */
+  link: string | null;
+  archived: boolean;
+  createdAt: string;
+}
+
+export interface RoutineCheck {
+  done: boolean;
+  at: string;
+  note: string;
+}
+
+export interface RoutineDaySummary {
+  date: string;
+  due: number;
+  done: number;
+}
+
+export interface RoutineQuote {
+  t: string;
+  a: string;
+  c: string;
+  index: number;
+  total: number;
+}
+
+export interface RoutineDay {
+  date: string;
+  items: RoutineItem[];
+  checks: Record<string, RoutineCheck>;
+  streak: { current: number; best: number };
+  quote: RoutineQuote;
+  quoteTotal: number;
 }
