@@ -23309,7 +23309,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 .jn-hold-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "n m m" "q l c";
+  grid-template-areas: "n m s" "q l c";
   align-items: center;
   gap: 2px 8px;
   padding: 7px 10px;
@@ -23336,10 +23336,30 @@ tr.gv-strong td:first-child { color: var(--text); }
 .jn-hold-q { grid-area: q; font-size: 0.72rem; overflow-wrap: anywhere; }
 .jn-hold-l { grid-area: l; font-size: 0.78rem; }
 .jn-hold-c { grid-area: c; font-size: 0.88rem; font-weight: 700; min-width: 56px; text-align: right; }
+/*
+  **「팔았다」** (2026-11-30). 들고 있는 줄에서 바로 판다 — 아래 매매 칸에 매도 줄이
+  수량·가격까지 채워져 생긴다. 파랑 테두리만 두르고 배경은 안 깐다. 이 줄에서 제일
+  눈에 띄어야 할 것은 손익(`jn-hold-c`)이지 단추가 아니다.
+*/
+.jn-hold-sell {
+  grid-area: s;
+  justify-self: end;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--blue);
+  background: transparent;
+  color: var(--blue);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.jn-hold-sell:hover { background: color-mix(in srgb, var(--blue) 16%, transparent); }
+.jn-hold-sell:disabled { border-color: var(--border); color: var(--muted); cursor: default; }
 @media (min-width: 720px) {
   .jn-hold-row {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto auto;
-    grid-template-areas: "n m q l c";
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto auto auto;
+    grid-template-areas: "n m q l c s";
   }
   .jn-hold-m { justify-self: start; }
 }

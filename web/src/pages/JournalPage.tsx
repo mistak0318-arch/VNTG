@@ -810,6 +810,35 @@ export function JournalPage({
     setResults([]);
   }
 
+  /**
+   * **보유 줄에서 바로 판다** (2026-11-30 — 벤티지: "이거 매도했는지는 기록을 못하잖아").
+   *
+   * 길이 없던 게 아니라 **찾을 수가 없었다.** 매도를 적으려면 ① 종목을 검색해 줄을 만들고
+   * ② 기본값으로 붙은 「매수」 배지를 눌러 뒤집어야 했다. 뒤집는 단추는 **줄이 생긴 뒤에야**
+   * 보이니, 화면만 봐서는 매도를 적는 자리가 아예 없는 것으로 읽힌다.
+   *
+   * 팔 종목은 **이미 위에 떠 있다** — 들고 있는 줄이 그것이다. 거기서 누르면 끝나야 한다.
+   * 수량은 남은 수량, 가격은 지금 값을 미리 채운다. 그대로 맞으면 「왜 팔았나」만 적으면 된다
+   * (그 한 줄이 이 노트의 값이다 — 수량·가격은 증권사도 갖고 있지만 까닭은 여기밖에 없다).
+   */
+  function sellFromHolding(p: JournalPosition) {
+    const t: JournalTrade = {
+      id: `jt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+      kind: "sell",
+      code: p.code,
+      name: p.name,
+      /* 0 을 넣으면 「안 적음」과 구별이 안 된다 — 모르면 비워 두고 직접 적게 한다 */
+      price: p.last ?? 0,
+      qty: p.qty ?? 0,
+      note: "",
+    };
+    setForm({ ...form, trades: [...(form.trades ?? []), t] });
+  }
+  /** 오늘 이미 매도 줄을 만든 종목 — 단추를 두 번 누르면 줄이 두 개 생긴다 */
+  const soldToday = new Set(
+    (form.trades ?? []).filter((t) => t.kind === "sell").map((t) => t.code),
+  );
+
   /* ── 예측 종목 (2026-08-27) ── */
   function addPick(r: StockSearchResult) {
     const p: JournalPick = {
@@ -1179,6 +1208,20 @@ export function JournalPage({
                     >
                       {p.change === null ? "-" : `${p.change > 0 ? "+" : ""}${p.change.toFixed(1)}%`}
                     </span>
+                    {p.holding && (
+                      <button
+                        className="jn-hold-sell"
+                        onClick={() => sellFromHolding(p)}
+                        disabled={soldToday.has(p.code)}
+                        title={
+                          soldToday.has(p.code)
+                            ? "아래 매매 칸에 이미 매도 줄이 있습니다"
+                            : "아래 매매 칸에 매도 줄을 만듭니다 — 수량·가격은 채워 둡니다"
+                        }
+                      >
+                        {soldToday.has(p.code) ? "적는 중" : "팔았다"}
+                      </button>
+                    )}
                   </div>
                 ))}
             </div>
