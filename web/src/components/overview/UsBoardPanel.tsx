@@ -11,6 +11,7 @@ import {
   type UsBoardSignal,
   type UsMajorResult,
   type UsQuoteRow,
+  type UsEtfNews,
   type UsWatchGroup,
   type UsSearchResult,
 } from "../../api";
@@ -20,6 +21,7 @@ import { YahooChartSheet, type ChartTarget } from "./YahooChartSheet";
 import { UsSpark } from "./UsSpark";
 import { UsWatchTable, sideNameOf } from "../UsWatchTable";
 import { tileHeat, useAppearance } from "../../useAppearance";
+import { ETF_META } from "../../usEtfMeta";
 import { useWatchGroupTiles } from "../../useWatchGroupTiles";
 import { ConstituentSheet, type ConstituentTarget } from "./ConstituentSheet";
 import { SessionBadge } from "../SessionBadge";
@@ -374,7 +376,8 @@ export function UsBoardPanel() {
       <UsWatchMap onOpen={(symbol, label) => setChart({ kind: "usStock", symbol, label })} />
 
       {/* ---------------- 섹터 MAP ---------------- */}
-      <UsSectorMap onOpen={(symbol, label) => setChart({ kind: "usStock", symbol, label })} />
+      {/* 섹터로 열렸다고 말해 준다 — 시트가 「이 섹터」 탭을 그 표식으로 만든다 */}
+      <UsSectorMap onOpen={(symbol, label) => setChart({ kind: "usStock", symbol, label, etf: true })} />
 
       {/* ---------------- 관심종목 ---------------- */}
       <UsBoardWatch onOpen={(symbol, label) => setChart({ kind: "usStock", symbol, label })} />
@@ -543,54 +546,12 @@ const SECTOR_GROUPS = ["지수·ETF", "액티브·테마"];
  * 잘 알려진 것 몇은 한국어로 못 박아 둔다 — 「S&P 500」이 「SPDR S&P 500 ETF Trust」보다
  * 빨리 읽힌다. 사전에 없으면 정리한 영문을 그대로 쓴다(추측해서 지어내지 않는다).
  */
-const ETF_KO: Record<string, string> = {
-  SPY: "S&P 500",
-  QQQ: "나스닥 100",
-  IVV: "S&P 500",
-  VOO: "S&P 500",
-  DIA: "다우 30",
-  IWM: "러셀 2000",
-  SOXX: "반도체",
-  SMH: "반도체",
-  XLK: "기술",
-  XLF: "금융",
-  XLE: "에너지",
-  XLV: "헬스케어",
-  XLI: "산업재",
-  XLY: "경기소비재",
-  XLP: "필수소비재",
-  XLB: "소재",
-  XLU: "유틸리티",
-  XLC: "커뮤니케이션",
-  XLRE: "리츠",
-  IBB: "바이오",
-  XBI: "바이오(중소형)",
-  IHI: "의료기기",
-  ITA: "항공우주·방산",
-  ITB: "주택건설",
-  PAVE: "인프라",
-  IGV: "소프트웨어",
-  VGT: "기술",
-  VYM: "고배당",
-  VIG: "배당성장",
-  IUSG: "미국 성장주",
-  IUSV: "미국 가치주",
-  HYG: "하이일드 채권",
-  AMLP: "MLP(에너지 인프라)",
-  VNQ: "리츠",
-  EWY: "한국",
-  EWJ: "일본",
-  FXI: "중국 대형주",
-  XME: "금속·광업",
-  BOTZ: "로봇·AI",
-  IDRV: "전기차·자율주행",
-  FDN: "인터넷",
-  CHAT: "AI·챗봇",
-  ARKK: "혁신성장",
-  TAN: "태양광",
-  URA: "우라늄",
-  LIT: "리튬·배터리",
-};
+/*
+ * 타일의 짧은 이름 사전은 **`web/src/usEtfMeta.ts` 로 옮겼다** (2026-11-30).
+ * 여기 있던 것은 이름뿐이라 「XLB → 소재」까지였는데, 그 소재가 화학인지 철강인지
+ * 포장인지는 여전히 몰랐다. 이제 같은 사전이 **한 줄 의미(`why`)** 까지 들고 있고,
+ * 시트의 「이 섹터」 탭도 같은 것을 읽는다 — 두 곳에 적으면 언젠가 갈라진다.
+ */
 
 function shortEtfName(raw: string): string {
   const ko = raw.trim();
@@ -602,6 +563,83 @@ function shortEtfName(raw: string): string {
     .replace(/\s{2,}/g, " ")
     .trim();
   return cleaned || ko;
+}
+
+/**
+ * **오늘의 주도섹터 셋** (2026-11-30 — 벤티지: "현재 주도섹터 상위 3개에 대해서는
+ * 위에다가 표시해주고 관련 뉴스고 같이 해주면 좋을거 같기는 한데").
+ *
+ * 타일 쉰 칸을 훑기 전에 **답부터 준다.** 그리고 「왜 그 섹터가 셌나」는 타일이 답할 수
+ * 없는 물음이라 — 등락률은 사실이지 이유가 아니다 — 야후에서 그 심볼로 걸린 기사를
+ * 두 줄씩 끌어와 붙인다.
+ *
+ * ⚠️ **기준은 오늘 등락률 하나다.** 5일·20일 추세를 섞고 싶었지만, 타일이 들고 있는 것은
+ * 오늘치뿐이라 쉰 종목의 일봉을 더 받아야 한다. 안 가진 재료로 「주도」를 지어내느니
+ * 무엇으로 줄 세웠는지 화면이 **그대로 밝히는** 편이 낫다.
+ */
+function UsSectorLeaders({
+  rows,
+  onOpen,
+}: {
+  rows: { code: string; name: string; changeRate: number | null }[];
+  onOpen: (symbol: string, label: string) => void;
+}) {
+  const [news, setNews] = useState<Record<string, UsEtfNews[]>>({});
+  const top = rows
+    .filter((r) => r.changeRate !== null)
+    .sort((a, b) => (b.changeRate ?? 0) - (a.changeRate ?? 0))
+    .slice(0, 3);
+  const key = top.map((t) => t.code).join(",");
+
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    api
+      .usSectorNews(key.split(","))
+      .then((r) => alive && setNews(r))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    /* 1·2·3등이 바뀔 때만 다시 받는다 — 등락률이 흔들릴 때마다 부르면 분당 수십 번이다 */
+  }, [key]);
+
+  if (top.length === 0) return null;
+
+  return (
+    <div className="sld">
+      <div className="sld-h">
+        오늘의 주도섹터
+        <i>오늘 등락률 순 · 뉴스는 야후</i>
+      </div>
+      <div className="sld-row">
+        {top.map((t, i) => {
+          const meta = ETF_META[t.code];
+          const ns = (news[t.code] ?? []).slice(0, 2);
+          return (
+            <button key={t.code} type="button" className="sld-card" onClick={() => onOpen(t.code, meta?.ko ?? t.name ?? t.code)}>
+              <div className="sld-top">
+                <span className="sld-rank">{i + 1}</span>
+                <b className="sld-code">{t.code}</b>
+                <span className="sld-ko">{meta?.ko ?? t.name}</span>
+                <em className={`num ${cls(t.changeRate)}`}>{pct(t.changeRate)}</em>
+              </div>
+              {meta && <div className="sld-why">{meta.why}</div>}
+              {ns.length > 0 && (
+                <div className="sld-news">
+                  {ns.map((n) => (
+                    <div key={n.link} className="sld-n">
+                      · {n.title}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function UsSectorMap({ onOpen }: { onOpen: (symbol: string, label: string) => void }) {
@@ -621,6 +659,8 @@ function UsSectorMap({ onOpen }: { onOpen: (symbol: string, label: string) => vo
         <span className="ov-card-sub">{groups.map((g) => g.name).join(" · ")}</span>
       </div>
       <div className="ov-card-b">
+        {/* 훑기 전에 답부터 — 두 묶음을 합쳐 오늘 센 셋 */}
+        <UsSectorLeaders rows={groups.flatMap((g) => g.stocks)} onOpen={onOpen} />
         {groups.map((group) => (
           <div key={group.id} className="usm-sec">
             <div className="usm-sec-h">
@@ -648,7 +688,7 @@ function UsSectorMap({ onOpen }: { onOpen: (symbol: string, label: string) => vo
                     /* ETF 는 ±2% 가 큰 날 — 5% 기준으로 칠하면 전부 흐리다 */
                     style={tileHeat(s.changeRate, theme, 2)}
                     onClick={() => onOpen(s.code, s.name || s.code)}
-                    title={`${s.code} · ${s.name}`}
+                    title={ETF_META[s.code] ? `${s.code} · ${ETF_META[s.code].ko} — ${ETF_META[s.code].why}` : `${s.code} · ${s.name}`}
                   >
                     {/* 티커가 먼저 — 미국은 티커로 기억한다 */}
                     <span className="map-tile-name">{s.code}</span>
@@ -660,8 +700,8 @@ function UsSectorMap({ onOpen }: { onOpen: (symbol: string, label: string) => vo
                       XLB·IHI 처럼 티커만으로는 안 떠오르는 게 태반이다. 길면 말줄임하고
                       전체는 title 로 — 타일 폭은 그대로 두어 격자가 안 흐트러진다.
                     */}
-                    {(ETF_KO[s.code] || (s.name && s.name !== s.code)) && (
-                      <span className="map-tile-sub">{ETF_KO[s.code] ?? shortEtfName(s.name)}</span>
+                    {(ETF_META[s.code]?.ko || (s.name && s.name !== s.code)) && (
+                      <span className="map-tile-sub">{ETF_META[s.code]?.ko ?? shortEtfName(s.name)}</span>
                     )}
                   </button>
                 ))}

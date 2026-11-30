@@ -2001,6 +2001,14 @@ export const api = {
   /** 미국 ETF 구성종목 — 섹터 MAP 타일을 눌렀을 때. 하루 캐시라 여닫아도 조회가 안 는다 */
   usEtfHoldings: (symbol: string) =>
     getJson<UsEtfHoldings>(`/api/market/us-etf-holdings?symbol=${encodeURIComponent(symbol)}`),
+  /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
+  usEtfBrief: (symbol: string) =>
+    getJson<UsEtfBrief>(`/api/market/us-etf-brief?symbol=${encodeURIComponent(symbol)}`),
+  /** 주도섹터 띠의 뉴스 — 여러 심볼을 한 번에. 구성종목까지 받지 않는다 */
+  usSectorNews: (symbols: string[]) =>
+    getJson<Record<string, UsEtfNews[]>>(
+      `/api/market/us-sector-news?symbols=${encodeURIComponent(symbols.join(","))}`,
+    ),
   usDetail: (symbol: string) => getJson<UsDetail>(`/api/market/us-detail/${encodeURIComponent(symbol)}`),
   usChart: (symbol: string, period: "D" | "W" | "M") =>
     getJson<{
@@ -7221,6 +7229,31 @@ export interface UsEtfHoldings {
   symbol: string;
   holdings: { symbol: string; name: string; weight: number | null }[];
   sectors: { name: string; weight: number }[];
+  error: string | null;
+}
+
+/**
+ * **섹터 ETF 한 장** (2026-11-30) — 설명·구성종목·섹터비중·뉴스.
+ * `summary` 는 운용사 원문(영문)이다. 우리 한국어 한 줄은 `web/src/usEtfMeta.ts` 에 있다.
+ */
+export interface UsEtfNews {
+  title: string;
+  publisher: string;
+  link: string;
+  at: string | null;
+  tickers: string[];
+}
+export interface UsEtfBrief {
+  symbol: string;
+  longName: string;
+  category: string;
+  family: string;
+  /** 연보수(%) — 서버가 이미 100 을 곱해 둔다 */
+  fee: number | null;
+  summary: string;
+  holdings: UsEtfHoldings["holdings"];
+  sectors: UsEtfHoldings["sectors"];
+  news: UsEtfNews[];
   error: string | null;
 }
 

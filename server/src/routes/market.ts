@@ -29,6 +29,7 @@ import { stockProfile } from "../stockProfile.js";
 import { tradeSizeMix } from "../tradeSizeMix.js";
 import { CHART_RANGES, yahooChart } from "../yahooChart.js";
 import { usEtfHoldings } from "../usEtfHoldings.js";
+import { etfNews, usEtfBrief } from "../usEtfBrief.js";
 import { themeStrength } from "../themeStrength.js";
 /* 시장 전체 공매도·대차잔고 — 원장을 더한 것이라 조회 0회 (2026-11-27) */
 import { shortLoanMarket } from "../shortLoanMarket.js";
@@ -1599,6 +1600,47 @@ export function createMarketRouter(client: KiwoomClient): Router {
         return;
       }
       res.json(await usEtfHoldings(symbol));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /*
+   * **섹터 ETF 한 장** — 설명·구성종목·섹터비중·뉴스 (2026-11-30).
+   * 타일을 눌렀을 때만 부른다. 설명·구성종목은 하루, 뉴스는 10분 캐시다.
+   */
+  router.get("/us-etf-brief", async (req, res, next) => {
+    try {
+      const symbol = String(req.query.symbol ?? "").trim();
+      if (!symbol) {
+        res.status(400).json({ error: "symbol 이 필요합니다" });
+        return;
+      }
+      res.json(await usEtfBrief(symbol));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /*
+   * **주도섹터 띠의 뉴스** — 여러 심볼을 한 번에 (2026-11-30).
+   *
+   * 띠는 뉴스 몇 줄이면 된다. 위의 `us-etf-brief` 를 세 번 부르면 **띠를 그리려고
+   * 구성종목까지 받는다.** 그래서 뉴스만 주는 입구를 따로 둔다.
+   */
+  router.get("/us-sector-news", async (req, res, next) => {
+    try {
+      const syms = String(req.query.symbols ?? "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean)
+        .slice(0, 5); /* 띠는 셋이다. 다섯을 넘겨 부르는 쪽이 있으면 그쪽이 틀렸다 */
+      if (syms.length === 0) {
+        res.status(400).json({ error: "symbols 가 필요합니다" });
+        return;
+      }
+      const rows = await Promise.all(syms.map((s) => etfNews(s, 4)));
+      res.json(Object.fromEntries(syms.map((s, i) => [s, rows[i]])));
     } catch (err) {
       next(err);
     }

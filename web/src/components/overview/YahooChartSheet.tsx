@@ -6,6 +6,7 @@ import {
   api,
   fmtNum,
   type UsDetail,
+  type UsEtfBrief,
   type UsEtfHoldings,
   type UsKiwoomDetailData,
   type YahooChart,
@@ -17,6 +18,7 @@ import { IndexAnalysis, type DailyPt } from "./IndexAnalysis";
 import { UsRichPanel, type UsRichTab } from "./UsRichPanel";
 import { UsPeriodReturns } from "./UsPeriodReturns";
 import { UsDailyTab } from "./UsDailyTab";
+import { ETF_META } from "../../usEtfMeta";
 
 /**
  * 지수·원자재 차트.
@@ -217,6 +219,14 @@ export interface ChartTarget {
   /** 야후 심볼 또는 선물 월물코드 */
   symbol: string;
   label: string;
+  /**
+   * **섹터 ETF 로 열렸나** (2026-11-30). 켜면 「이 섹터」 탭이 생긴다 —
+   * 우리 한 줄 의미 · 야후 원문 · 섹터 비중 · 구성종목 · 뉴스.
+   *
+   * 심볼만 보고는 ETF 인지 알 수 없어서 **부르는 쪽이 말해 준다.** 모르면서 탭을
+   * 만들면 개별종목에서 빈 탭이 생기고, 그 빈 탭은 누를 때마다 「고장인가」를 묻게 한다.
+   */
+  etf?: boolean;
   /** 소수점 자릿수. 지수는 2, 금리는 3 */
   digits?: number;
   /**
@@ -330,7 +340,14 @@ export function YahooChartSheet({
    * 그리는 셋**을 더한다 — 호가·체결, 일별상세, 담은 ETF. 국내 상세처럼 위(시세)와
    * 아래(깊이 보기) 두 줄로 나눠 그린다.
    */
-  const [usTab, setUsTab] = useState<"overview" | "quote" | "daily" | "etf" | UsRichTab>("overview");
+  const [usTab, setUsTab] = useState<"overview" | "quote" | "daily" | "etf" | "fund" | UsRichTab>("overview");
+  /*
+   * 구성종목을 눌러 **개별종목으로 갈아타면** 「이 섹터」 탭이 사라진다.
+   * 고른 탭이 거기 머물러 있으면 아무것도 안 그려진 빈 화면이 된다 — 되돌린다.
+   */
+  useEffect(() => {
+    if (!target.etf) setUsTab((t) => (t === "fund" ? "overview" : t));
+  }, [target.etf, target.symbol]);
   const [anaDaily, setAnaDaily] = useState<DailyPt[] | null>(null);
   const [anaBench, setAnaBench] = useState<{ name: string; daily: DailyPt[] } | null>(null);
   const benchSym = target.symbol === "^GSPC" ? "^NDX" : "^GSPC";
@@ -733,6 +750,7 @@ export function YahooChartSheet({
             <nav className="detail-tabs idx-sub us-sub us-sub2">
               {(
                 [
+                  ...(target.etf ? ([["fund", "이 섹터"]] as const) : []),
                   ["daily", "일별상세"],
                   ["news", "뉴스"],
                   ["value", "목표주가·의견"],
@@ -758,6 +776,9 @@ export function YahooChartSheet({
         {usStock && usTab === "daily" && <UsDailyTab symbol={target.symbol} />}
         {usStock && usTab === "etf" && (
           <UsEtfHoldingsBlock symbol={target.symbol} onSelectSymbol={onSelectSymbol} />
+        )}
+        {usStock && usTab === "fund" && (
+          <UsEtfFundBlock symbol={target.symbol} onSelectSymbol={onSelectSymbol} />
         )}
         {usStock && (["fin", "value", "flow", "news", "sector", "kr"] as const).includes(usTab as UsRichTab) && (
           <UsRichPanel symbol={target.symbol} tab={usTab as UsRichTab} />
@@ -1237,6 +1258,123 @@ function UsCards({ items }: { items: UsItem[] }) {
  * **상위 10종목 안팎이다.** 야후가 그만큼만 준다 — 「전체 구성」인 척하면 안 되므로
  * 아래에 그렇게 적는다. ETF 가 아니면(지수·원자재·금리) 블록이 통째로 안 뜬다.
  */
+/**
+ * **이 섹터** — 무엇이 들었고, 지금 무슨 말이 도나 (2026-11-30).
+ *
+ * 벤티지: "각 섹터의 의미와 각 섹터를 구성하는 종목을 볼 수 있게 해주고 … 관련 뉴스고 같이"
+ *
+ * 한국어 한 줄(`ETF_META`)은 **야후 원문을 읽고 우리가 쓴 것**이라, 원문을 접어서 같이
+ * 둔다 — 요약한 사람이 틀렸는지 독자가 직접 볼 수 있어야 한다. 사전에 없는 ETF 는
+ * 한 줄을 비우고 야후 정식명과 원문만 보여 준다. **지어내지 않는다.**
+ */
+function UsEtfFundBlock({
+  symbol,
+  onSelectSymbol,
+}: {
+  symbol: string;
+  onSelectSymbol?: (symbol: string, label: string) => void;
+}) {
+  const [d, setD] = useState<UsEtfBrief | null>(null);
+  const [err, setErr] = useState("");
+  const [raw, setRaw] = useState(false);
+  const meta = ETF_META[symbol.toUpperCase()] ?? null;
+
+  useEffect(() => {
+    let alive = true;
+    setD(null);
+    setErr("");
+    setRaw(false);
+    api
+      .usEtfBrief(symbol)
+      .then((r) => alive && setD(r))
+      .catch((e: Error) => alive && setErr(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [symbol]);
+
+  if (err) return <div className="page-note">섹터 정보를 못 받았습니다 — {err}</div>;
+  if (!d) return <div className="page-note">야후에서 받는 중…</div>;
+
+  const topW = d.holdings.reduce((sum, h) => sum + (h.weight ?? 0), 0);
+
+  return (
+    <div className="etfd">
+      {/* ① 무엇인가 — 한 줄이 먼저다. 표를 먼저 주면 「그래서 뭐」가 남는다 */}
+      <div className="etfd-what">
+        <div className="etfd-ko">
+          <b>{meta?.ko ?? d.longName ?? symbol}</b>
+          <span className="etfd-sym">{symbol.toUpperCase()}</span>
+        </div>
+        {meta && <p className="etfd-why">{meta.why}</p>}
+        <div className="etfd-facts">
+          {d.category && <span>{d.category}</span>}
+          {d.family && <span>{d.family}</span>}
+          {d.fee !== null && <span>연보수 {d.fee.toFixed(2)}%</span>}
+        </div>
+        {d.summary && (
+          <>
+            <button type="button" className="etfd-raw-btn" onClick={() => setRaw((v) => !v)}>
+              {raw ? "원문 접기" : "운용사 원문 펼치기"}
+            </button>
+            {/*
+              원문은 **영문 그대로** 둔다. 옮기면 그 번역이 또 하나의 「우리가 쓴 글」이
+              되는데, 이 자리의 쓸모는 우리 한 줄을 **대조할 수 있다**는 것뿐이다.
+            */}
+            {raw && <p className="etfd-raw">{d.summary}</p>}
+          </>
+        )}
+      </div>
+
+      {/* ② 어디에 쏠렸나 */}
+      {d.sectors.length > 0 && (
+        <div className="etfd-sec">
+          <div className="etfd-h">섹터 비중</div>
+          {d.sectors.slice(0, 8).map((x) => (
+            <div key={x.name} className="etfd-sec-row">
+              <span className="etfd-sec-n">{x.name}</span>
+              <span className="etfd-sec-bar">
+                <i style={{ width: `${Math.min(100, x.weight)}%` }} />
+              </span>
+              <span className="num etfd-sec-w">{x.weight.toFixed(1)}%</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ③ 무엇이 들었나 — 이미 있던 블록을 그대로 쓴다 */}
+      <UsEtfHoldingsBlock symbol={symbol} onSelectSymbol={onSelectSymbol} />
+      {d.holdings.length === 0 && (
+        <div className="page-note">야후가 이 종목의 구성종목을 주지 않습니다.</div>
+      )}
+      {topW > 0 && d.holdings.length > 0 && (
+        <div className="table-note">
+          상위 {d.holdings.length}종목이 <b>{topW.toFixed(1)}%</b> 입니다 — 야후는 전량을 주지 않습니다.
+        </div>
+      )}
+
+      {/* ④ 지금 무슨 말이 도나 */}
+      <div className="etfd-news">
+        <div className="etfd-h">관련 뉴스</div>
+        {d.news.length === 0 ? (
+          <div className="page-note">이 심볼로 걸린 기사가 없습니다.</div>
+        ) : (
+          d.news.map((n) => (
+            <a key={n.link} className="etfd-n" href={n.link} target="_blank" rel="noreferrer">
+              <span className="etfd-n-t">{n.title}</span>
+              <span className="etfd-n-m">
+                {n.publisher}
+                {n.at ? ` · ${new Date(n.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+                {n.tickers.length > 0 ? ` · ${n.tickers.slice(0, 4).join(" ")}` : ""}
+              </span>
+            </a>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 function UsEtfHoldingsBlock({
   symbol,
   onSelectSymbol,

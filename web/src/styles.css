@@ -24001,3 +24001,64 @@ tr.gv-strong td:first-child { color: var(--text); }
 .tk-foot { font-size: 0.78rem; line-height: 1.65; margin-top: 12px; }
 
 .tk-stale { border-left: 2px solid var(--warn); padding-left: 10px; font-size: 0.8rem; }
+
+/* ======================================================================
+   섹터 MAP 업그레이드 (2026-11-30) — 주도섹터 띠 · 「이 섹터」 탭
+   벤티지: "각 섹터의 의미와 … 구성하는 종목 … 주도섹터 상위 3개 … 관련 뉴스"
+   ====================================================================== */
+
+/* ── 주도섹터 띠 ─────────────────────────────────────────────────────── */
+.sld { margin-bottom: 12px; }
+.sld-h { display: flex; align-items: baseline; gap: 8px; font-size: 0.78rem; font-weight: 700; margin-bottom: 6px; }
+.sld-h i { font-style: normal; font-weight: 400; font-size: 0.68rem; color: var(--muted); }
+/* 셋이 나란히, 폰에서는 세로로 — 카드가 좁아지면 뉴스 제목이 한 글자씩 끊긴다 */
+.sld-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 760px) { .sld-row { grid-template-columns: 1fr; } }
+.sld-card {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+  background: var(--panel-2); color: var(--text);
+}
+.sld-card:hover { border-color: var(--accent, #e6a23c); }
+.sld-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.sld-rank {
+  flex: none; width: 17px; height: 17px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent, #e6a23c); color: #1a1a1a; font-size: 0.64rem; font-weight: 800;
+}
+.sld-code { font-size: 0.9rem; letter-spacing: -0.01em; }
+.sld-ko { font-size: 0.76rem; color: var(--muted); }
+.sld-top em { margin-left: auto; font-style: normal; font-weight: 700; font-size: 0.86rem; }
+/* 한 줄 의미 — 두 줄까지만. 세 줄이 되면 셋의 키가 들쭉날쭉해진다 */
+.sld-why {
+  margin-top: 4px; font-size: 0.7rem; line-height: 1.45; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sld-news { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 5px; }
+.sld-n {
+  font-size: 0.68rem; line-height: 1.5; color: var(--text); opacity: 0.86;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ── 「이 섹터」 탭 ───────────────────────────────────────────────────── */
+.etfd { display: flex; flex-direction: column; gap: 12px; }
+.etfd-what { border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; background: var(--panel-2); }
+.etfd-ko { display: flex; align-items: baseline; gap: 7px; }
+.etfd-ko b { font-size: 1rem; }
+.etfd-sym { font-size: 0.72rem; color: var(--muted); }
+.etfd-why { margin: 5px 0 0; font-size: 0.82rem; line-height: 1.55; }
+.etfd-facts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.etfd-facts span { font-size: 0.68rem; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; }
+.etfd-raw-btn { margin-top: 8px; border: 0; background: transparent; padding: 0; color: var(--accent, #e6a23c); font-size: 0.72rem; cursor: pointer; }
+/* 원문은 영문이라 줄 간격을 넉넉히 — 빽빽하면 아무도 안 읽는다 */
+.etfd-raw { margin: 6px 0 0; font-size: 0.74rem; line-height: 1.7; color: var(--muted); }
+.etfd-h { font-size: 0.78rem; font-weight: 700; margin-bottom: 6px; }
+.etfd-sec-row { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.etfd-sec-n { flex: none; width: 5.5rem; font-size: 0.72rem; color: var(--muted); }
+.etfd-sec-bar { flex: 1; height: 7px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.etfd-sec-bar i { display: block; height: 100%; background: var(--accent, #e6a23c); opacity: 0.65; }
+.etfd-sec-w { flex: none; width: 3rem; text-align: right; font-size: 0.72rem; }
+.etfd-n { display: block; padding: 6px 0; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
+.etfd-n:last-child { border-bottom: 0; }
+.etfd-n-t { display: block; font-size: 0.78rem; line-height: 1.45; }
+.etfd-n-m { display: block; margin-top: 2px; font-size: 0.67rem; color: var(--muted); }
