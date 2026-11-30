@@ -961,6 +961,35 @@ export function YahooChartSheet({
             */}
 
             {/*
+              ══ 숫자가 차트보다 **먼저** ══ (2026-12-01 — 벤티지: "해외 종목상세 …
+              국내 종목상세처럼 만들어줄 수 있어? 지금 구조는 보기가 좀 복잡하고 눈에
+              잘 안들어와서 말이지").
+
+              11/07 에 「국내 종합과 같은 차례」라고 적어 두고는 **차트를 사이에 끼워** 뒀다.
+              국내는 큰 숫자 바로 밑이 격자이고 차트는 한참 아래인데, 여기는 숫자를 보려면
+              차트를 지나야 했다. 같은 문법이라고 적힌 두 화면이 실제로는 반대였던 것이다.
+
+              그리고 격자가 **둘로 쪼개져** 있었다 — 「52주 자리」는 위 격자에, 「52주 고가·
+              저가」는 기간 상승률 **건너편** 아래 격자에. 한 종목의 같은 사실을 두 번
+              끊어 읽게 만든 셈이다. 이제 한 덩어리로 붙는다(`UsFigures` 가 키움 값까지 받는다).
+
+              크게 보기(fullscreen)는 `position: fixed` 로 화면을 덮으므로 이 블록이
+              위에 있어도 차트를 안 줄인다 — 아래 `yc-extra` 처럼 감출 필요가 없다.
+            */}
+            {usStock && (
+              <div className="yc-nums">
+                {detail && !detail.error && <UsFigures d={detail} symbol={target.symbol} />}
+                {/*
+                  한투 상세가 비면 키움 값까지 같이 사라지지 않게 — 합치기 전에는
+                  키움 카드가 **따로** 떠 있어서 한쪽이 죽어도 다른 쪽은 보였다.
+                  합치면서 그 성질을 잃을 뻔했다. 52주·프리장은 키움만 주는 값이다.
+                */}
+                {(!detail || detail.error) && <UsKiwoomBlock symbol={target.symbol} only="cards" />}
+                <UsPeriodReturns symbol={target.symbol} />
+              </div>
+            )}
+
+            {/*
               **전부 국내와 같은 캔들차트 모듈**(lightweight-charts)로 그린다.
               이평선·고저 표시·설정 색이 국내와 똑같이 따라온다.
 
@@ -1019,20 +1048,10 @@ export function YahooChartSheet({
             {!usStock && <UsEtfHoldingsBlock symbol={target.symbol} onSelectSymbol={onSelectSymbol} />}
 
             {/*
-              **국내 종합과 같은 차례** (2026-11-07 — 벤티지: "종합부분도 비슷한 구성으로
-              맞춰서 보여줘 차트도").
-
-              국내는 격자(저·시·고·거래대금…) → 밸류 띠 → 기간 상승률 → 당일 흐름 순이다.
-              여기도 같게 맞춘다 — 숫자를 먼저 보고 그림으로 확인하는 순서다. 차트는 위에
-              이미 그려져 있으므로(이 블록 머리), 그 아래로 숫자들이 온다.
+              숫자 셋(격자·기간 상승률·키움 세부)은 **차트 위로 올라갔다** (2026-12-01).
+              이 자리에 적혀 있던 「국내와 같은 차례」는 말만 그랬고 실제로는 반대였다 —
+              위쪽 주석 참고.
             */}
-            {detail && !detail.error && <UsFigures d={detail} />}
-            {usStock && <UsPeriodReturns symbol={target.symbol} />}
-            {/*
-              키움 세부 — 한투 상세(위)에 **얹는** 값이다. 업종·프리장·52주 날짜는 키움만 준다.
-              10호가는 「호가·체결」 탭으로 옮겼다. 미국(ND/NY/NA) 종목이 아니면 통째로 안 뜬다.
-            */}
-            {usStock && <UsKiwoomBlock symbol={target.symbol} only="cards" />}
 
             {/*
               지수·원자재·금리 숫자판 (2026-08-27 — 「지수나 원자재는 개별종목처럼 안 나온다」).
@@ -1220,6 +1239,8 @@ interface UsItem {
   k: string;
   v: string;
   sub?: string;
+  /** 이 격자에서 제일 먼저 읽혀야 하는 칸 — 국내 `ph-lead` 와 같은 뜻(거래대금) */
+  lead?: boolean;
   /** sub 의 색 — positive/negative */
   subCls?: string;
   /**
@@ -1231,18 +1252,32 @@ interface UsItem {
   hint?: string;
 }
 
+/**
+ * **국내 격자와 같은 모양**으로 그린다 (2026-12-01 — 벤티지: "국내 종목상세처럼 …
+ * 보기가 좀 복잡하고 눈에 잘 안들어와서").
+ *
+ * 여태 기업분석용 큰 카드(`summary-grid`)를 썼다. 한 칸이 두세 줄을 먹어서 **한 화면에
+ * 절반도 안 들어왔다** — 숫자 열대여섯 개를 견주려고 보는 격자인데 견줄 수가 없었다.
+ * 국내 시세 머리맡이 쓰는 `ph-grid`/`ph-cell` 로 바꾼다. 라벨이 위, 값이 오른쪽 정렬,
+ * 한 줄에 서너 칸. **두 화면이 같은 자를 쓰면 눈이 옮겨 다닐 때 다시 적응하지 않는다.**
+ */
 function UsCards({ items }: { items: UsItem[] }) {
   if (items.length === 0) return null;
   return (
-    <div className="summary-grid usd-cards">
+    <div className="ph-grid usd-grid">
       {items.map((it) => (
-        <div className="summary-item" key={it.k} title={it.hint}>
-          <div className="label">{it.k}</div>
-          <div className="value">
-            {it.v}
-            {it.sub && it.inline && <em className={`usd-inline ${it.subCls ?? ""}`}>{it.sub}</em>}
-          </div>
-          {it.sub && !it.inline && <div className={`usd-sub ${it.subCls ?? ""}`}>{it.sub}</div>}
+        <div className="ph-cell" key={it.k} title={it.hint}>
+          <span className="ph-label">{it.k}</span>
+          <span className="ph-row">
+            <b className={`ph-value${it.lead ? " ph-lead" : ""}`}>{it.v}</b>
+            {it.sub && it.inline && <em className={`ph-value sub ${it.subCls ?? ""}`}>{it.sub}</em>}
+          </span>
+          {/* 아랫줄짜리 보조값(날짜·원화·전일比)은 제 줄에 — 값과 같은 줄에 두면 숫자가 밀린다 */}
+          {it.sub && !it.inline && (
+            <span className="ph-row">
+              <em className={`ph-value sub ${it.subCls ?? ""}`}>{it.sub}</em>
+            </span>
+          )}
         </div>
       ))}
     </div>
@@ -1514,7 +1549,36 @@ function YahooFigures({
   );
 }
 
-function UsFigures({ d }: { d: UsDetail }) {
+/**
+ * **해외 숫자 격자 — 한 덩어리로** (2026-12-01).
+ *
+ * 한투 상세(시·고·저·밸류·시총)와 키움 세부(52주 날짜·프리장·회전율·거래대금)를 **한 격자**에
+ * 세운다. 전엔 둘이 기간 상승률을 사이에 두고 갈라져 있어서, 「52주 자리 10%」를 보고
+ * 「그래서 52주 고가가 얼마지」를 물으면 한참 아래로 내려가야 했다.
+ *
+ * 차례는 국내 시세 머리맡과 같다 — **오늘 → 자리 → 값 → 시간외 → 분류.**
+ * 사람이 묻는 순서가 그 순서다: 오늘 얼마나 움직였나, 여기가 어디쯤인가, 비싼가, 장 밖은.
+ */
+function UsFigures({ d, symbol }: { d: UsDetail; symbol: string }) {
+  /*
+   * 키움 값을 **여기서 받는다.** 전엔 `UsKiwoomBlock` 이 따로 받아 따로 그렸는데,
+   * 한 격자로 합치려면 한 곳이 둘 다 들고 있어야 한다. 조회 수는 그대로다(같은 한 번).
+   */
+  const [kw, setKw] = useState<UsKiwoomDetailData | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setKw(null);
+    api
+      .usKiwoomDetail(symbol)
+      .then((r) => alive && setKw(r))
+      .catch(() => alive && setKw(null));
+    return () => {
+      alive = false;
+    };
+  }, [symbol]);
+  const kItems = kiwoomCards(kw);
+  const kOf = (key: string) => kItems.find((i) => i.k === key);
+
   const pos52 =
     d.price !== null && d.high52 !== null && d.low52 !== null && d.high52 > d.low52
       ? ((d.price - d.low52) / (d.high52 - d.low52)) * 100
@@ -1533,16 +1597,14 @@ function UsFigures({ d }: { d: UsDetail }) {
   };
 
   const items: UsItem[] = [];
+
+  /* ── ① 오늘 ── 국내 머리맡과 같은 저·시·고 차례. 「얼마나 움직였나」가 첫 물음이다 */
+  if (d.low !== null) items.push({ k: "저가", v: String(d.low), ...vsBase(d.low) });
   if (d.open !== null) items.push({ k: "시가", v: String(d.open), ...vsBase(d.open) });
   if (d.high !== null) items.push({ k: "고가", v: String(d.high), ...vsBase(d.high) });
-  if (d.low !== null) items.push({ k: "저가", v: String(d.low), ...vsBase(d.low) });
-  if (pos52 !== null)
-    items.push({
-      k: "52주 자리",
-      v: `${pos52.toFixed(0)}%`,
-      sub: `${d.low52} ~ ${d.high52}`,
-      hint: "0%가 52주 최저, 100%가 최고입니다",
-    });
+  /* 거래대금이 거래량보다 **먼저**다 — 주식 수만 보면 비싼 종목과 싼 종목이 똑같이 생긴다 */
+  const amt = kOf("거래대금");
+  if (amt) items.push({ ...amt, lead: true });
   if (volRatio !== null)
     items.push({
       k: "거래량",
@@ -1551,27 +1613,43 @@ function UsFigures({ d }: { d: UsDetail }) {
       subCls: volRatio >= 1 ? "positive" : "",
       hint: "1배보다 크면 평소보다 붐빈다는 뜻입니다",
     });
+  const turn = kOf("회전율");
+  if (turn) items.push(turn);
+
+  /* ── ② 자리 ── 52주 셋이 **붙어 있어야** 한다. 이게 갈려 있던 게 이번 수리의 핵심이다 */
+  if (pos52 !== null)
+    items.push({
+      k: "52주 자리",
+      v: `${pos52.toFixed(0)}%`,
+      sub: `${d.low52} ~ ${d.high52}`,
+      hint: "0%가 52주 최저, 100%가 최고입니다",
+    });
+  const hi52 = kOf("52주 고가");
+  const lo52 = kOf("52주 저가");
+  if (hi52) items.push(hi52);
+  if (lo52) items.push(lo52);
+
+  /* ── ③ 값 ── 비싼가 */
+  if (d.per !== null || d.pbr !== null) items.push({ k: "PER / PBR", v: `${d.per ?? "-"} / ${d.pbr ?? "-"}` });
+  if (d.eps !== null || d.bps !== null) items.push({ k: "EPS / BPS", v: `${d.eps ?? "-"} / ${d.bps ?? "-"}` });
   if (d.marketCap !== null) {
     /*
      * **원화로도 적는다.** 「3,900십억 USD」는 그 자체로는 크기가 안 잡힌다 —
      * 국내 종목을 볼 때 쓰는 자(조원)로 바꿔 놔야 삼성전자와 견줄 수 있다.
      */
     const won = d.fxRate ? (d.marketCap * d.fxRate) / 1e8 : null;
-    const wonText =
-      won === null
-        ? undefined
-        : won >= 10_000
-          ? `약 ${fmtNum(Math.round(won / 10_000))}조원`
-          : `약 ${fmtNum(Math.round(won))}억원`;
     items.push({
       k: "시가총액",
       v: `${(d.marketCap / 1e9).toFixed(1)}B ${d.currency}`,
-      sub: wonText,
+      sub:
+        won === null
+          ? undefined
+          : won >= 10_000
+            ? `약 ${fmtNum(Math.round(won / 10_000))}조원`
+            : `약 ${fmtNum(Math.round(won))}억원`,
       hint: "국내 종목과 견주기 쉽게 원화로도 적었습니다",
     });
   }
-  if (d.per !== null || d.pbr !== null) items.push({ k: "PER / PBR", v: `${d.per ?? "-"} / ${d.pbr ?? "-"}` });
-  if (d.eps !== null || d.bps !== null) items.push({ k: "EPS / BPS", v: `${d.eps ?? "-"} / ${d.bps ?? "-"}` });
   if (d.wonPrice !== null)
     items.push({
       k: "원화 환산",
@@ -1579,7 +1657,17 @@ function UsFigures({ d }: { d: UsDetail }) {
       sub: d.fxRate ? `환율 ${d.fxRate}` : undefined,
       hint: "환율까지 얹힌 값이라 실제 체감에 가깝습니다",
     });
+
+  /* ── ④ 장 밖 ── 프리장 셋 */
+  for (const key of ["프리장 시가", "프리장 고가", "프리장 저가"]) {
+    const it = kOf(key);
+    if (it) items.push(it);
+  }
+
+  /* ── ⑤ 분류 ── 매일 보는 값이 아니라 맨 뒤 */
   if (d.sector) items.push({ k: "업종", v: d.sector });
+  const kSec = kOf("업종 (키움)");
+  if (kSec) items.push(kSec);
   if (d.tradable) items.push({ k: "매매", v: d.tradable });
 
   return (
@@ -1619,29 +1707,18 @@ function hms(s: string): string {
  * 제 탭으로 보내면서도 **조회를 두 번 하지 않으려고**, 같은 컴포넌트를 두 자리에서
  * 다르게 그린다 — 종합에는 카드만, 「호가·체결」 탭에는 호가만.
  */
-function UsKiwoomBlock({ symbol, only }: { symbol: string; only?: "cards" | "book" }) {
-  const [k, setK] = useState<UsKiwoomDetailData | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    setK(null);
-    api
-      .usKiwoomDetail(symbol)
-      .then((d) => {
-        if (alive) setK(d);
-      })
-      .catch(() => {
-        if (alive) setK(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [symbol]);
-
-  if (!k || k.unsupported || (!k.summary && !k.book)) return null;
+/**
+ * **키움 세부 카드** — 업종·52주 날짜·프리장·회전율·거래대금 (2026-12-01 분리).
+ *
+ * 전엔 `UsKiwoomBlock` 안에만 있어서 **한투 격자와 따로 떨어진 둘째 격자**로 그려졌다.
+ * 그 바람에 「52주 자리」(한투)와 「52주 고가·저가」(키움)가 기간 상승률을 사이에 두고
+ * 갈라져, 한 종목의 같은 사실을 두 번 끊어 읽게 됐다. 이제 `UsFigures` 가 이 목록을
+ * 받아 **한 덩어리로** 세운다. 호가는 그대로 `UsKiwoomBlock` 몫이다.
+ */
+export function kiwoomCards(k: UsKiwoomDetailData | null): UsItem[] {
+  if (!k || k.unsupported) return [];
   const s = k.summary;
   const b = k.book;
-
   const items: UsItem[] = [];
   if (s) {
     if (s.sectorLg || s.sectorSm)
@@ -1693,6 +1770,34 @@ function UsKiwoomBlock({ symbol, only }: { symbol: string; only?: "cards" | "boo
       // trde_prica 는 천 달러다 (실측: NVDA 28,658,314 → 286.6억 달러)
       items.push({ k: "거래대금", v: `${fmtNum(Math.round(b.tradeValue / 100000))}억 $` });
   }
+
+  return items;
+}
+
+function UsKiwoomBlock({ symbol, only }: { symbol: string; only?: "cards" | "book" }) {
+  const [k, setK] = useState<UsKiwoomDetailData | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setK(null);
+    api
+      .usKiwoomDetail(symbol)
+      .then((d) => {
+        if (alive) setK(d);
+      })
+      .catch(() => {
+        if (alive) setK(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [symbol]);
+
+  if (!k || k.unsupported || (!k.summary && !k.book)) return null;
+  const s = k.summary;
+  const b = k.book;
+
+  const items: UsItem[] = kiwoomCards(k);
 
   // 잔량 막대의 기준 — 양쪽 통틀어 제일 큰 잔량
   const maxQty = b ? Math.max(1, ...b.asks.map((r) => r.qty), ...b.bids.map((r) => r.qty)) : 1;
