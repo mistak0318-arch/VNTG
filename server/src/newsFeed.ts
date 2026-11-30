@@ -89,6 +89,8 @@ export interface NewsFeed {
    */
   sources: { cat: string; label: string; got: number; pages: number; error: string | null }[];
   channelCount: number;
+  /** 상한에 걸려 못 보낸 수 — 「조용한 것」과 「잘린 것」을 가른다 */
+  dropped: { news: number; channel: number };
   minutes: number;
   at: string;
 }
@@ -196,7 +198,27 @@ const NEWS_CATS: NaverCat[] = ["main", "flash", "market"];
 /** 꼬리말에 적을 이름 — 네이버가 부르는 그대로 */
 const CAT_LABEL: Partial<Record<NaverCat, string>> = { main: "주요뉴스", flash: "실시간 속보", market: "증권 섹션" };
 
-export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
+/**
+ * **종류별로 따로 자른다** (2026-11-30 — 벤티지: "텔레그램 추가해놓은게 로직이 이상한거
+ * 같네", 1시간 34건 → 3시간 **0건**).
+ *
+ * 창을 넓혔는데 결과가 줄어드는 건 있을 수 없는 일이었다. 까닭은 **한 통에 담아 120건으로
+ * 자른 것**이다:
+ *
+ *     1시간   뉴스 110 + 채널 107 = 217건 → 120 으로 자름 → 채널 34 남음
+ *     3시간   뉴스 216 + 채널 343 = 559건 → 120 으로 자름 → 채널 **0** 남음
+ *
+ * 최신순 한 줄로 세워 놓고 앞에서 120개만 떼면, 창이 넓어질수록 **뒤에 선 종류가 통째로
+ * 날아간다.** 그날 뉴스가 쏟아지면 텔레그램이 사라지고, 반대면 뉴스가 사라진다 — 어느
+ * 쪽이 사라질지가 그날 운에 달린 셈이다.
+ *
+ * 그래서 **뉴스와 채널을 각각 자른다.** 한쪽이 많다고 다른 쪽을 밀어내지 못한다.
+ * 창이 넓어지면 더 담는다(창 길이에 비례) — 6시간 창을 1시간 창과 같은 크기로 자르면
+ * 「넓게 보려고 눌렀는데 더 안 보인다」가 그대로 남는다.
+ */
+const PER_KIND_CAP = (minutes: number) => Math.min(600, Math.max(150, Math.round(minutes * 2.5)));
+
+export async function newsFeed(minutes = 180, limit = 0): Promise<NewsFeed> {
   const cutoff = Date.now() - minutes * 60_000;
 
   const [cats, ch] = await Promise.all([
@@ -230,7 +252,6 @@ export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
     });
   }
   const newsCount = items.length;
-  const majorCount = items.filter((x) => x.major).length;
 
   for (const m of ch.messages) {
     const t = Date.parse(m.at);
@@ -247,13 +268,28 @@ export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
   }
   const channelCount = items.length - newsCount;
 
-  /* 최신이 위 — 「지금」을 보는 자리다 */
-  items.sort((a, b) => b.at.localeCompare(a.at));
+  /*
+   * **종류별로 따로 최신순을 매겨 자른다.** 합쳐 자르면 한쪽이 통째로 날아간다(위 주석).
+   * `limit` 을 넘겨 주면 그걸 **한 종류당** 상한으로 쓴다.
+   */
+  const cap = limit > 0 ? limit : PER_KIND_CAP(minutes);
+  const newest = (xs: FeedItem[]) => xs.sort((a, b) => b.at.localeCompare(a.at)).slice(0, cap);
+  const news = newest(items.filter((i) => i.kind === "news"));
+  const channel = newest(items.filter((i) => i.kind === "channel"));
+  const shown = [...news, ...channel].sort((a, b) => b.at.localeCompare(a.at));
 
   return {
-    items: items.slice(0, limit),
-    newsCount,
-    majorCount,
+    items: shown,
+    /*
+     * ⚠️ **보낸 것을 센다** (2026-11-30 고침). 여태 이 둘은 **자르기 전** 수였다.
+     * 화면은 그걸 「온 건수」로 적는데 목록은 잘린 것이라, 「뉴스 110건」이라 써 놓고
+     * 86건만 보여 주고 있었다. 숫자가 목록과 다르면 「조용한 것」과 「못 받은 것」을
+     * 가르자던 그 숫자가 거꾸로 거짓말을 한다.
+     */
+    newsCount: news.length,
+    majorCount: news.filter((x) => x.major).length,
+    /** 자리가 모자라 떼어 낸 수 — 0 이 아니면 화면이 「더 있다」고 말한다 */
+    dropped: { news: newsCount - news.length, channel: channelCount - channel.length },
     sources: cats.map((c) => ({
       cat: c.cat,
       label: CAT_LABEL[c.cat] ?? c.cat,
@@ -261,7 +297,7 @@ export async function newsFeed(minutes = 180, limit = 120): Promise<NewsFeed> {
       pages: c.pages,
       error: c.error,
     })),
-    channelCount,
+    channelCount: channel.length,
     minutes,
     at: new Date().toISOString(),
   };

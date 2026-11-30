@@ -225,6 +225,12 @@ function NowFeed() {
   const majorAll = data?.majorCount ?? 0;
   /* 네이버가 한 갈래를 막았으면 숫자가 줄어든다 — 조용한 밤과 가르려면 말해 줘야 한다 */
   const badSources = (data?.sources ?? []).filter((s) => s.error);
+  /*
+   * **상한에 걸려 잘린 수** (2026-11-30). 위 숫자들은 이제 **보낸 것**을 센다 — 전에는
+   * 자르기 전 수였고, 그래서 「뉴스 110건」이라 적어 놓고 86건만 보여 주고 있었다.
+   * 잘린 게 있으면 그렇다고 적는다. 조용한 것과 잘린 것은 다른 일이다.
+   */
+  const cut = (data?.dropped?.news ?? 0) + (data?.dropped?.channel ?? 0);
 
   /** 뉴스 언론사 칩 — 많이 쓴 순 여덟 */
   const presses = (() => {
@@ -344,6 +350,18 @@ function NowFeed() {
         <div className="page-note">
           뉴스 갈래 {badSources.map((b) => b.label).join("·")}를 <b>못 받았습니다</b> — 그만큼 적게
           보입니다 ({badSources[0].error}).
+        </div>
+      )}
+      {cut > 0 && (
+        <div className="page-note">
+          이 창에 온 것 중 <b>{cut}건</b>(
+          {[
+            (data?.dropped?.news ?? 0) > 0 ? `뉴스 ${data?.dropped?.news}건` : null,
+            (data?.dropped?.channel ?? 0) > 0 ? `텔레그램 ${data?.dropped?.channel}건` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          )은 자리가 모자라 싣지 않았습니다 — 창을 좁히면 다 보입니다.
         </div>
       )}
 

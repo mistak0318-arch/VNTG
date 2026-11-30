@@ -413,6 +413,8 @@ export interface NewsFeed {
   /** 갈래마다 몇 건 얻었고 막혔는지 — 숫자가 줄었을 때 까닭을 말할 수 있어야 한다 */
   sources: { cat: string; label: string; got: number; pages: number; error: string | null }[];
   channelCount: number;
+  /** 상한에 걸려 못 받은 수 — 「조용한 것」과 「잘린 것」을 가른다 (2026-11-30) */
+  dropped?: { news: number; channel: number };
   minutes: number;
   at: string;
 }
