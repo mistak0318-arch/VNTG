@@ -2004,6 +2004,9 @@ export const api = {
   /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
   /** 화제 솎기 — 없으면 null. 화면은 띠만 빼고 그대로 그린다 (2026-12-02) */
   newsTriage: () => getJson<{ triage: TriageResult | null }>("/api/news/triage"),
+  /** ETF 펼치기 — 관심종목 그룹의 ETF 와 그 편입종목 (2026-12-02) */
+  etfExpand: (group = "ETF") =>
+    getJson<EtfExpand>(`/api/watchlist/etf-expand?group=${encodeURIComponent(group)}`),
   usEtfBrief: (symbol: string) =>
     getJson<UsEtfBrief>(`/api/market/us-etf-brief?symbol=${encodeURIComponent(symbol)}`),
   /** 주도섹터 띠의 뉴스 — 여러 심볼을 한 번에. 구성종목까지 받지 않는다 */
@@ -7282,6 +7285,39 @@ export interface TriageResult {
   /** 몇 분 전 판정인가 — 낡음을 숨기지 않는다 */
   낡음분: number;
   고른것: TriagePick[];
+}
+
+/** ETF 펼치기 (2026-12-02) — 관심종목 ETF 그룹을 키움식 「띠 + 편입종목」으로 */
+export interface EtfExpandItem {
+  code: string;
+  name: string;
+  /** ETF 안에서의 비중(%) */
+  weight: number | null;
+  price: number | null;
+  rate: number | null;
+  /** 거래대금(억) — 현재가 × 거래량 어림 */
+  tv: number | null;
+}
+export interface EtfExpandBlock {
+  code: string;
+  name: string;
+  baseIndex: string | null;
+  issuer: string | null;
+  fee: number | null;
+  deviation: number | null;
+  price: number | null;
+  rate: number | null;
+  tv: number | null;
+  /** 구성종목을 못 받았거나 ETF 가 아닐 때 — 숨기지 않는다 */
+  error: string | null;
+  items: EtfExpandItem[];
+}
+export interface EtfExpand {
+  group: string;
+  at: string;
+  etfs: EtfExpandBlock[];
+  empty?: string;
+  note: string;
 }
 
 /** 야후 심볼 봉 데이터 — 전광판의 지수·원자재를 눌렀을 때 */

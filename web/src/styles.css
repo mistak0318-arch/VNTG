@@ -24279,3 +24279,34 @@ tr.gv-strong td:first-child { color: var(--text); }
   padding: 0 5px; border-radius: 999px; font-weight: 700;
   background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn);
 }
+
+/* ======================================================================
+   ETF 펼치기 (2026-12-02) — 키움 관심종목의 「노란 띠 + 편입종목」
+   벤티지: "etf 추가하면 etf 편입 종목들 아래에 쭉 나열해 줄 수 있나?
+   내가 키움에서 이런식으로 종목을 보고있거든"
+   ====================================================================== */
+
+.etx { display: flex; flex-direction: column; gap: 14px; }
+.etx-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.etx-blk { min-width: 0; }
+/*
+ * 노란 띠 — **값이 아니라 칸막이**다. 이 앱에서 색은 보통 등락이 쓰는 자리라 함부로
+ * 못 쓰는데, 이 띠에는 숫자가 없어서 빨강·파랑과 안 싸운다. 노랑은 테마에도 안 쓴다.
+ */
+.etx-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: #f5d90a; color: #1a1a1a;
+  padding: 7px 12px; border-radius: 6px 6px 0 0;
+  font-weight: 800; font-size: 0.92rem;
+}
+.etx-head-name { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.etx-head-name:hover { text-decoration: underline; }
+/* 띠 위의 등락률 — 바탕이 밝아서 본문 빨강·파랑을 그대로 쓰면 안 읽힌다 */
+.etx-head-rate { margin-left: auto; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.etx-head-rate.up { color: #b3261e; }
+.etx-head-rate.down { color: #11418a; }
+.etx-head-rate i { font-style: normal; font-weight: 600; opacity: 0.75; margin-left: 5px; }
+.etx-err { margin: 0; border-radius: 0 0 6px 6px; }
+.etx-table { margin-top: 0; }
+.etx-table th { font-size: 0.72rem; }
+.etx-w { color: var(--muted); }

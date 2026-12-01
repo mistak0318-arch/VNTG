@@ -19,6 +19,7 @@ import { SortableTh, useSortableTable } from "../useSortableTable";
 import { useDragOrder } from "../useDragOrder";
 import { fid, krxOverlayLive, useRealtime } from "../useRealtime";
 import { useWatchedCodes } from "../useWatchedCodes";
+import { EtfExpandView } from "../components/EtfExpandView";
 
 function fmtPct(v: number | null): string {
   if (v === null || !Number.isFinite(v)) return "-";
@@ -110,6 +111,23 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    */
   const [expanded, setExpanded] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(ALL);
+  /*
+   * **ETF 펼치기** (2026-12-02 — 벤티지: "etf 추가하면 etf 편입 종목들 아래에 쭉 나열해
+   * 줄 수 있나? 내가 키움에서 이런식으로 종목을 보고있거든").
+   *
+   * 새 그룹을 안 만들었다 — **`ETF` 그룹이 이미 있고 거기 담아 두고 있었다.** 같은 것을
+   * 두 군데서 관리하게 만들 이유가 없다. 그 그룹을 볼 때만 단추가 나오고, 켜면 표 대신
+   * 키움식 「노란 띠 + 편입종목」으로 그린다. 켠 상태는 이 기기에 남는다.
+   */
+  const [etfExpand, setEtfExpand] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("vntg.watch.etfExpand") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const canExpand = activeGroup === "ETF";
+  const expanding = canExpand && etfExpand;
   /** 그룹 정리 모드 — 평소엔 고르는 자리이고, 켤 때만 옮기고 이름을 바꾼다 */
   const [editGroupBar, setEditGroupBar] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -761,6 +779,31 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
               ETF <span className="gt-n">{byGroup.filter((i) => i.isEtf).length}</span>
             </button>
           )}
+          {/*
+            **ETF 그룹을 볼 때만** 나오는 단추 (2026-12-02). 키움처럼 편입 종목까지
+            펼쳐 본다 — 「이 ETF 를 사면 사실상 무엇을 사는 건가」가 한 화면에 선다.
+          */}
+          {canExpand && (
+            <button
+              className={`filter-btn my-etf-chip ${etfExpand ? "active" : ""}`}
+              title={
+                etfExpand
+                  ? "목록으로 돌아갑니다"
+                  : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
+              }
+              onClick={() => {
+                const next = !etfExpand;
+                setEtfExpand(next);
+                try {
+                  localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
+                } catch {
+                  /* 못 적어도 이번 화면에서는 그대로 본다 */
+                }
+              }}
+            >
+              ⌄ 펼치기
+            </button>
+          )}
         </div>
       )}
 
@@ -1027,7 +1070,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
       {loading && items.length === 0 && <div className="empty">불러오는 중...</div>}
 
       {!loading && items.length > 0 && visible.length === 0 && (
-        <div className="page-note">이 그룹에 담긴 종목이 없습니다.</div>
+        !expanding && <div className="page-note">이 그룹에 담긴 종목이 없습니다.</div>
       )}
 
       {!loading && items.length === 0 && (
@@ -1036,7 +1079,9 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
         </div>
       )}
 
-      {visible.length > 0 && (
+      {expanding && <EtfExpandView group="ETF" onSelectStock={onSelectStock} />}
+
+      {!expanding && visible.length > 0 && (
         <div className="data-table-wrap">
           <table className="data-table">
             {/*

@@ -20,7 +20,8 @@ import {
   WATCH_STATUSES,
   type WatchStatus,
 } from "../watchlist.js";
-import { AUTO_GROUPS } from "../watchlist.js";
+import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
+import { getEtfInfo } from "../etfInfo.js";
 import { lastBandSync, syncScoreBands } from "../scoreBandSync.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
@@ -78,6 +79,126 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
         }
       }
       res.json({ quotes });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **ETF 펼치기** (2026-12-02 — 벤티지: "관심종목에 etf 펼치기 그룹 하나 추가해서 거기에는
+   * etf 추가하면 etf 편입 종목들 아래에 쭉 나열해 줄 수 있나? 내가 키움에서 이런식으로
+   * 종목을 보고있거든").
+   *
+   * 키움 관심종목의 그 모양이다 — 노란 띠에 「반도체 (TIGER 반도체TOP10)」, 그 아래로
+   * 삼성전자·SK하이닉스… 가 현재가·등락률·거래대금과 함께 쭉.
+   *
+   * ## 새 그룹을 안 만들었다
+   *
+   * 벤티지가 「그룹 하나 추가해서」라고 했는데, **`ETF` 그룹이 이미 있고 거기 담아 두고
+   * 있었다**(`AUTO_GROUPS` 의 `ETF_GROUP`, 사람이 담는 자물쇠 그룹). 새 그룹을 만들면
+   * 같은 것을 두 군데서 관리하게 된다 — 있는 그룹을 **펼쳐서 보여 주는** 쪽이 맞다.
+   * 그래서 이 입구는 그룹 이름을 받되 기본이 `ETF` 다.
+   *
+   * ## 조회를 거의 안 늘린다
+   *
+   * 구성종목은 **네이버**(`getEtfInfo`, 6시간 캐시, 인증 없음)라 키움 조회가 0 이고,
+   * 시세는 ETF 와 구성종목을 **한 자루에 담아** ka10095 로 50개씩 끊어 부른다.
+   * ETF 여섯 개면 66종목 → **두 번**이다.
+   */
+  router.get("/etf-expand", async (req, res, next) => {
+    try {
+      const group = String(req.query.group ?? "").trim() || ETF_GROUP;
+      const items = await listWatchlist();
+      const etfs = items
+        .filter((i) => !isDivider(i.code) && (i.groups ?? []).includes(group))
+        .sort((a, b) => (a.order?.[group] ?? 9999) - (b.order?.[group] ?? 9999));
+
+      if (etfs.length === 0) {
+        res.json({ group, at: new Date().toISOString(), etfs: [], empty: `「${group}」 그룹에 담긴 것이 없습니다.` });
+        return;
+      }
+
+      /* 구성종목 — 네이버. 한 번 받아 6시간 산다. ETF 가 아니면 `etf:false` 로 온다 */
+      const infos = await Promise.all(
+        etfs.map(async (e) => ({ item: e, info: await getEtfInfo(e.code).catch(() => null) })),
+      );
+
+      /* 시세는 **한 자루에** — ETF 자신과 구성종목을 같이 담아 묶음으로 부른다 */
+      const wanted = new Set<string>();
+      for (const { item, info } of infos) {
+        if (/^\d{6}$/.test(item.code)) wanted.add(item.code);
+        for (const c of info?.constituents ?? []) if (/^\d{6}$/.test(c.code)) wanted.add(c.code);
+      }
+      const codes = [...wanted];
+      const num = (v: unknown) => {
+        const n = Number(String(v ?? "").replace(/[+,\s]/g, ""));
+        return Number.isFinite(n) ? n : 0;
+      };
+      const quote = new Map<string, { price: number; rate: number; tv: number }>();
+      for (let i = 0; i < codes.length; i += 50) {
+        const part = codes.slice(i, i + 50);
+        const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10095", {
+          stk_cd: part.map((c) => `${c}_AL`).join("|"),
+        });
+        for (const r of (data.atn_stk_infr ?? []) as Record<string, unknown>[]) {
+          const code = String(r.stk_cd ?? "").replace(/_(AL|NX)$/i, "");
+          if (!code) continue;
+          const price = Math.abs(num(r.cur_prc));
+          /* 거래대금은 현재가 × 거래량 어림 — ka10095 가 거래대금을 안 준다. 억으로 */
+          quote.set(code, {
+            price,
+            rate: num(r.flu_rt),
+            tv: Math.round((price * Math.abs(num(r.trde_qty))) / 1e8),
+          });
+        }
+      }
+      /*
+       * 개장 전엔 등락률이 0 으로 온다 — 위 `/quotes` 와 **같은 처방**(스냅샷으로 메운다).
+       * 두 화면이 같은 종목에 다른 등락률을 적으면 안 된다.
+       */
+      const snap = await getMarketSnapshot(client).catch(() => null);
+      if (snap) {
+        for (const [code, q] of quote) {
+          const sv = snap.byCode.get(code);
+          if (sv && sv.changeRate !== 0 && q.rate === 0) {
+            q.price = Math.abs(sv.price);
+            q.rate = sv.changeRate;
+          }
+        }
+      }
+
+      res.json({
+        group,
+        at: new Date().toISOString(),
+        etfs: infos.map(({ item, info }) => {
+          const q = quote.get(item.code) ?? null;
+          return {
+            code: item.code,
+            name: info?.name || item.name || item.code,
+            baseIndex: info?.baseIndex ?? null,
+            issuer: info?.issuer ?? null,
+            fee: info?.fee ?? null,
+            deviation: info?.deviation ?? null,
+            price: q?.price ?? null,
+            rate: q?.rate ?? null,
+            tv: q?.tv ?? null,
+            /* 「왜 비었나」를 숨기지 않는다 — ETF 가 아닌 것을 담았을 수도 있다 */
+            error: info === null ? "구성종목을 못 받았습니다" : info.etf === false ? "ETF 가 아닙니다" : null,
+            items: (info?.constituents ?? []).map((c) => {
+              const cq = quote.get(c.code) ?? null;
+              return {
+                code: c.code,
+                name: c.name,
+                weight: c.weight,
+                price: cq?.price ?? null,
+                rate: cq?.rate ?? null,
+                tv: cq?.tv ?? null,
+              };
+            }),
+          };
+        }),
+        note: "구성종목은 네이버 상위 10종목(비중 순)입니다 — 전량이 아닙니다. 거래대금은 현재가×거래량 어림(억).",
+      });
     } catch (err) {
       next(err);
     }
