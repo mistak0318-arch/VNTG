@@ -197,6 +197,81 @@ interface Side {
   );
 }
 
+/**
+ * **레이더가 같이 쓰는 코스피 프로그램 오늘치** (2026-12-01 — 벤티지: "시황대시보드 레이더에
+ * 프로그램 비차익도 넣으면 좋지 않을까?").
+ *
+ * 레이더 한 칸에 필요한 것은 **코스피 비차익 오늘치와 5일 누적**뿐이라, 아래 큰 카드가
+ * 받는 것(두 시장 × 60일 시계열)을 다시 받을 까닭이 없다. 그런데 두 부품이 같은 화면에
+ * 같이 뜨므로 **그냥 각자 부르면 조회가 두 배**가 된다.
+ *
+ * 그래서 모듈 한 칸에 **날아간 약속(promise)을 쥐고** 있다가 60초 안에 또 물으면 그걸
+ * 그대로 돌려준다. 아래 카드도 같은 입구를 쓰므로(`loadProgram`) 한 화면에서 코스피는
+ * 한 번만 나간다.
+ */
+const progCache = new Map<string, { at: number; p: Promise<ProgramRow[]> }>();
+const PROG_TTL = 60_000;
+
+export function loadProgram(market: Market): Promise<ProgramRow[]> {
+  const hit = progCache.get(market);
+  if (hit && Date.now() - hit.at < PROG_TTL) return hit.p;
+  const p = api
+    .programTrades(market, "daily")
+    .then((r) => r.items)
+    /* 실패한 약속을 쥐고 있으면 60초 동안 계속 같은 실패를 돌려준다 — 바로 버린다 */
+    .catch((e: Error) => {
+      progCache.delete(market);
+      throw e;
+    });
+  progCache.set(market, { at: Date.now(), p });
+  return p;
+}
+
+/** 값이 통째로 0 인 날(휴장·집계 전)은 건너뛴다 — 장 전에는 직전 거래일이 「오늘」이다 */
+function liveRows(items: ProgramRow[]): ProgramRow[] {
+  return items.filter((r) => r.allBuy !== 0 || r.allSell !== 0 || r.nonArbBuy !== 0);
+}
+
+export interface ProgramNow {
+  /** 백만원 */
+  nonArb: number;
+  arb: number;
+  nonArb5: number;
+  at: string;
+}
+
+export function useProgramNow(market: Market = "kospi"): ProgramNow | null {
+  const [v, setV] = useState<ProgramNow | null>(null);
+  const tabActive = useTabActive();
+  useEffect(() => {
+    if (!tabActive) return;
+    let alive = true;
+    const load = () =>
+      loadProgram(market)
+        .then((items) => {
+          if (!alive) return;
+          const rows = liveRows(items);
+          if (rows.length === 0) return;
+          const r0 = rows[0];
+          const five = rows.slice(0, 5);
+          setV({
+            nonArb: net(r0.nonArbNet, r0.nonArbBuy, r0.nonArbSell),
+            arb: net(r0.arbNet, r0.arbBuy, r0.arbSell),
+            nonArb5: five.reduce((a, r) => a + net(r.nonArbNet, r.nonArbBuy, r.nonArbSell), 0),
+            at: day(r0.time),
+          });
+        })
+        .catch(() => undefined);
+    void load();
+    const t = setInterval(() => void load(), 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [market, tabActive]);
+  return v;
+}
+
 export function ProgramTrendPanel() {
   const [sides, setSides] = useState<Side[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -219,12 +294,13 @@ export function ProgramTrendPanel() {
       try {
         const got = await Promise.all(
           MARKETS.map(async (m) => {
-            const res = await api.programTrades(m.key, "daily");
+            /* 같은 입구 — 레이더 칸과 한 번만 나간다 (위 `loadProgram` 주석) */
+            const items = await loadProgram(m.key);
             /*
              * 일자별은 **최신이 앞**이다. 값이 통째로 0 인 날(휴장·집계 전)은 건너뛰고
              * 처음으로 숫자가 있는 날을 「오늘」로 삼는다 — 장 전에는 직전 거래일이 된다.
              */
-            const rows = res.items.filter((r: ProgramRow) => r.allBuy !== 0 || r.allSell !== 0 || r.nonArbBuy !== 0);
+            const rows = liveRows(items);
             if (rows.length === 0) return null;
             const r0 = rows[0];
             const five = rows.slice(0, 5);

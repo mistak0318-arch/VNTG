@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type GlobalQuote, type IndexCard, type MarketFlow, type RadarData, type UsMajorResult } from "../../api";
 import { useTabActive } from "../../tabActive";
+import { useProgramNow } from "./ProgramTrendPanel";
 
 /** 선물 투자자별 하루치 — `api.futuresFlow` 가 `{days:[…]}` 로 준다(억원) */
 interface FuturesFlowDay {
@@ -181,6 +182,8 @@ export function RadarVerdict({
   const basis = k200?.futures?.basis ?? null;
   const vk = (global ?? []).find((g) => g.key === "vkospi") ?? null;
   const nq = (global ?? []).find((g) => g.key === "nqF") ?? null;
+  /* 아래 「프로그램 동향」 카드와 **같은 입구**라 조회가 안 는다 (ProgramTrendPanel 주석) */
+  const prog = useProgramNow("kospi");
 
   type Tone = "up" | "down" | "warn" | "flat";
   interface Cell {
@@ -220,7 +223,32 @@ export function RadarVerdict({
     });
   }
 
-  /* ③ 변동성 — 관행 문턱(15~20 보통 · 30 위 공포)만 쓴다 */
+  /*
+   * ③ 프로그램 비차익 (2026-12-01 — 벤티지: "시황대시보드 레이더에 프로그램 비차익도
+   * 넣으면 좋지 않을까?").
+   *
+   * **선물 바로 뒤가 제자리다.** 외국인 선물과 베이시스는 종가 프로그램의 앞잡이고,
+   * 이 칸이 그 **결과**다 — 둘을 나란히 놓으면 「신호가 실제로 집행됐나」가 한 줄로 읽힌다.
+   *
+   * 차익이 아니라 **비차익**을 큰 글자로 둔다. 차익은 선물·현물 가격차를 먹는 기계적
+   * 거래라 방향성 베팅이 아니고 만기 주간엔 청산으로 출렁인다. 「한국 주식 비중을
+   * 늘리자/줄이자」는 실제 결정이 비차익이다(아래 카드에 적어 둔 그대로다).
+   *
+   * 5일 누적을 근거 줄에 같이 둔다 — **하루치는 우연이다.** 오늘 팔았어도 5일이 크게
+   * 사는 쪽이면 「사는 중인데 오늘 쉼」이고, 그 차이는 숫자 둘을 같이 봐야 보인다.
+   */
+  if (prog) {
+    const n = prog.nonArb / 100; /* 백만원 → 억 */
+    const n5 = prog.nonArb5 / 100;
+    cells.push({
+      k: "프로그램",
+      v: n > 0 ? "비차익 매수" : n < 0 ? "비차익 매도" : "보합",
+      tone: n > 0 ? "up" : n < 0 ? "down" : "flat",
+      why: `비차익 ${eok(n)} · 5일 ${eok(n5)} 억`,
+    });
+  }
+
+  /* ④ 변동성 — 관행 문턱(15~20 보통 · 30 위 공포)만 쓴다 */
   if (vk?.price != null) {
     const p = vk.price;
     cells.push({
@@ -231,7 +259,7 @@ export function RadarVerdict({
     });
   }
 
-  /* ④ 밤 — 미국 지수선물이 지금 어디로 */
+  /* ⑤ 밤 — 미국 지수선물이 지금 어디로 */
   if (nq?.changeRate != null) {
     const r = nq.changeRate;
     cells.push({
