@@ -1169,9 +1169,37 @@ export default function App() {
    * 버즈 원문 창(#/buzzSource?term=…) — 사이드바 없이 **글만** 그린다 (2026-08-31).
    * 미니창과 같은 자리에서 갈라진다. 훅은 위에서 다 돌았으니 순서가 안 흔들린다.
    */
+  /*
+   * **새 번들 알림줄은 곁창에도 있어야 한다** (2026-12-01 — 벤티지: "미니창에서 시세분석
+   * 붙여있는데 거기서 종목 클릭하니깐 종목상세가 구버전으로 나오더라").
+   *
+   * 구버전이 맞았다. 미니창·보드창·버즈창·분석창은 아래에서 **본창 `return` 앞에 갈라져**
+   * 나가는데, 알림줄이 본창 쪽에만 박혀 있었다. 그래서 그 창들은 **새 번들이 올라온 것을
+   * 영영 모른다** — 열어 둔 채로 두는 창이라(옆 모니터) 하루 종일 옛 코드가 돈다.
+   * 하룻밤에 배포를 열 번 하면 미니창만 아침 코드를 들고 있는 셈이다.
+   *
+   * 한 번 만들어 다섯 갈래가 **같은 것을 쓴다.** 창마다 따로 적으면 또 한 곳이 빠진다.
+   */
+  const buildBar = build.stale ? (
+    <div className="build-bar" role="status">
+      {/*
+        폰에서는 뒷말을 접는다 (2026-09-04) — 벤티지: "모바일에서는 폰트가 많아서인지
+        깨져 가지고 되게 큰 동그라미로 글자가 튀어나와 있어." 알약 모양(radius 999px)에
+        긴 문장이 두세 줄로 접히면서 커다란 덩어리가 됐다. 폰은 「새 버전이 올라왔어」까지만.
+        미니창도 좁으니 같은 규칙에 걸려 짧게 뜬다.
+      */}
+      <span className="build-msg">
+        새 버전이 올라왔어<span className="build-long"> — 새로고침해야 새 기능이 보인다</span>
+      </span>
+      <button type="button" onClick={() => window.location.reload()}>새로고침</button>
+      <button type="button" className="x" onClick={build.dismiss} title="나중에">✕</button>
+    </div>
+  ) : null;
+
   if (route.tab === "buzzSource") {
     return (
       <div className="mini-root">
+        {buildBar}
         <BuzzSourcePage />
       </div>
     );
@@ -1187,6 +1215,7 @@ export default function App() {
   if (simWin) {
     return (
       <div className="mini-root">
+        {buildBar}
         <SimAnalysisWindow ruleId={simWin.rule} days={simWin.days} />
       </div>
     );
@@ -1208,6 +1237,7 @@ export default function App() {
     };
     return (
       <div className="mini-root">
+        {buildBar}
         <BoardPage onSelectStock={toOpener} />
       </div>
     );
@@ -1223,6 +1253,7 @@ export default function App() {
           미니창이야말로 곁에 띄워 두는 창이라 자리를 뜰 때 가려져야 하는 쪽이다.
         */}
         {lock.locked && <ScreenLock onUnlock={lock.unlock} />}
+        {buildBar}
         <MiniPage
           stock={route.stock}
           onSelect={(code, name) => navigate({ stock: { code, name } })}
@@ -1659,21 +1690,7 @@ export default function App() {
         <SysAssist focus={selected ? { code: selected.code, name: selected.name } : null} onSelectStock={onSelectStock} />
       </ErrorBoundary>
 
-      {/* 새 번들이 올라왔는데 이 탭은 옛것 — 새로고침을 권한다 (강제하지 않는다) */}
-      {build.stale && (
-        <div className="build-bar" role="status">
-          {/*
-            폰에서는 뒷말을 접는다 (2026-09-04) — 벤티지: "모바일에서는 폰트가 많아서인지
-            깨져 가지고 되게 큰 동그라미로 글자가 튀어나와 있어." 알약 모양(radius 999px)에
-            긴 문장이 두세 줄로 접히면서 커다란 덩어리가 됐다. 폰은 「새 버전이 올라왔어」까지만.
-          */}
-          <span className="build-msg">
-            새 버전이 올라왔어<span className="build-long"> — 새로고침해야 새 기능이 보인다</span>
-          </span>
-          <button type="button" onClick={() => window.location.reload()}>새로고침</button>
-          <button type="button" className="x" onClick={build.dismiss} title="나중에">✕</button>
-        </div>
-      )}
+      {buildBar}
     </div>
   );
 }
