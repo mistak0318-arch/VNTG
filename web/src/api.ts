@@ -7269,6 +7269,8 @@ export interface TriagePick {
   중요도: number;
   이유: string;
   종목?: string[];
+  /** 채널에서만 돌고 뉴스로 확인되지 않은 건 */
+  확인필요?: boolean;
   제목?: string;
   출처?: string;
   링크?: string;

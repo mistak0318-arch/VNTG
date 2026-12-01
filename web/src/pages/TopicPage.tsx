@@ -504,6 +504,12 @@ function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: str
               <div className="tri-why">{p.이유}</div>
               <div className="tri-meta">
                 <span className={`tri-kind${p.종류 === "채널" ? " ch" : ""}`}>{p.종류}</span>
+                {/* 채널에서만 돌고 뉴스로 확인 안 된 것 — 숨기지 않고 꼬리표를 단다 */}
+                {p.확인필요 && (
+                  <span className="tri-unconf" title="채널에서만 돌고 있습니다 — 뉴스로 확인되지 않았습니다">
+                    미확인
+                  </span>
+                )}
                 <span>{p.출처}</span>
                 {p.시각 && <span>{new Date(p.시각).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</span>}
                 {(p.종목 ?? []).map((c) => (

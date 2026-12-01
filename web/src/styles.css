@@ -24273,3 +24273,9 @@ tr.gv-strong td:first-child { color: var(--text); }
   border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
   border-radius: 999px; padding: 0 6px; font-size: 0.66rem; cursor: pointer;
 }
+
+/* 채널에서만 도는 건 — 숨기지 않고 표시한다 (2026-12-02, 미니PC 클로드 제안) */
+.tri-unconf {
+  padding: 0 5px; border-radius: 999px; font-weight: 700;
+  background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn);
+}

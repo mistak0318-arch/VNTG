@@ -1,8 +1,9 @@
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deployOutDir } from "./healthFile.js";
-import { newsFeed } from "./newsFeed.js";
+import { newsFeed, type FeedItem } from "./newsFeed.js";
 import { sessionOf } from "./marketHours.js";
+import { evaluateBuzz } from "./buzzRadar.js";
 
 /**
  * **뉴스·텔레그램을 솎으라고 떨군다** (2026-12-02 — 벤티지: "지금의 화제 쪽에 뉴스 쫙
@@ -42,10 +43,40 @@ const FILE = "news.json";
 const OUT_DIR = "out";
 const OUT_FILE = "triage.json";
 
-/** 한 창에 몇 건까지 떨구나 — 150건이면 30KB 안팎이다 */
+/** 한 창에 몇 건까지 떨구나 */
 const MAX_ITEMS = 150;
 /** 몇 분 창을 보여주나 — 화면 기본과 같다 */
 const WINDOW_MIN = 180;
+/**
+ * **아침 첫 판만 창을 넓힌다** (2026-12-02, 미니PC 클로드 제보: "아침 첫 판엔 3시간이면
+ * 05~08시만 잡힌다 … 22~05시 채널 글은 빠진다"). 맞는 말이다 — 밤사이 미국장이 도는
+ * 시간이고, 장 서기 전 한 번은 그걸 다 훑어야 한다.
+ */
+const MORNING_WINDOW_MIN = 600;
+function windowMinutes(): number {
+  const h = new Date(Date.now() + 9 * 3600_000).getUTCHours();
+  return h === 7 ? MORNING_WINDOW_MIN : WINDOW_MIN;
+}
+
+/**
+ * **같은 사건을 묶는 열쇠** (미니PC 클로드 제보: "150건 중 뉴욕증시·나스닥이 16건,
+ * 11월 물가가 11건 … 묶고 「몇 개 언론사가 썼나」를 붙여 주면 ① 토큰이 크게 줄고
+ * ② 그 수가 바로 중요도 신호가 된다").
+ *
+ * 제목에서 **꾸밈을 걷고 긴 낱말 넷**만 남겨 열쇠로 쓴다. 완벽한 군집화가 아니다 —
+ * 「뉴욕증시」 기사 열여섯 개를 한 줄로 만드는 정도면 값을 한다. 틀려도 두 줄로
+ * 보일 뿐이라 값을 왜곡하지 않는다(`etfFlow` 의 테마 자동 발견과 같은 태도).
+ */
+function clusterKey(title: string): string {
+  const w = title
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+    .replace(/[^가-힣A-Za-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter((x) => x.length >= 2)
+    .slice(0, 4)
+    .sort();
+  return w.join("|").toLowerCase();
+}
 
 export const askNewsState = {
   dir: "",
@@ -63,33 +94,110 @@ function kstToday(): string {
   return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
+/** 시각을 **한 가지로** — 뉴스는 `+09:00`, 채널은 `Z` 로 섞여 왔다 (미니PC 클로드 제보) */
+function kstIso(at: string): string {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return at;
+  return new Date(t + 9 * 3600_000).toISOString().replace("Z", "+09:00");
+}
+
+/**
+ * **같은 사건을 묶는다.** 대표 하나만 남기고 나머지는 수로 적는다.
+ *
+ * ⚠️ **떨구는 쪽과 되찾는 쪽이 반드시 같은 함수를 써야 한다.** 번호가 이 묶음의
+ * 차례이기 때문이다 — 한쪽만 묶으면 3번이 서로 다른 기사를 가리킨다. 묶음을 넣으면서
+ * 하마터면 그렇게 둘 뻔했다.
+ */
+function grouped(items: FeedItem[]): { rep: FeedItem; n: number; 출처들: Set<string> }[] {
+  const groups = new Map<string, { rep: FeedItem; n: number; 출처들: Set<string> }>();
+  for (const it of items) {
+    const k = clusterKey(it.title);
+    const g = groups.get(k);
+    if (g) {
+      g.n += 1;
+      g.출처들.add(it.from);
+    } else {
+      groups.set(k, { rep: it, n: 1, 출처들: new Set([it.from]) });
+    }
+  }
+  return [...groups.values()];
+}
+
 async function build(): Promise<Record<string, unknown>> {
-  const feed = await newsFeed(WINDOW_MIN);
-  const items = feed.items.slice(0, MAX_ITEMS).map((it, i) => ({
+  const win = windowMinutes();
+  const feed = await newsFeed(win);
+
+  const all = grouped(feed.items);
+  const items = all.slice(0, MAX_ITEMS).map((g, i) => ({
     번호: i + 1,
-    시각: it.at,
-    종류: it.fromId ? "채널" : "뉴스",
-    출처: it.from,
-    제목: it.title,
-    머리: it.body.slice(0, 120),
-    주요: it.major === true ? true : undefined,
-    갈래: it.category,
-    링크: it.link,
+    시각: kstIso(g.rep.at),
+    종류: g.rep.fromId ? "채널" : "뉴스",
+    출처: g.rep.from,
+    제목: g.rep.title,
+    /* 80자 — 제목으로 판정이 거의 다 된다는 제보를 받고 120 에서 줄였다 */
+    머리: g.rep.body.slice(0, 80),
+    주요: g.rep.major === true ? true : undefined,
+    갈래: g.rep.category,
+    링크: g.rep.link,
+    /* 같은 사건을 쓴 곳 수 — 1 이면 안 적는다 */
+    쓴곳: g.n > 1 ? g.출처들.size : undefined,
+    묶인수: g.n > 1 ? g.n : undefined,
   }));
+
+  /*
+   * **「평소 대비 몇 배」를 서버가 붙인다** (미니PC 클로드 제보: "지난 며칠 파일(하루
+   * 5MB)을 다 읽어야 해서 사실상 못 쓴다 … 미리 계산해 붙여 주는 게 낫다").
+   *
+   * 맞는 말이고, **이미 재고 있었다** — `buzzRadar.evaluateBuzz()` 가 최근 12시간 건수와
+   * 지난 7일 평균, 그 배수와 종목코드까지 낸다. 원장을 읽을 까닭이 없었다.
+   */
+  let 버즈: { 말: string; 지금: number; 평소: number; 배수: number; 종목: string[] }[] = [];
+  try {
+    const b = await evaluateBuzz(12);
+    버즈 = b.hits
+      .slice(0, 25)
+      .map((h) => ({
+        말: h.term,
+        지금: h.recent,
+        평소: Math.round(h.baseline * 10) / 10,
+        배수: Math.round(h.ratio * 10) / 10,
+        종목: h.codes.slice(0, 4),
+      }));
+  } catch {
+    /* 버즈를 못 받아도 항목은 그대로 간다 */
+  }
 
   const today = kstToday();
   return {
-    기준: new Date().toISOString(),
-    창분: WINDOW_MIN,
+    기준: kstIso(new Date().toISOString()),
+    창분: win,
     설명:
       "최근 " +
-      WINDOW_MIN +
-      "분의 뉴스와 텔레그램 채널 글입니다. 시각 순으로 섞여 있고, 중요도는 매기지 않았습니다 — " +
-      "그걸 골라 달라고 떨구는 파일입니다.",
+      win +
+      "분의 뉴스와 텔레그램 채널 글입니다. **같은 사건은 묶어서** 대표 하나만 실었고" +
+      "(`쓴곳`·`묶인수`), 중요도는 매기지 않았습니다 — 그걸 골라 달라고 떨구는 파일입니다. " +
+      "시각은 전부 KST(+09:00)입니다.",
     뉴스건수: feed.newsCount,
     주요건수: feed.majorCount,
     채널건수: feed.channelCount,
-    잘린수: feed.dropped,
+    /*
+     * ⚠️ **여기를 틀리게 적고 있었다** (미니PC 클로드 제보: "`잘린수`가 0 인데 450 중
+     * 150 만 들어왔다"). 맞다 — `feed.dropped` 는 **피드가** 자기 상한에서 버린 수이고,
+     * 그 뒤에 **내가 또 150 으로 잘랐는데** 그 수를 안 셌다. 읽는 쪽은 「다 왔다」고
+     * 믿었을 것이다. 「조용한 것」과 「잘린 것」을 가르려고 둔 칸이 거꾸로 거짓말을 했다.
+     */
+    잘린수: {
+      피드: feed.dropped,
+      묶은뒤: Math.max(0, all.length - items.length),
+      원본건수: feed.items.length,
+      묶음수: all.length,
+    },
+    버즈: {
+      설명:
+        "최근 12시간 동안 채널에서 **평소보다 몇 배** 많이 나온 말입니다(지난 7일 평균 대비). " +
+        "원장을 뒤지지 않아도 되도록 서버가 미리 쟀습니다 — 배수가 큰 말이 제목에 있으면 그 줄을 눈여겨보세요.",
+      말들: 버즈,
+    },
     항목: items,
     원장: {
       설명:
@@ -116,6 +224,7 @@ async function build(): Promise<Record<string, unknown>> {
             중요도: "1~10 정수. 10 이 장을 움직일 사건",
             이유: "한 줄. 왜 중요한지만. 매수·매도 추천 금지, 목표주가 금지",
             종목: ["관련 종목코드 (알면)"],
+            확인필요: "true 면 **채널에서만 돌고 뉴스로 확인되지 않은** 건. 이유 줄을 아끼라고 둔 칸이다",
           },
         ],
       },
@@ -124,6 +233,8 @@ async function build(): Promise<Record<string, unknown>> {
         "번호는 위 항목에 있는 것만 써라. 없는 번호를 지어내면 그 줄은 버려진다.",
         "이유는 **한 줄**이다. 길게 쓰면 비용이 늘고 화면에서 잘린다.",
         "할 말이 없으면 적게 골라라. 억지로 채우면 지어내게 된다.",
+        "같은 사건은 이미 묶여 있다(`쓴곳`·`묶인수`). 그래도 따로 올라온 게 보이면 하나만 골라라.",
+        "`버즈.말들` 의 배수가 큰 말이 제목에 있으면 중요도를 올려라 — 평소보다 시끄럽다는 뜻이다.",
       ],
     },
   };
@@ -157,6 +268,8 @@ export interface TriagePick {
   중요도: number;
   이유: string;
   종목?: string[];
+  /** 채널에서만 돌고 뉴스로 확인되지 않은 건 — 화면이 꼬리표를 단다 */
+  확인필요?: boolean;
   /** 서버가 번호로 되찾아 붙인다 — 화면은 이것만 본다 */
   제목?: string;
   출처?: string;
@@ -200,9 +313,12 @@ export async function readTriage(): Promise<TriageResult | null> {
     const picks = Array.isArray(raw.고른것) ? raw.고른것 : [];
     if (picks.length === 0) return null;
 
-    /* 지금 창을 다시 떠서 번호를 맞춘다 — 캐시된 피드라 조회가 안 는다 */
-    const feed = await newsFeed(WINDOW_MIN);
-    const items = feed.items.slice(0, MAX_ITEMS);
+    /*
+     * 지금 창을 다시 떠서 번호를 맞춘다 — 캐시된 피드라 조회가 안 는다.
+     * **떨굴 때와 같은 창·같은 묶음**이어야 번호가 맞는다(`grouped` 주석).
+     */
+    const feed = await newsFeed(windowMinutes());
+    const items = grouped(feed.items).slice(0, MAX_ITEMS).map((g) => g.rep);
 
     const out: TriagePick[] = [];
     for (const p of picks) {
@@ -215,6 +331,7 @@ export async function readTriage(): Promise<TriageResult | null> {
         중요도: Number.isFinite(score) ? Math.max(1, Math.min(10, Math.round(score))) : 5,
         이유: String(p.이유 ?? "").slice(0, 120),
         종목: Array.isArray(p.종목) ? p.종목.slice(0, 4).map(String) : undefined,
+        확인필요: p.확인필요 === true ? true : undefined,
         제목: it.title,
         출처: it.from,
         링크: it.link,
