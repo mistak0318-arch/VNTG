@@ -24237,3 +24237,39 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-wg-lab { font-size: 0.72rem; color: var(--muted); flex: none; }
 /* `.group-select` 기본 110px 로는 「슈퍼신호등+교차 (5)」가 잘린다 */
 .scr-wg-sel { max-width: none; min-width: 11rem; padding: 4px 8px; font-size: 0.82rem; }
+
+/* ======================================================================
+   화제 솎기 띠 (2026-12-02) — 미니PC 클로드가 고른 것
+   벤티지: "AI로 뉴스를 좀 솎아서 … 중요도나 이런 거 부분을 더 잘 판단하고"
+   ====================================================================== */
+
+.tri { margin-bottom: 12px; border-left: 3px solid var(--accent, #e6a23c); }
+.tri-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.tri-t { font-size: 0.86rem; font-weight: 700; }
+.tri-sub { font-size: 0.68rem; color: var(--muted); }
+.tri-list { display: flex; flex-direction: column; gap: 2px; }
+.tri-row { display: flex; gap: 9px; padding: 7px 0; border-top: 1px solid var(--border); }
+.tri-row:first-child { border-top: 0; }
+/*
+ * 중요도는 **숫자로** 보인다. 이 화면에서 색은 등락이 쓰는 자리라, 거기에 「중요하다」를
+ * 섞으면 빨강이 두 가지 뜻을 갖는다 (거래대금 강조 때 정한 규칙과 같다).
+ */
+.tri-n {
+  flex: none; width: 1.55rem; height: 1.55rem; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel-2); border: 1px solid var(--border);
+  font-size: 0.76rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.tri-n.hot { background: color-mix(in srgb, var(--accent, #e6a23c) 22%, transparent); border-color: var(--accent, #e6a23c); }
+.tri-body { min-width: 0; flex: 1; }
+.tri-title { display: block; font-size: 0.83rem; line-height: 1.4; color: var(--text); text-decoration: none; }
+.tri-title:hover { text-decoration: underline; }
+/* 왜 골랐는지 — 이 줄이 없으면 띠가 「믿어라」가 된다 */
+.tri-why { margin-top: 2px; font-size: 0.73rem; line-height: 1.45; color: var(--muted); }
+.tri-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin-top: 3px; font-size: 0.66rem; color: var(--muted); }
+.tri-kind { padding: 0 5px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); }
+.tri-kind.ch { color: var(--blue); }
+.tri-code {
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+  border-radius: 999px; padding: 0 6px; font-size: 0.66rem; cursor: pointer;
+}

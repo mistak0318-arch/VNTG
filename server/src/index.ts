@@ -133,6 +133,7 @@ import { createRealtimeRouter } from "./routes/realtime.js";
 import { startRealtimeScheduler } from "./realtimeHub.js";
 import { healthFileState, startHealthFile } from "./healthFile.js";
 import { askSnapshotState, startAskSnapshot } from "./askSnapshot.js";
+import { askNewsState, startAskNews } from "./askNews.js";
 import { startBrokerAuto } from "./brokerAuto.js";
 import { startAfterCloseScheduler } from "./afterClose.js";
 import { startCondAutoScheduler } from "./condAutoConfig.js";
@@ -296,6 +297,13 @@ app.get("/api/health", async (req, res) => {
     ...(authed || local ? { healthOut: healthFileState } : {}),
     /* 물어보기 스냅샷도 같은 자리에 — 「왜 now.json 이 안 생기지」를 밖에서 볼 수 있어야 한다 */
     ...(authed || local ? { askOut: askSnapshotState } : {}),
+    /*
+     * 화제 솎기 — **「멈췄는지」가 여기 보여야 한다** (2026-12-02). 판정은 미니PC 클로드가
+     * 하는데 그쪽이 조용히 죽으면 화면에서는 「오늘은 고를 게 없었나 보다」로 보인다.
+     * `triageAge` 가 계속 커지면 그건 조용함이 아니라 멈춘 것이다
+     * ([[ai-stays-on-api]] 가 적어 둔 규칙 그대로).
+     */
+    ...(authed || local ? { askNews: askNewsState } : {}),
     keysConfigured: {
       kiwoom: Boolean(process.env.KIWOOM_APP_KEY && process.env.KIWOOM_APP_SECRET),
       dart: Boolean(process.env.DART_API_KEY),
@@ -493,6 +501,8 @@ startHealthFile();
  * 까닭과 위험은 `askSnapshot.ts` 머리에. 배포 폴더가 없는 개발 PC 에서는 아무 일도 안 한다.
  */
 startAskSnapshot(client);
+/* 뉴스·텔레그램을 솎으라고 떨군다 — 답은 ask\out\triage.json 으로 돌아온다 (2026-12-02) */
+startAskNews();
 
 /*
  * **장중 거래원 시계열 자동 수집** (2026-09-01).

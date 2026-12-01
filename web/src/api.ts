@@ -2002,6 +2002,8 @@ export const api = {
   usEtfHoldings: (symbol: string) =>
     getJson<UsEtfHoldings>(`/api/market/us-etf-holdings?symbol=${encodeURIComponent(symbol)}`),
   /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
+  /** 화제 솎기 — 없으면 null. 화면은 띠만 빼고 그대로 그린다 (2026-12-02) */
+  newsTriage: () => getJson<{ triage: TriageResult | null }>("/api/news/triage"),
   usEtfBrief: (symbol: string) =>
     getJson<UsEtfBrief>(`/api/market/us-etf-brief?symbol=${encodeURIComponent(symbol)}`),
   /** 주도섹터 띠의 뉴스 — 여러 심볼을 한 번에. 구성종목까지 받지 않는다 */
@@ -7256,6 +7258,28 @@ export interface UsEtfBrief {
   sectors: UsEtfHoldings["sectors"];
   news: UsEtfNews[];
   error: string | null;
+}
+
+/**
+ * **화제 솎기** (2026-12-02) — 미니PC 클로드가 고른 것.
+ * 제목·링크는 **서버가 번호로 되찾아** 붙인 값이라 원문과 어긋날 일이 없다.
+ */
+export interface TriagePick {
+  번호: number;
+  중요도: number;
+  이유: string;
+  종목?: string[];
+  제목?: string;
+  출처?: string;
+  링크?: string;
+  시각?: string;
+  종류?: string;
+}
+export interface TriageResult {
+  기준: string;
+  /** 몇 분 전 판정인가 — 낡음을 숨기지 않는다 */
+  낡음분: number;
+  고른것: TriagePick[];
 }
 
 /** 야후 심볼 봉 데이터 — 전광판의 지수·원자재를 눌렀을 때 */

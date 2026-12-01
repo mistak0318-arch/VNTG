@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ChannelEntry, type FeedItem, type NewsFeed } from "../api";
+import { api, type ChannelEntry, type FeedItem, type NewsFeed, type TriageResult } from "../api";
 import { TopicPulseBlock } from "../components/TopicPulse";
 import { NewsPage } from "./NewsPage";
 import { TelegramPage } from "./TelegramPage";
@@ -442,6 +442,84 @@ function NowFeed() {
   );
 }
 
+/**
+ * **AI 가 고른 것** (2026-12-02 — 벤티지: "AI로 뉴스를 좀 솎아서 … 중요도나 이런 거
+ * 부분을 더 잘 판단하고 주요 뉴스를 더 솎아내고").
+ *
+ * 미니PC 에 상주하는 클로드가 장중 20분마다 `ask
+ews.json` 을 읽고, 같은 기계의
+ * **뉴스 원장**(두 달치)으로 「평소 대비 몇 배인가」를 대본 뒤 열 건 안팎을 골라
+ * `ask\out	riage.json` 에 써 둔다. 서버는 그 파일을 읽기만 한다.
+ *
+ * ## 왜 목록을 재정렬하지 않고 띠로 두나
+ *
+ * 아래 목록을 AI 순서로 다시 세우면 **왜 그 순서인지 아무도 모른다.** 시각 순은 틀릴 수
+ * 없는 순서고, 띠는 「골랐다」는 별개의 주장이라 서로를 안 덮는다. 틀렸을 때 띠만
+ * 무시하면 된다.
+ *
+ * ## 낡음을 숨기지 않는다
+ *
+ * 판정 시각을 적는다. 90분보다 낡으면 서버가 아예 안 준다 — 두 시간 전의 「지금의
+ * 화제」는 화제가 아니다. 클로드가 멈춰도 **띠만 빠지고** 목록은 그대로 돈다.
+ */
+function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
+  const [t, setT] = useState<TriageResult | null>(null);
+  const tabActive = useTabActive();
+
+  useEffect(() => {
+    if (!tabActive) return;
+    let alive = true;
+    const load = () =>
+      api
+        .newsTriage()
+        .then((r) => alive && setT(r.triage))
+        .catch(() => undefined);
+    void load();
+    const i = setInterval(load, 5 * 60_000);
+    return () => {
+      alive = false;
+      clearInterval(i);
+    };
+  }, [tabActive]);
+
+  if (!t || t.고른것.length === 0) return null;
+
+  return (
+    <section className="card tri">
+      <div className="tri-h">
+        <span className="tri-t">AI 가 고른 {t.고른것.length}건</span>
+        <span className="tri-sub">
+          미니PC 클로드 · 두 달치 뉴스 원장과 맞대어 · {t.낡음분 < 1 ? "방금" : `${t.낡음분}분 전`} 판정
+        </span>
+      </div>
+      <div className="tri-list">
+        {t.고른것.map((p) => (
+          <div key={p.번호} className="tri-row">
+            {/* 중요도는 색이 아니라 숫자다 — 이 화면에서 색은 등락이 쓰는 자리다 */}
+            <span className={`tri-n${p.중요도 >= 8 ? " hot" : ""}`}>{p.중요도}</span>
+            <div className="tri-body">
+              <a className="tri-title" href={p.링크} target="_blank" rel="noreferrer">
+                {p.제목}
+              </a>
+              <div className="tri-why">{p.이유}</div>
+              <div className="tri-meta">
+                <span className={`tri-kind${p.종류 === "채널" ? " ch" : ""}`}>{p.종류}</span>
+                <span>{p.출처}</span>
+                {p.시각 && <span>{new Date(p.시각).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</span>}
+                {(p.종목 ?? []).map((c) => (
+                  <button key={c} type="button" className="tri-code" onClick={() => onSelectStock(c, c)}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function TopicPage({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
   const [tab, setTab] = useState<Tab>("now");
 
@@ -452,6 +530,9 @@ export function TopicPage({ onSelectStock }: { onSelectStock: (code: string, nam
         시끄러운가」는 같은 물음이라, 탭을 옮길 때마다 사라졌다 나타나면 안 된다.
       */}
       <TopicPulseBlock window="now" variant="full" onSelectStock={onSelectStock} />
+
+      {/* 탭 **밖**이다 — 어느 탭을 보고 있든 「무엇이 중요한가」는 같은 물음이다 */}
+      <TriageBand onSelectStock={onSelectStock} />
 
       <div className="filter-row">
         {TABS.map((t) => (

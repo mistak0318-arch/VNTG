@@ -1,4 +1,5 @@
 import { newsFeed } from "../newsFeed.js";
+import { readTriage } from "../askNews.js";
 import { Router } from "express";
 import { listThemes } from "../customThemes.js";
 import { getFinance } from "../dartFinance.js";
@@ -163,6 +164,20 @@ export function createNewsRouter(client: KiwoomClient): Router {
     try {
       const minutes = Math.min(1440, Math.max(10, Number(req.query.minutes) || 180));
       res.json(await newsFeed(minutes));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /*
+   * **화제 솎기** (2026-12-02) — 미니PC 클로드가 `ask\out	riage.json` 에 써 둔 판정.
+   *
+   * 서버는 **기다리지 않는다.** 파일이 없거나 90분보다 낡으면 `null` 이고, 화면은 띠만
+   * 빼고 목록을 그대로 그린다. AI 가 멈춰도 화면이 멈추면 안 된다.
+   */
+  router.get("/news/triage", async (_req, res, next) => {
+    try {
+      res.json({ triage: await readTriage() });
     } catch (err) {
       next(err);
     }
