@@ -280,8 +280,14 @@ export function StockDetail({
       막혔다.** 모양이 조금 이상한 게 아니라 못 읽게 된 것이다.
 
       표를 하나 달아 그 아래로만 좁힌다(`sdw` = stock detail wide). 이 표는 **이 컴포넌트가
-      `wide` 로 열렸을 때만** 붙으므로, ETF 패널 안의 상세·미니창처럼 `wide` 를 안 넘기는
-      곳도 저절로 빠진다.
+      `wide` 로 열렸을 때만** 붙으므로, `wide` 를 안 넘기는 곳은 저절로 빠진다.
+
+      ⚠️ **「미니창」은 2026-12-01 에 이 목록에서 빠졌다.** 그때까지 `wide` 를 안 넘겨
+      **영영 옛 모양**이었는데(벤티지: "종목상세 클릭하면 쭉 나열되서 나오는거"), 그건
+      의도가 아니라 **빠뜨린 것**이었다 — `wide` 는 넓이가 아니라 **모양 스위치**
+      (`useWideStock`, 10/14 부터 기본이 새 모양)이기 때문이다. 지금은 미니창도 본창과
+      같은 스위치를 읽는다. 아직 안 넘기는 곳은 **ETF 패널 안의 상세** 하나다 —
+      거긴 시트 위의 시트라 `height: 100dvh` 가 부모 시트를 통째로 덮는다.
     */
     <div className={`overlay${wide ? " sdw" : ""}`} onClick={onClose}>
       <div className={`sheet${wide ? " sdw" : ""}`} ref={sheetRef} onClick={(e) => e.stopPropagation()}>

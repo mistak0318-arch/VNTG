@@ -3,6 +3,7 @@ import { api, normalizeStockCode, type StockSearchResult } from "../api";
 import { useStockFocus } from "../useStockFocus";
 import { useListKeys } from "../useListKeys";
 import { StockDetail } from "../components/StockDetail";
+import { useWideStock } from "../useWideStock";
 import {
   MINI_SCREENS,
   onMiniConfigChange,
@@ -70,6 +71,8 @@ export function MiniPage({
   onSelect: (code: string, name: string) => void;
   onClear: () => void;
 }) {
+  /* 종목상세 모양 — 본창과 같은 스위치를 읽는다 (아래 `wide` 주석) */
+  const wide = useWideStock();
   const [cfg, setCfg] = useState(readMiniConfig);
   const [slot, setSlot] = useState(0);
   /*
@@ -227,6 +230,20 @@ export function MiniPage({
         <StockDetail
           code={popupStock.code}
           name={popupStock.name}
+          /*
+            ⚠️ **모양 스위치를 안 넘기고 있었다** (2026-12-01 — 벤티지: "종목상세 클릭하면
+            쭉 나열되서 나오는거. 우리 새버전은 위아래로 다 항목들 붙여놧잖아").
+
+            `wide` 는 넓이가 아니라 **종목상세 모양**이다 — 위아래 두 줄 메뉴(새) ↔
+            바닥 시트(옛). `useWideStock` 이 그 스위치이고 10/14 부터 기본이 새 모양인데,
+            미니창은 그걸 안 받아 `wide=false` 로 굳어 **영영 옛 모양**이었다.
+            `splitTabs`·`summaryTop` 이 전부 `wide` 에 달려 있어 탭이 한 줄로 서고
+            가격·흐름·요약이 탭 위로 쏟아진다 — 그게 「쭉 나열」이다.
+
+            본창과 **같은 스위치**를 읽는다. 기기 설정 하나로 두 창이 같이 바뀌어야
+            「집에서는 새 화면, 미니창만 옛 화면」 같은 일이 안 생긴다.
+          */
+          wide={wide}
           onClose={() => setPopupStock(null)}
           onOpenAnalysis={(code, name) => {
             window.open(
@@ -251,6 +268,7 @@ function StockSearchScreen({
   onSelect: (code: string, name: string) => void;
   onClear: () => void;
 }) {
+  const wide = useWideStock();
   const recent = useRecentStocks();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<StockSearchResult[]>([]);
@@ -327,6 +345,8 @@ function StockSearchScreen({
         <StockDetail
           code={stock.code}
           name={stock.name}
+          /* 위 팝업과 같은 스위치 — 한 창 안에서 두 모양이 섞이면 안 된다 */
+          wide={wide}
           onClose={onClear}
           /* 미니창엔 개별종목분석 페이지가 없다 — 본창에서 열도록 새 탭으로 */
           onOpenAnalysis={(code, name) => {
