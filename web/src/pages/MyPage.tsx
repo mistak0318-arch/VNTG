@@ -779,31 +779,6 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
               ETF <span className="gt-n">{byGroup.filter((i) => i.isEtf).length}</span>
             </button>
           )}
-          {/*
-            **ETF 그룹을 볼 때만** 나오는 단추 (2026-12-02). 키움처럼 편입 종목까지
-            펼쳐 본다 — 「이 ETF 를 사면 사실상 무엇을 사는 건가」가 한 화면에 선다.
-          */}
-          {canExpand && (
-            <button
-              className={`filter-btn my-etf-chip ${etfExpand ? "active" : ""}`}
-              title={
-                etfExpand
-                  ? "목록으로 돌아갑니다"
-                  : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
-              }
-              onClick={() => {
-                const next = !etfExpand;
-                setEtfExpand(next);
-                try {
-                  localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
-                } catch {
-                  /* 못 적어도 이번 화면에서는 그대로 본다 */
-                }
-              }}
-            >
-              ⌄ 펼치기
-            </button>
-          )}
         </div>
       )}
 
@@ -947,6 +922,36 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
             </span>
           );
         })}
+        {/*
+          **ETF 그룹을 볼 때만** 나오는 단추 (2026-12-02 — 벤티지: "etf 편입 종목들 아래에
+          쭉 나열해 줄 수 있나? 내가 키움에서 이런식으로 종목을 보고있거든").
+          키움 관심종목처럼 편입 종목까지 펼친다.
+
+          ⚠️ 처음엔 **상태 줄**에 붙였다가 여기로 옮겼다 — 그 줄은 `statuses.length > 0`
+          일 때만 그려져서, 상태를 하나도 안 쓰는 사람에게는 단추가 **아예 안 보인다.**
+          무엇보다 이건 **그룹에 대한 단추**라 그룹 줄이 제자리다.
+        */}
+        {canExpand && (
+          <button
+            className={`filter-btn ${etfExpand ? "active" : ""}`}
+            title={
+              etfExpand
+                ? "목록으로 돌아갑니다"
+                : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
+            }
+            onClick={() => {
+              const next = !etfExpand;
+              setEtfExpand(next);
+              try {
+                localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
+              } catch {
+                /* 못 적어도 이번 화면에서는 그대로 본다 */
+              }
+            }}
+          >
+            {etfExpand ? "⌃ 목록으로" : "⌄ 펼치기"}
+          </button>
+        )}
         <button className="filter-btn" onClick={createGroup} title="새 그룹 만들기">
           + 그룹
         </button>
