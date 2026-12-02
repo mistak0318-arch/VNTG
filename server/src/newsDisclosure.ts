@@ -1,5 +1,8 @@
 import AdmZip from "adm-zip";
 import { XMLParser } from "fast-xml-parser";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { recordApiCall } from "./apiUsage.js";
 import { matchStocks } from "./newsLead.js";
 
@@ -260,10 +263,80 @@ let corpMap: { map: Map<string, string>; at: number } | null = null;
 const CORP_MAP_TTL_MS = 24 * 3600 * 1000;
 let corpMapPending: Promise<Map<string, string>> | null = null;
 
+const here = dirname(fileURLToPath(import.meta.url));
+const CORP_FILE = join(here, "..", "data", "dartCorpMap.json");
+
+/**
+ * **DART 가 ZIP 대신 보낸 것이 무엇인지 읽는다** (2026-12-03 — 알테오젠 화면에서 잡혔다).
+ *
+ * 재무·공시 두 패널이 똑같이 `ADM-ZIP: Invalid or unsupported zip format. No END header
+ * found` 를 뱉었다. 까닭은 DART 였다:
+ *
+ *     HTTP 200 · application/xml · 175바이트
+ *     <status>800</status><message>시스템 점검으로 인한  서비스가 중지 중입니다.</message>
+ *
+ * **DART 는 점검 중에도 200 으로 답한다.** `res.ok` 만 보고 본문을 ZIP 으로 넘기니
+ * adm-zip 이 터졌다. 사람이 읽을 수 있는 한국어 메시지가 이미 와 있었는데 **우리가 그걸
+ * 버리고** 영어 ZIP 오류를 보여준 것이다 — 벤티지는 원인을 알 길이 없었다.
+ *
+ * 두 패널이 같은 말로 같이 죽은 건 여기가 **공통 관문**이기 때문이다
+ * ([[silent-skip-find-shared-gate]] 와 같은 모양).
+ */
+function dartErrorOf(buf: Buffer): string | null {
+  if (buf.subarray(0, 2).toString("hex") === "504b") return null; // 진짜 ZIP
+  const text = buf.toString("utf-8").slice(0, 600);
+  const msg = text.match(/<message>\s*([^<]*)<\/message>/)?.[1]?.trim().replace(/\s+/g, " ");
+  const status = text.match(/<status>\s*([^<]*)<\/status>/)?.[1]?.trim();
+  if (msg) return `DART: ${msg}${status ? ` (${status})` : ""}`;
+  return `DART 가 ZIP 이 아닌 것을 보냈습니다 — ${text.slice(0, 120).replace(/\s+/g, " ")}`;
+}
+
+/**
+ * **어제 받아 둔 매핑** — 점검 중이거나 배포로 서버가 다시 떠도 버틴다.
+ *
+ * 매핑은 메모리에만 있었다. TTL 이 하루여도 **서버가 뜰 때마다 다시 받는다** — 2026-12-02
+ * 에만 다섯 번 배포했으니 다섯 번 받은 셈이다. 신규 상장 말고는 바뀌지 않는 표다.
+ */
+let diskMap: Map<string, string> | null = null;
+
+async function loadCorpDisk(): Promise<Map<string, string> | null> {
+  if (diskMap) return diskMap;
+  try {
+    const raw = JSON.parse(await readFile(CORP_FILE, "utf-8")) as { 매핑?: Record<string, string> };
+    const entries = Object.entries(raw.매핑 ?? {});
+    if (entries.length === 0) return null;
+    diskMap = new Map(entries);
+    return diskMap;
+  } catch {
+    return null;
+  }
+}
+
+async function saveCorpDisk(map: Map<string, string>): Promise<void> {
+  try {
+    await mkdir(dirname(CORP_FILE), { recursive: true });
+    const body = JSON.stringify({ 받은때: new Date().toISOString(), 매핑: Object.fromEntries(map) }, null, 1);
+    const tmp = `${CORP_FILE}.tmp`;
+    await writeFile(tmp, body, "utf-8");
+    await rename(tmp, CORP_FILE);
+  } catch {
+    /* 못 적어도 메모리 것으로 돈다 */
+  }
+}
+
+/** 점검 중에 화면을 열 때마다 DART 를 때리지 않게 — 보드는 패널이 여럿이라 한꺼번에 때린다 */
+let corpFail: { at: number; msg: string } | null = null;
+const FAIL_MEMO_MS = 3 * 60_000;
+
 /** 종목코드(6자리) -> DART corp_code 매핑. 전체 목록 ZIP을 받아 하루 캐싱한다. */
 async function getCorpMap(): Promise<Map<string, string>> {
   if (corpMap && Date.now() - corpMap.at < CORP_MAP_TTL_MS) return corpMap.map;
   if (corpMapPending) return corpMapPending;
+  if (corpFail && Date.now() - corpFail.at < FAIL_MEMO_MS) {
+    const disk = await loadCorpDisk();
+    if (disk) return disk;
+    throw new Error(corpFail.msg);
+  }
 
   corpMapPending = (async () => {
     const key = process.env.DART_API_KEY;
@@ -274,9 +347,21 @@ async function getCorpMap(): Promise<Map<string, string>> {
       void recordApiCall("dart", "corpCode.xml", "failed");
       throw new Error(`DART 고유번호 조회 실패: HTTP ${res.status}`);
     }
-    void recordApiCall("dart", "corpCode.xml", "ok");
 
     const buf = Buffer.from(await res.arrayBuffer());
+    /* ⚠️ `res.ok` 는 믿을 게 못 된다 — DART 는 점검 중에도 200 을 준다 */
+    const bad = dartErrorOf(buf);
+    if (bad) {
+      void recordApiCall("dart", "corpCode.xml", "failed");
+      corpFail = { at: Date.now(), msg: bad };
+      corpMapPending = null;
+      const disk = await loadCorpDisk();
+      if (disk) return disk; // 어제 것으로 버틴다
+      throw new Error(bad);
+    }
+    void recordApiCall("dart", "corpCode.xml", "ok");
+    corpFail = null;
+
     const zip = new AdmZip(buf);
     const entry = zip.getEntries().find((e) => e.entryName.endsWith(".xml"));
     if (!entry) throw new Error("DART 고유번호 ZIP에 XML이 없습니다.");
@@ -296,6 +381,8 @@ async function getCorpMap(): Promise<Map<string, string>> {
     }
     corpMap = { map, at: Date.now() };
     corpMapPending = null;
+    diskMap = map;
+    void saveCorpDisk(map);
     return map;
   })().catch((err) => {
     corpMapPending = null;
