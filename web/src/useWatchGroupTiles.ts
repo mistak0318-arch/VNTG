@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { liveQuote } from "./usSession";
+import { jpOpen, liveQuote } from "./usSession";
 import { api, type StockRow } from "./api";
 import { useUsAllFast } from "./useUsAllFast";
 
@@ -85,9 +85,10 @@ export function useWatchGroupTiles(source: GroupSource | null) {
    * 기준**이 된다 — 그게 이 파일이 처음부터 지키려던 규칙이다(아래 REFRESH_MS 주석).
    * 조회 주기는 그대로 `usOpen` 을 따른다(장중 15초·그 밖 60초).
    */
+  /* 도쿄가 열렸으면 그쪽도 15초로 — 미국 시간표 하나로 정하면 일본이 1분에 한 번이다 */
   const fast = useUsAllFast(
     source === "watchUs" ? base.flatMap((g) => g.stocks.map((s) => s.code)) : [],
-    usOpen,
+    usOpen || jpOpen(),
   );
   const tiles =
     source === "watchUs"

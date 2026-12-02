@@ -2,7 +2,7 @@ import { GroupTiles } from "../components/GroupTiles";
 import { useEffect, useRef, useState } from "react";
 import { api, type UsSearchResult, type UsWatchGroup , type UsQuoteRow } from "../api";
 import { RefreshBar } from "../components/RefreshBar";
-import { liveQuote, sessionAt, usSideSession } from "../usSession";
+import { isAsiaSym, jpOpen, liveQuote, sessionAt, usSideSession } from "../usSession";
 import { UsWatchTable } from "../components/UsWatchTable";
 import { useDragOrder } from "../useDragOrder";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
@@ -219,10 +219,20 @@ export function UsWatchPage() {
    * 그룹 칩의 등락률도 **지금 값**으로 (2026-09-09 밤 — 벤티지 "빨간색 친 부분들은 실시간
    * 업데이트 안 되는 거 같은데"). 전 종목 빠른 시세(소켓 안 건드림, 장중 15초)로 단순평균.
    */
-  const allFast = useUsAllFast(
-    openMarket ? groups.flatMap((g) => g.stocks.map((s) => s.symbol)) : [],
-    openMarket,
-  );
+  /*
+   * **도쿄가 열렸으면 그쪽도 빠르게** (2026-12-02 — 벤티지: "일본은 지금 장중인데 왜케
+   * 업데이트가 느려"). `openMarket` 이 꺼져 있으면 **심볼을 아예 안 보내서** 일본 종목이
+   * 빠른 겹에서 통째로 빠졌다. 미국이 닫혀 있고 도쿄만 열렸으면 **아시아 종목만** 보낸다 —
+   * 닫힌 미국 종목까지 15초로 물을 까닭이 없다.
+   */
+  const jp = jpOpen();
+  const liveNow = openMarket || jp;
+  const fastSyms = !liveNow
+    ? []
+    : groups
+        .flatMap((g) => g.stocks.map((s) => s.symbol))
+        .filter((sym) => (openMarket ? true : isAsiaSym(sym)));
+  const allFast = useUsAllFast(fastSyms, liveNow);
   const chipRate = (g: UsWatchGroup): number | null =>
     openMarket ? (liveMean(g.stocks, allFast) ?? g.changeRate) : g.changeRate;
   /* ▲▼ 도 같은 값으로 — 평균만 실시간이고 ▲17▼2 가 서버 것이면 또 갈린다 (2026-09-23) */

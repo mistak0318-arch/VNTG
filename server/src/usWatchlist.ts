@@ -535,10 +535,40 @@ function usSideSession(now = new Date()): boolean {
  */
 const FAIL_TTL_MS = 5_000;
 
-/** 이 시세를 캐시에서 계속 쓸 수 있나 — 실패한 것은 훨씬 빨리 만료된다 */
-function fresh(hit: { at: number; data: Quote } | undefined): boolean {
+/**
+ * **도쿄가 열려 있나** (2026-12-02 — 벤티지: "일본은 지금 장중인데 왜케 업데이트가 느려").
+ *
+ * 캐시 길이를 정하는 자리가 `usSideSession()` **하나뿐**이었다. 그건 미국 프리·애프터만
+ * 아는 함수라, **도쿄 장중에는 아무 데도 안 걸려 60초로 떨어졌다.** 미국 정규장이
+ * 60초여도 괜찮은 까닭은 3초짜리 빠른 겹이 덮기 때문인데, **그 겹은 미국 전용**이다.
+ * 그래서 일본 종목만 1분마다 움직이는 것처럼 보였다.
+ *
+ * TSE 는 09:00~11:30 · 12:30~15:00 이고, JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
+ * 점심시간(11:30~12:30)은 체결이 없으므로 짧게 물을 까닭이 없다 — 빼 둔다.
+ */
+function jpSession(now = new Date()): boolean {
+  const k = new Date(now.getTime() + 9 * 3600_000);
+  const day = k.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60);
+}
+
+/** 일본·홍콩·중국처럼 **야후로 받는 아시아 종목**인가 — 접미로 가른다 */
+function isJpSym(sym: string): boolean {
+  return /\.(T|HK|SS|SZ)$/i.test(sym);
+}
+
+/**
+ * 이 시세를 캐시에서 계속 쓸 수 있나 — 실패한 것은 훨씬 빨리 만료된다.
+ *
+ * ⚠️ **종목마다 다르다.** 전에는 미국 시간표 하나로 전부 정했는데, 그러면 도쿄 장중에
+ * 일본 종목이 60초로 굳는다. 제 시장이 열려 있는 종목은 짧게 본다.
+ */
+function fresh(sym: string, hit: { at: number; data: Quote } | undefined): boolean {
   if (!hit) return false;
-  const ttl = hit.data.price === null ? FAIL_TTL_MS : usSideSession() ? SIDE_TTL_MS : TTL_MS;
+  const short = isJpSym(sym) ? jpSession() : usSideSession();
+  const ttl = hit.data.price === null ? FAIL_TTL_MS : short ? SIDE_TTL_MS : TTL_MS;
   return Date.now() - hit.at < ttl;
 }
 
@@ -912,7 +942,7 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
     const got = await Promise.all(
       chunk.map(async (sym) => {
         const hit = cache.get(sym);
-        if (!force && fresh(hit)) return [sym, hit!.data] as const;
+        if (!force && fresh(sym, hit)) return [sym, hit!.data] as const;
         const q = await quoteOne(sym);
         /*
          * 실패했는데 **직전에 성공한 값이 있으면 그걸 계속 쓴다.**

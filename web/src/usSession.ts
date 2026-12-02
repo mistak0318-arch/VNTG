@@ -57,6 +57,29 @@ export function usFeActive(now = new Date()): boolean {
  * 빼고 주기 때문이다(실측: `range=1d&interval=1m` 의 첫 점이 09:30 ET). 그래서 화면이 본
  * 시세를 더 자주 물어야 하는 유일한 시간대다. 서버도 같은 시간대만 캐시를 15초로 줄인다.
  */
+/**
+ * **도쿄가 열려 있나** (2026-12-02 — 벤티지: "일본은 지금 장중인데 왜케 업데이트가 느려").
+ *
+ * 빠른 시세의 주기(15초 ↔ 60초)를 **미국 시간표 하나로** 정하고 있었다. 그래서 도쿄
+ * 장중에는 일본 종목이 60초마다 한 번씩만 움직였다 — 서버 캐시도 같은 병이었고
+ * 거기도 고쳤다(`usWatchlist.jpSession`).
+ *
+ * TSE 는 09:00~11:30 · 12:30~15:00. JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
+ * 점심시간은 체결이 없으므로 뺀다.
+ */
+export function jpOpen(now = new Date()): boolean {
+  const k = new Date(now.getTime() + 9 * 3600_000);
+  const day = k.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60);
+}
+
+/** 야후로 받는 아시아 종목인가 — 일본(.T)·홍콩(.HK)·상해(.SS)·심천(.SZ) */
+export function isAsiaSym(sym: string): boolean {
+  return /\.(T|HK|SS|SZ)$/i.test(sym);
+}
+
 export function usSideSession(now = new Date()): boolean {
   const { day, mins } = etNow(now);
   if (day === 0 || day === 6) return false;

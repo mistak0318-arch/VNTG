@@ -2,7 +2,7 @@ import { GroupTiles } from "../GroupTiles";
 import { useCallback, useEffect, useState } from "react";
 import { useTabActive } from "../../tabActive";
 import { removePref, setPref } from "../../prefs";
-import { sessionAt } from "../../usSession";
+import { isAsiaSym, jpOpen, sessionAt } from "../../usSession";
 import { liveMean, liveUpDown, useUsAllFast } from "../../useUsAllFast";
 import {
   api,
@@ -796,10 +796,20 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
    */
   const openMarket =
     sessionAt() === "regular" || groups.some((g) => g.stocks.some((s) => (s.state ?? "").includes("실시간")));
-  const allFast = useUsAllFast(
-    openMarket ? groups.flatMap((g) => g.stocks.map((s) => s.symbol)) : [],
-    openMarket,
-  );
+  /*
+   * **도쿄가 열렸으면 그쪽도 빠르게** (2026-12-02 — 벤티지: "일본은 지금 장중인데 왜케
+   * 업데이트가 느려"). `openMarket` 이 꺼져 있으면 **심볼을 아예 안 보내서** 일본 종목이
+   * 빠른 겹에서 통째로 빠졌다. 미국이 닫혀 있고 도쿄만 열렸으면 **아시아 종목만** 보낸다 —
+   * 닫힌 미국 종목까지 15초로 물을 까닭이 없다.
+   */
+  const jp = jpOpen();
+  const liveNow = openMarket || jp;
+  const fastSyms = !liveNow
+    ? []
+    : groups
+        .flatMap((g) => g.stocks.map((s) => s.symbol))
+        .filter((sym) => (openMarket ? true : isAsiaSym(sym)));
+  const allFast = useUsAllFast(fastSyms, liveNow);
   const [fast, setFast] = useState<Record<string, { price: number; changeRate: number | null; at: number }>>({});
   const fastSymbols = current?.stocks.map((s) => s.symbol).join(",") ?? "";
   useEffect(() => {
