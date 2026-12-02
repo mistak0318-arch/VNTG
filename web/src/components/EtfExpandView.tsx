@@ -86,6 +86,15 @@ export function EtfExpandView({
         <span className="pt-n">
           {d.etfs.length}개 ETF · 구성종목은 <b>상위 10종목</b>(비중 순)입니다 — 전량이 아닙니다
         </span>
+        {/*
+          **제자리로** — 꾹 누르기를 끌기 시작에 쓰면서 길게 누르기가 비지 않았다.
+          자주 쓰는 것이 아니므로 위쪽에 둔다(단추를 옮겨 둔 동안에만 보인다).
+        */}
+        {fab.moved && (
+          <button type="button" className="filter-btn etx-reset" onClick={fab.reset}>
+            ↻ 단추 제자리로
+          </button>
+        )}
       </div>
 
       {/*
@@ -125,22 +134,9 @@ export function EtfExpandView({
           className={`etx-fab${busy ? " busy" : ""}${fab.dragging ? " dragging" : ""}`}
           style={fab.style}
           {...fab.handlers}
-          /*
-           * 끌고 난 직후의 `click` 은 `useFabDrag` 가 걸러 낸다 — 여기선 받지 않는다.
-           *
-           * **길게 누르기(폰)·우클릭(PC)으로 제자리로.** 훅이 어차피 컨텍스트 메뉴를
-           * 막고 있으므로 그 자리를 쓴다. 더블탭은 폰에서 확대 제스처와 싸운다.
-           */
-          onContextMenu={(e) => {
-            e.preventDefault();
-            if (fab.moved) fab.reset();
-          }}
+          /* 끌고 난 직후의 `click` 은 `useFabDrag` 가 걸러 낸다 — 여기선 받지 않는다 */
           aria-busy={busy}
-          title={
-            busy
-              ? "받는 중…"
-              : `ETF 구성종목·시세 새로고침 (끌어서 옮길 수 있다${fab.moved ? " · 길게 눌러 제자리로" : ""})`
-          }
+          title={busy ? "받는 중…" : "ETF 구성종목·시세 새로고침 (꾹 눌러서 끌면 자리를 옮깁니다)"}
           aria-label="ETF 구성종목 새로고침"
         >
           ↻
@@ -167,6 +163,22 @@ export function EtfExpandView({
               </span>
             )}
           </div>
+
+          {/*
+            **띠 밑 한 줄** (2026-12-02 — 벤티지: "이 칸이 안 맞네 … 다른 정보로 채워든가").
+            운용사·기초지수·총보수·괴리는 서버가 이미 보내 주는데 `title` 툴팁에만 숨어
+            있었다. 폰에서는 안 보이는 자리다 — 꺼내 놓는다.
+          */}
+          {(() => {
+            const bits = [
+              e.issuer,
+              e.baseIndex,
+              e.fee !== null ? `보수 ${e.fee}%` : null,
+              e.deviation !== null ? `괴리 ${e.deviation > 0 ? "+" : ""}${e.deviation.toFixed(2)}%` : null,
+              e.tv !== null ? `거래대금 ${fmtNum(e.tv)}억` : null,
+            ].filter(Boolean);
+            return bits.length > 0 ? <div className="etx-meta">{bits.join(" · ")}</div> : null;
+          })()}
 
           {e.error && <div className="page-note etx-err">{e.error}</div>}
 

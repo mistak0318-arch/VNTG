@@ -24315,6 +24315,46 @@ tr.gv-strong td:first-child { color: var(--text); }
 .etx-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .etx-blk { min-width: 0; }
 /*
+ * **넓은 화면에서는 두 칸으로** (2026-12-02 — 벤티지: "탭에서 볼 때 위에 선하고 밑에
+ * 종목들하고 이 칸이 안 맞네").
+ *
+ * 노란 띠는 블록이라 폭을 다 쓰는데 표는 내용만큼만 섰다 — 태블릿에서 오른쪽 400px 이
+ * 통째로 비고, 띠만 길어서 칸이 어긋나 보였다. 표를 그냥 늘리면 이름과 숫자가 멀어져
+ * 눈이 줄을 놓친다(본문 폭을 1,100px 로 묶어 둔 것과 같은 이유). 그래서 **칸을 나눈다** —
+ * 빈자리가 없어지고 38개를 훑는 걸음도 반으로 준다.
+ *
+ * `auto-fill` + `minmax` 로 둔다. 폭을 못 박으면 중간 크기 화면에서 또 어긋난다.
+ */
+@media (min-width: 900px) {
+  .etx {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+    align-items: start;
+    gap: 14px 16px;
+  }
+  /* 안내문과 바닥 줄은 칸을 가로지른다 */
+  .etx > .etx-bar,
+  .etx > .table-note { grid-column: 1 / -1; }
+}
+/* 칸 안에서는 꽉 채운다 — 비어 있던 오른쪽이 이것 때문이었다 */
+.etx-table { width: 100%; }
+/* 띠 밑 한 줄 — 운용사·기초지수·보수·괴리 (툴팁에만 있던 것) */
+.etx-meta {
+  padding: 4px 10px 5px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  /*
+   * **한 줄로 자른다** (폰 실측). 폭이 좁으면 두 줄로 꺾이는데, ETF 가 38개면 38줄이
+   * 늘어난다 — 이 줄은 참고지 읽으러 온 자리가 아니다. 넓은 화면에서는 다 들어간다.
+   */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.etx-reset { margin-left: auto; }
+/*
  * 노란 띠 — **값이 아니라 칸막이**다. 이 앱에서 색은 보통 등락이 쓰는 자리라 함부로
  * 못 쓰는데, 이 띠에는 숫자가 없어서 빨강·파랑과 안 싸운다. 노랑은 테마에도 안 쓴다.
  */
@@ -24392,9 +24432,26 @@ tr.gv-strong td:first-child { color: var(--text); }
  * 막힌다. 누르는 쪽은 컴포넌트가 무시하고, 보이는 쪽은 이 규칙이 맡는다.
  */
 .etx-fab[aria-busy="true"] { cursor: default; }
-/* 끌어 옮기기 (2026-12-02) — 끄는 동안 스크롤에 손가락을 뺏기지 않게 */
-.etx-fab { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.etx-fab.dragging { opacity: 1; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); cursor: grabbing; animation: none; }
+/*
+ * 끌어 옮기기 (2026-12-02).
+ *
+ * ⚠️ `touch-action: none` 이었다 — 그러면 **이 단추 위에서 시작한 스와이프가 전부
+ * 끌기**가 된다. 단추가 표 위에 떠 있어서 스크롤하려다 잡기 쉬운데, 그때마다 단추가
+ * 따라왔다("막 움직이고 난리다"). 평소에는 브라우저에 맡기고, **끄는 동안에만**
+ * `useFabDrag` 가 `body` 를 붙든다.
+ */
+.etx-fab { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etx-fab.dragging {
+  opacity: 1;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  cursor: grabbing;
+  animation: none;
+  touch-action: none;
+  /* 끌기가 열렸다는 것을 손가락에 알린다 — 폰에서는 이것 말고 신호가 없다 */
+  border-color: var(--up, #b3261e);
+  transform: scale(1.12);
+}
+.etx-fab.dragging[style] { transform: translate(-50%, -50%) scale(1.12); }
 /* 받는 중에는 돈다 — 위 바에서 「받는 중…」 글자가 사라졌으므로 이게 유일한 신호다 */
 .etx-fab.busy { animation: etx-spin 0.9s linear infinite; }
 @keyframes etx-spin { to { transform: rotate(360deg); } }
