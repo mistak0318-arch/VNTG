@@ -637,6 +637,39 @@ export function createMarketRouter(client: KiwoomClient): Router {
     }
   });
 
+  /**
+   * **차트 아래 「지분·공매도」 칸의 재료** (2026-12-03 — 벤티지: "차트에 외국인 지분율이랑
+   * 기관 지분율 그래프로 나오게 할 수 있어? 하단에" · "공매도랑 대차도 넣을 수 있는지 봐줘").
+   *
+   * **조회 0회다** — 밤마다 쌓는 일별 원장(`daily/<코드>.json`)과 하루 캐시인 종목목록만 읽는다.
+   * 「공매도·대차」 패널은 `ka10008` 을 화면 열 때마다 직접 부르는데(석 달치쯤), 같은 값을 원장이
+   * 더 길게(쌓기 시작한 날부터) 들고 있다.
+   *
+   *   fgn    외국인 지분율(%)            — 거래소 공식 값
+   *   org    기관계 순매수(백만원)         — **기관 지분율은 공식 일별 값이 없다.** 화면이 이걸
+   *                                         종가로 주식 수로 바꿔 누적하고 상장주식수로 나눈다
+   *   short  공매도 거래비중(%, 거래대금 대비)
+   *   loan   대차잔고(주)                 — 화면이 상장주식수로 나눠 비율로 그린다
+   */
+  router.get("/ownership/:code", async (req, res, next) => {
+    try {
+      const code = String(req.params.code).replace(/_(AL|NX)$/, "");
+      const { loadLedger } = await import("../dailyStore.js");
+      const [led, idx] = await Promise.all([loadLedger(code), getStockIndex(client).catch(() => null)]);
+      const ent = idx?.get(code) as { shares?: number } | undefined;
+      res.json({
+        code,
+        shares: ent?.shares && ent.shares > 0 ? ent.shares : null,
+        fgn: (led.fgnRatio ?? []).filter((r) => r.ratio !== null).map((r) => ({ d: r.d, v: r.ratio })),
+        org: (led.flow ?? []).filter((r) => Number.isFinite(r.org)).map((r) => ({ d: r.d, v: r.org })),
+        short: (led.short ?? []).filter((r) => r.ratio !== null).map((r) => ({ d: r.d, v: r.ratio })),
+        loan: (led.loan ?? []).filter((r) => r.rmnd !== null).map((r) => ({ d: r.d, v: r.rmnd })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // 공매도 추이 (ka10014)
   router.get("/shortsale/:code", async (req, res, next) => {
     try {

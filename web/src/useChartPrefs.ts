@@ -82,6 +82,22 @@ export interface ChartPrefs {
   rsiMarkOn: boolean;
   rsiColor: string;
   rsiSignalColor: string;
+  /**
+   * **지분·공매도 칸** (2026-12-03 — 벤티지: "차트에 외국인 지분율이랑 기관 지분율 그래프로
+   * 나오게 할 수 있어? 하단에" · "공매도랑 대차도 … 내가 켜고 끌 수 있게 옵션 넣어주고").
+   *
+   * 칸을 켜고 끄는 것(`ownOn`)은 RSI 처럼 **차트마다**(`IndKey` "own"), 그 안의 선 넷은 **공통**이다 —
+   * 칸 왼쪽 위 칩을 누르면 켜지고 꺼진다. 일봉에서만 그린다(원장이 하루 단위다).
+   */
+  ownOn: boolean;
+  /** 외국인 지분율(%) — 거래소 공식 값 */
+  ownFgn: boolean;
+  /** 기관 누적 순매수(상장주식 대비 %p) — 기관 지분율은 공식 일별 값이 없어 이걸로 그린다 */
+  ownOrg: boolean;
+  /** 공매도 거래비중(%) */
+  ownShort: boolean;
+  /** 대차잔고 비율(상장주식 대비 %) */
+  ownLoan: boolean;
   /** 차트 위 판독 줄(이동평균 요약·매물대)을 띄울지 */
   insightsOn: boolean;
   /** 판독 줄 안의 매물대를 띄울지 */
@@ -138,6 +154,11 @@ export const DEFAULT_PREFS: ChartPrefs = {
   rsiMarkOn: true,
   rsiColor: "#f0a04b",
   rsiSignalColor: "#e879c8",
+  ownOn: false,
+  ownFgn: true,
+  ownOrg: true,
+  ownShort: true,
+  ownLoan: true,
   insightsOn: true,
   profileOn: true,
   profileDays: 120,
@@ -240,7 +261,7 @@ export function useChartPrefs(): {
  * 그대로 둔다 (벤티지: "세부설정은 옵션에서 하더라고") — 차트마다 다른 기간을 쓰면
  * 같은 지표를 보면서 서로 다른 숫자를 읽게 된다.
  */
-export type IndKey = "bb" | "rsi";
+export type IndKey = "bb" | "rsi" | "own";
 
 const indKeyOf = (scope: string, k: IndKey) => `vntg.chart.ind.${k}.${scope}`;
 

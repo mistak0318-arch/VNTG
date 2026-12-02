@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setPref } from "../prefs";
 import { chartColors, useAppearance } from "../useAppearance";
 import { useChartPrefs } from "../useChartPrefs";
+import type { OwnershipSeries } from "../api";
 import { getTickStrength, peekTickStrength } from "../tickStrength";
 
 export interface Candle {
@@ -424,14 +425,35 @@ function tradeKey(t: Time): number {
  * 낫다. 한 번 더 끌면 그만이다.
  */
 const PANE_KEY = "vntg.chartPaneRatio";
-function savedPanes(): { vol?: number; rsi?: number } {
+type PaneKey = "vol" | "rsi" | "own";
+
+/**
+ * **지분·공매도 칸의 선 넷** (2026-12-03 — 벤티지: "외국인 지분율이랑 기관 지분율 … 하단에" ·
+ * "공매도랑 대차도 … 내가 켜고 끌 수 있게").
+ *
+ * 단위가 다 달라서 **선마다 제 눈금**(겹쳐 그리는 숨은 축)이다 — 한 축에 넣으면 지분율 16% 와
+ * 공매도 3% 가 한 자로 재여 하나가 바닥에 깔린다. 그래서 **모양(방향·꺾임)을 보는 칸**이고,
+ * 값은 왼쪽 위 칩에 적는다. 실제 % 축은 외국인 지분율 하나만 오른쪽에 둔다(공식 값이라).
+ *
+ * ⚠️ **기관은 지분율이 아니다.** 거래소가 매일 집계하는 건 외국인 보유뿐이다(한도 관리 때문).
+ * 기관은 일별 순매수(금액)를 그날 종가로 주식 수로 바꿔 **누적**하고 상장주식수로 나눈다 —
+ * 「원장 첫날보다 기관이 몇 %p 더 들고 있나」의 추정이다. 이름도 그렇게 적는다.
+ */
+type OwnKey = "fgn" | "org" | "short" | "loan";
+const OWN_LINES: { key: OwnKey; pref: "ownFgn" | "ownOrg" | "ownShort" | "ownLoan"; label: string; color: string; hint: string }[] = [
+  { key: "fgn", pref: "ownFgn", label: "외국인 지분율", color: "#35c46a", hint: "거래소 공식 값(%) — 오른쪽 축" },
+  { key: "org", pref: "ownOrg", label: "기관 누적", color: "#c084fc", hint: "기관계 순매수를 종가로 주식 수로 바꿔 누적 ÷ 상장주식수(%p). 원장 첫날이 0 — 기관 지분율은 공식 일별 값이 없어 이걸로 그린다" },
+  { key: "short", pref: "ownShort", label: "공매도 비중", color: "#ff7a59", hint: "그날 거래대금 중 공매도 비중(%)" },
+  { key: "loan", pref: "ownLoan", label: "대차잔고", color: "#4fd1c5", hint: "대차잔고 ÷ 상장주식수(%) — 빌려 간 주식. 늘면 공매도 대기 물량이 쌓이는 중" },
+];
+function savedPanes(): Partial<Record<PaneKey, number>> {
   try {
-    return JSON.parse(localStorage.getItem(PANE_KEY) ?? "{}") as { vol?: number; rsi?: number };
+    return JSON.parse(localStorage.getItem(PANE_KEY) ?? "{}") as Partial<Record<PaneKey, number>>;
   } catch {
     return {};
   }
 }
-function savePanes(v: { vol?: number; rsi?: number }): void {
+function savePanes(v: Partial<Record<PaneKey, number>>): void {
   try {
     localStorage.setItem(PANE_KEY, JSON.stringify(v));
   } catch {
@@ -442,12 +464,14 @@ function savePanes(v: { vol?: number; rsi?: number }): void {
 /** 사이 줄 높이(px) — CSS 의 `.chart-split` 과 **같은 값**이어야 한다. 어긋나면 그만큼 넘친다 */
 const SPLIT_H = 6;
 
-const paneHeights = (h: number, rsiOn: boolean) => {
+const paneHeights = (h: number, rsiOn: boolean, ownOn = false) => {
   const saved = savedPanes();
   const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)));
   /* 저장된 것은 **비중**이다 — 큰 화면에서 정한 비중이 작은 칸에서도 말이 되게 */
   let vol = clamp(h * (saved.vol ?? 0.2), 44, 220);
   let rsi = rsiOn ? clamp(h * (saved.rsi ?? 0.24), 52, 240) : 0;
+  /* 지분·공매도 칸 (2026-12-03) — RSI 와 같은 바닥·천장 */
+  let own = ownOn ? clamp(h * (saved.own ?? 0.24), 52, 240) : 0;
   /*
    * ⚠️ **지표가 봉을 다 먹으면 안 된다** (2026-10-12 — 벤티지: "모바일 모드에서는 예전
    * 그대로인데 일부러 이렇게 해놓은 건가?").
@@ -461,12 +485,13 @@ const paneHeights = (h: number, rsiOn: boolean) => {
    * 하나만 줄이면 그 지표만 못 보게 된다.
    */
   const budget = h * 0.5;
-  if (vol + rsi > budget && vol + rsi > 0) {
-    const k = budget / (vol + rsi);
+  if (vol + rsi + own > budget && vol + rsi + own > 0) {
+    const k = budget / (vol + rsi + own);
     vol = Math.round(vol * k);
     rsi = Math.round(rsi * k);
+    own = Math.round(own * k);
   }
-  return { vol, rsi };
+  return { vol, rsi, own };
 };
 
 export function CandleChart({
@@ -481,10 +506,18 @@ export function CandleChart({
   lockScope,
   bbOn: bbOnProp,
   rsiOn: rsiOnProp,
+  ownOn: ownOnProp,
+  ownership,
   trades,
   digits = 0,
   prevClose = null,
 }: {
+  /**
+   * **지분·공매도 칸** (2026-12-03). 부르는 쪽이 **켜겠다고 말할 때만** 그린다 — 공통 설정으로
+   * 넘어가지 않는다. 지수·해외 차트에는 원장이 없어서 빈 칸만 생긴다.
+   */
+  ownOn?: boolean;
+  ownership?: OwnershipSeries | null;
   candles: Candle[];
   intraday?: boolean;
   /** 띠·말풍선의 소수 자릿수 — 원화 0, 달러·지수 2 (2026-09-24) */
@@ -577,7 +610,7 @@ export function CandleChart({
   /** 리사이저 — 십자선이 「좁음」 판정이 어긋난 걸 발견하면 여기로 다시 부른다 */
   const resizeRef = useRef<(() => void) | null>(null);
   const { theme } = useAppearance();
-  const { prefs: basePrefs } = useChartPrefs();
+  const { prefs: basePrefs, set: setBasePrefs } = useChartPrefs();
   /*
    * 켜고 끄기는 **부르는 쪽이 이기고**, 세부(기간·색·시그널)는 공통 설정 그대로다 (2026-10-07).
    * 아래 코드는 전부 `prefs` 하나만 보므로, 여기서 한 번 겹쳐 두면 나머지는 손댈 것이 없다.
@@ -590,6 +623,8 @@ export function CandleChart({
     }),
     [basePrefs, bbOnProp, rsiOnProp],
   );
+  /* 지분 칸 — 일봉에서만(원장이 하루 단위). 부르는 쪽이 켜야만 그린다 */
+  const ownShown = ownOnProp === true && !intraday;
   /**
    * 켜 둔 이평선만. 설정이 바뀌면 이 배열이 바뀌고 차트를 다시 만든다.
    *
@@ -644,11 +679,12 @@ export function CandleChart({
    * 사이 줄 끌기 — 끈 만큼 그 칸을 키우고, 남는 몫은 봉 차트가 가져간다.
    * 전체 높이는 안 변한다. 손을 떼면 저장한다 — 1px 마다 저장하면 한 번 끌 때 수백 번이다.
    */
-  const dragPane = (e: React.PointerEvent, which: "vol" | "rsi") => {
+  const dragPane = (e: React.PointerEvent, which: PaneKey) => {
     e.preventDefault();
     const startY = e.clientY;
     const cur = savedPanes();
-    const el0 = which === "vol" ? volElRef.current : rsiElRef.current;
+    const elOf = (k: PaneKey) => (k === "vol" ? volElRef.current : k === "rsi" ? rsiElRef.current : ownElRef.current);
+    const el0 = elOf(which);
     const base = el0?.clientHeight ?? 0;
     const move = (ev: PointerEvent) => {
       /*
@@ -658,7 +694,9 @@ export function CandleChart({
        */
       const next = Math.round(base - (ev.clientY - startY));
       /* 봉 차트가 120px 밑으로 내려가지 않게 — 지표를 키우려다 봉을 잃으면 안 된다 */
-      const other = (which === "vol" ? rsiElRef.current : volElRef.current)?.clientHeight ?? 0;
+      const other = (["vol", "rsi", "own"] as PaneKey[])
+        .filter((k) => k !== which)
+        .reduce((s, k) => s + (elOf(k)?.clientHeight ?? 0), 0);
       const room = heightRef.current - other - 120;
       const v = Math.min(Math.max(56, next), Math.max(56, room));
       /* px 로 끌고 **비중으로 적는다** — 다른 크기의 차트도 같은 뜻으로 읽게 */
@@ -678,7 +716,7 @@ export function CandleChart({
     document.body.classList.add("col-resizing");
   };
   /** 두 번 누르면 기본값 — 끌다 망가뜨렸을 때 돌아올 자리가 있어야 한다 */
-  const resetPane = (which: "vol" | "rsi") => {
+  const resetPane = (which: PaneKey) => {
     const cur = savedPanes();
     delete cur[which];
     savePanes(cur);
@@ -686,8 +724,12 @@ export function CandleChart({
   };
   const volElRef = useRef<HTMLDivElement>(null);
   const rsiElRef = useRef<HTMLDivElement>(null);
+  const ownElRef = useRef<HTMLDivElement>(null);
   const volChartRef = useRef<IChartApi | null>(null);
   const rsiChartRef = useRef<IChartApi | null>(null);
+  /** 지분·공매도 칸 (2026-12-03) — 선 넷, 켜고 끄기는 `visible` 로만(차트를 다시 안 만든다) */
+  const ownChartRef = useRef<IChartApi | null>(null);
+  const ownSerRef = useRef<Partial<Record<OwnKey, ISeriesApi<"Line">>>>({});
   /** 최신 캔들 — 크로스헤어 핸들러가 항상 최신 배열을 보게 한다 */
   const dataRef = useRef<Candle[]>(candles);
   /** 봉별 내 매매 — 말풍선용 (복기) */
@@ -743,6 +785,8 @@ export function CandleChart({
   const overlayRef = useRef<HTMLCanvasElement>(null);
   /** RSI 지금 값 — 범례에 적는다. 축에 적으면 남의 눈금 위에 앉는다 (2026-10-12) */
   const [rsiNow, setRsiNow] = useState<number | null>(null);
+  /** 지분 칸 칩에 적을 최신 값 — 선마다 (2026-12-03) */
+  const [ownNow, setOwnNow] = useState<Partial<Record<OwnKey, string>>>({});
   /** 그린 수평선 핸들 — 차트가 다시 만들어지면 버려진다 */
   const drawHRef = useRef<IPriceLine[]>([]);
   /**
@@ -1233,7 +1277,7 @@ export function CandleChart({
       return ch;
     };
 
-    const ph = paneHeights(heightRef.current, prefs.rsiOn);
+    const ph = paneHeights(heightRef.current, prefs.rsiOn, ownShown);
     const volChart = paneChart(volElRef.current!, ph.vol);
     volChartRef.current = volChart;
     const volumeSeries = volChart.addHistogramSeries({
@@ -1309,6 +1353,33 @@ export function CandleChart({
     } else {
       rsiRef.current = null;
       rsiSigRef.current = null;
+    }
+
+    /*
+     * **지분·공매도 칸** (2026-12-03). 선 넷을 다 만들어 두고 켜고 끄기는 `visible` 로만 한다 —
+     * 칩 하나 누를 때마다 차트를 통째로 다시 만들면 확대해 둔 구간이 풀린다.
+     */
+    ownSerRef.current = {};
+    if (ownShown && ownElRef.current) {
+      const ownChart = paneChart(ownElRef.current, ph.own);
+      ownChartRef.current = ownChart;
+      for (const ln of OWN_LINES) {
+        const onAxis = ln.key === "fgn";
+        const s = ownChart.addLineSeries({
+          color: ln.color,
+          lineWidth: 2,
+          priceLineVisible: false,
+          /* 오른쪽 축은 외국인 지분율(공식 %)만 — 나머지는 숨은 제 눈금이라 값표를 달면 남의 축 위에 앉는다 */
+          lastValueVisible: onAxis,
+          priceScaleId: onAxis ? "right" : `own-${ln.key}`,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+          visible: prefsRef.current[ln.pref],
+        });
+        s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.12 } });
+        ownSerRef.current[ln.key] = s;
+      }
+    } else {
+      ownChartRef.current = null;
     }
 
     /**
@@ -1639,7 +1710,7 @@ export function CandleChart({
       }
       const barH = narrow && bar ? bar.offsetHeight : 0;
       /* 아래 칸 몫을 빼고 남는 것이 봉 차트 — 전체 높이는 예전 그대로다 */
-      const p = paneHeights(heightRef.current, prefs.rsiOn);
+      const p = paneHeights(heightRef.current, prefs.rsiOn, ownShown);
       /*
        * **사이 줄도 자리를 먹는다** (2026-10-12 — 벤티지: "크게 했을 때 밑에가 잘려버리네").
        *
@@ -1647,15 +1718,16 @@ export function CandleChart({
        * 정확히 맞춰 준 자리**에서는 그 12px 이 그대로 넘쳐 맨 아래 칸(RSI)이 잘렸다.
        * 차트 밖에 있는 것은 전부 빼야 한다 — 띠(barH)를 뺐던 것과 같은 까닭이다.
        */
-      const splitH = SPLIT_H * (1 + (prefs.rsiOn ? 1 : 0));
+      const splitH = SPLIT_H * (1 + (prefs.rsiOn ? 1 : 0) + (ownShown ? 1 : 0));
       /* 범례 줄 — 이평·RSI 를 켜면 두 줄이 되기도 한다. 재서 뺀다 */
       const legH = legendRef.current?.offsetHeight ?? 0;
       chart.applyOptions({
         width: w,
-        height: Math.max(120, heightRef.current - barH - legH - p.vol - p.rsi - splitH),
+        height: Math.max(120, heightRef.current - barH - legH - p.vol - p.rsi - p.own - splitH),
       });
       volChartRef.current?.applyOptions({ width: w, height: p.vol });
       rsiChartRef.current?.applyOptions({ width: w, height: p.rsi });
+      ownChartRef.current?.applyOptions({ width: w, height: p.own });
       /*
        * **폭이 크게 달라지면 봉을 다시 채운다** (2026-08-27).
        *
@@ -1681,7 +1753,7 @@ export function CandleChart({
      * 맞춘다. 아래 칸은 손으로 못 움직이게 해 뒀으므로(`handleScroll/Scale: false`)
      * 한쪽 방향만 묶으면 되고, 그래서 되먹임 고리가 아예 안 생긴다 — 깃발로 막을 일이 없다.
      */
-    const panes = () => [volChartRef.current, rsiChartRef.current].filter(Boolean) as IChartApi[];
+    const panes = () => [volChartRef.current, rsiChartRef.current, ownChartRef.current].filter(Boolean) as IChartApi[];
     const syncRange = () => {
       const r = chart.timeScale().getVisibleLogicalRange();
       if (!r) return;
@@ -1708,6 +1780,16 @@ export function CandleChart({
       { ch: chart, ser: () => candleRef.current },
       ...(volChartRef.current ? [{ ch: volChartRef.current, ser: () => volRef.current }] : []),
       ...(rsiChartRef.current ? [{ ch: rsiChartRef.current, ser: () => rsiRef.current }] : []),
+      /* 지분 칸 — 십자선은 켜져 있는 첫 선에 건다(꺼진 선에 걸면 안 보인다) */
+      ...(ownChartRef.current
+        ? [{
+            ch: ownChartRef.current,
+            ser: () => {
+              const on = OWN_LINES.find((l) => prefsRef.current[l.pref] && ownSerRef.current[l.key]);
+              return on ? ownSerRef.current[on.key] ?? null : null;
+            },
+          }]
+        : []),
     ];
     const wireCrosshair = () => {
       for (const { ch } of allCharts()) {
@@ -1811,15 +1893,18 @@ export function CandleChart({
       chart.remove();
       volChartRef.current?.remove();
       rsiChartRef.current?.remove();
+      ownChartRef.current?.remove();
       chartRef.current = null;
       volChartRef.current = null;
       rsiChartRef.current = null;
+      ownChartRef.current = null;
+      ownSerRef.current = {};
       candleRef.current = null;
       maRefs.current = [];
       volRef.current = null;
     };
     // maKey·볼린저·RSI 설정이 바뀌면 시리즈 구성과 띠 나눔이 달라지므로 차트를 다시 만든다
-  }, [intraday, theme, name, code, maKey, prefs.bbOn, prefs.rsiOn, prefs.bbMidOn, prefs.bbUpperColor, prefs.bbLowerColor, prefs.bbMidColor, prefs.rsiSignalOn, prefs.rsiColor, prefs.rsiSignalColor, prefs.rsiHigh, prefs.rsiLow]);
+  }, [intraday, theme, name, code, maKey, prefs.bbOn, prefs.rsiOn, ownShown, prefs.bbMidOn, prefs.bbUpperColor, prefs.bbLowerColor, prefs.bbMidColor, prefs.rsiSignalOn, prefs.rsiColor, prefs.rsiSignalColor, prefs.rsiHigh, prefs.rsiLow]);
 
   /*
    * ── 그리기: 클릭·미리보기·화면 이동 구독 (차트가 새로 태어날 때마다) ──
@@ -2101,6 +2186,64 @@ export function CandleChart({
     }, 80);
     return () => clearTimeout(t);
   }, [height, sizeTick]);
+
+  /*
+   * ── 지분·공매도 칸 값 (2026-12-03) ──
+   *
+   * **봉 시간에 붙인다.** 원장 날짜(YYYYMMDD)를 봉의 날짜와 맞대 그 봉의 `time` 을 쓰고, 값이
+   * 없는 봉은 `{ time }` 빈 점으로 채운다 — RSI 와 같은 까닭이다(칸끼리 논리 인덱스로 구간을
+   * 맞추므로 배열 길이가 봉과 다르면 칸이 통째로 밀린다).
+   */
+  useEffect(() => {
+    if (!ownShown) return;
+    const sers = ownSerRef.current;
+    if (!sers.fgn || candles.length === 0) return;
+    const byDay = (rows?: { d: string; v: number }[]) => new Map((rows ?? []).map((r) => [Number(r.d), r.v]));
+    const fgn = byDay(ownership?.fgn);
+    const org = byDay(ownership?.org);
+    const short = byDay(ownership?.short);
+    const loan = byDay(ownership?.loan);
+    const shares = ownership?.shares ?? null;
+    const out: Record<OwnKey, ({ time: Time; value: number } | { time: Time })[]> = { fgn: [], org: [], short: [], loan: [] };
+    let cum: number | null = null; // 기관 누적 주식 수 — 원장 첫날부터
+    for (const b of candles) {
+      const day = timeValue(b.time);
+      const push = (k: OwnKey, v: number | null | undefined) =>
+        out[k].push(v === null || v === undefined || !Number.isFinite(v) ? { time: b.time } : { time: b.time, value: Math.round(v * 1000) / 1000 });
+      push("fgn", fgn.get(day));
+      push("short", short.get(day));
+      const ln = loan.get(day);
+      push("loan", ln === undefined ? null : shares ? (ln / shares) * 100 : ln);
+      const o = org.get(day);
+      if (o !== undefined && b.close > 0) {
+        /* 백만원 → 주식 수. 그날 평균 체결가 대신 종가로 — 근사다 */
+        cum = (cum ?? 0) + (o * 1_000_000) / b.close;
+      }
+      push("org", cum === null ? null : shares ? (cum / shares) * 100 : cum);
+    }
+    for (const ln of OWN_LINES) sers[ln.key]?.setData(out[ln.key]);
+    /* 칩에 적을 최신 값 */
+    const last = (k: OwnKey) => {
+      for (let i = out[k].length - 1; i >= 0; i--) {
+        const p = out[k][i];
+        if ("value" in p) return p.value;
+      }
+      return null;
+    };
+    const f = (v: number | null, unit: string, sign = false) =>
+      v === null ? "—" : `${sign && v > 0 ? "+" : ""}${v.toFixed(2)}${unit}`;
+    setOwnNow({
+      fgn: f(last("fgn"), "%"),
+      org: shares ? f(last("org"), "%p", true) : f(last("org") === null ? null : (last("org") as number) / 10_000, "만주", true),
+      short: f(last("short"), "%"),
+      loan: shares ? f(last("loan"), "%") : f(last("loan") === null ? null : (last("loan") as number) / 10_000, "만주"),
+    });
+  }, [ownership, candles, chartEpoch, ownShown]);
+
+  /* 칩으로 켜고 끈 선 — 차트는 그대로 두고 보이기만 바꾼다 */
+  useEffect(() => {
+    for (const ln of OWN_LINES) ownSerRef.current[ln.key]?.applyOptions({ visible: prefs[ln.pref] });
+  }, [prefs.ownFgn, prefs.ownOrg, prefs.ownShort, prefs.ownLoan, chartEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── 데이터 갱신 (차트는 그대로 두고 값만) ─────────────────────────────
   useEffect(() => {
@@ -2397,6 +2540,33 @@ export function CandleChart({
           <>
             <div className="chart-split" onPointerDown={(e) => dragPane(e, "rsi")} title="끌어서 RSI 칸 높이 조절 · 두 번 누르면 기본값" onDoubleClick={() => resetPane("rsi")} />
             <div ref={rsiElRef} style={{ width: "100%" }} />
+          </>
+        )}
+        {ownShown && (
+          <>
+            <div className="chart-split" onPointerDown={(e) => dragPane(e, "own")} title="끌어서 지분·공매도 칸 높이 조절 · 두 번 누르면 기본값" onDoubleClick={() => resetPane("own")} />
+            <div className="own-pane">
+              <div ref={ownElRef} style={{ width: "100%" }} />
+              {/* 칩 = 범례 + 켜고 끄기. 칸 위에 떠 있어 높이를 안 먹는다 */}
+              <div className="own-chips">
+                {OWN_LINES.map((ln) => {
+                  const on = prefs[ln.pref];
+                  return (
+                    <button
+                      key={ln.key}
+                      type="button"
+                      className={`own-chip${on ? "" : " off"}`}
+                      title={`${ln.label} — ${ln.hint}\n누르면 ${on ? "끕니다" : "켭니다"}`}
+                      onClick={() => setBasePrefs({ ...basePrefs, [ln.pref]: !on })}
+                    >
+                      <i style={{ background: ln.color }} />
+                      {ln.label} <b>{on ? ownNow[ln.key] ?? "…" : ""}</b>
+                    </button>
+                  );
+                })}
+                {!ownership && <span className="own-wait">받는 중…</span>}
+              </div>
+            </div>
           </>
         )}
         {/* 추세선 캔버스 — 차트 위에 얹되 마우스는 통과시킨다(십자선·클릭은 차트 몫) */}

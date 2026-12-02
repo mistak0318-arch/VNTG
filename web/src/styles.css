@@ -1881,6 +1881,27 @@ body {
   position: relative;
   touch-action: none;
 }
+
+/* ── 지분·공매도 칸 (2026-12-03) ──────────────────────────────
+ * 칩 = 범례 + 켜고 끄기. 칸 위에 떠 있어서(absolute) 높이를 안 먹는다 — 높이를 먹으면
+ * 리사이저가 그만큼 빼야 하고, 하나라도 빠뜨리면 맨 아래 칸이 잘린다(10/12 에 겪었다). */
+.own-pane { position: relative; width: 100%; }
+.own-chips {
+  position: absolute; top: 3px; left: 4px; right: 76px; z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 3px; pointer-events: none;
+}
+.own-chip {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  color: var(--muted); font-size: 0.68rem; line-height: 1.5; cursor: pointer;
+}
+.own-chip i { width: 8px; height: 3px; border-radius: 2px; display: inline-block; }
+.own-chip b { color: var(--text); font-weight: 600; }
+.own-chip.off { opacity: 0.45; text-decoration: line-through; }
+.own-chip.off i { background: var(--muted) !important; }
+.own-wait { font-size: 0.68rem; color: var(--muted); padding: 1px 4px; }
 .chart-split::after {
   content: "";
   position: absolute;

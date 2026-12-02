@@ -1048,6 +1048,8 @@ export const api = {
   programTrend: (code: string) => getJson(`/api/market/program/${code}`),
   sectorMood: (code: string) => getJson<MoodResult>(`/api/market/sector-mood/${code}`),
   foreignTrend: (code: string) => getJson(`/api/market/foreign/${code}`),
+  /** 차트 아래 「지분·공매도」 칸 — 일별 원장에서, 조회 0회 (2026-12-03) */
+  ownership: (code: string) => getJson<OwnershipSeries>(`/api/market/ownership/${code}`),
   shortSale: (code: string, days = 60) => getJson(`/api/market/shortsale/${code}?days=${days}`),
   stockLending: (code: string, days = 60) => getJson(`/api/market/lending/${code}?days=${days}`),
   searchStocks: (q: string) =>
@@ -5168,6 +5170,19 @@ export interface ScoredNews extends NewsItem {
   stocks?: { code: string; name: string }[];
   /** 왜 중요한가 — 급등락·실적·수주… */
   impact?: string[];
+}
+
+/**
+ * 차트 아래 「지분·공매도」 칸의 재료 (2026-12-03) — 날짜는 `YYYYMMDD`.
+ * `org` 는 기관계 순매수(백만원), `loan` 은 대차잔고(주) — 둘 다 화면이 상장주식수로 나눈다.
+ */
+export interface OwnershipSeries {
+  code: string;
+  shares: number | null;
+  fgn: { d: string; v: number }[];
+  org: { d: string; v: number }[];
+  short: { d: string; v: number }[];
+  loan: { d: string; v: number }[];
 }
 
 /** KRX(KIND) 공시 한 줄 — 서버 krxNotices.ts 와 같은 모양 */

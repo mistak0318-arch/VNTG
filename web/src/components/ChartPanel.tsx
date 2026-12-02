@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "../useLive";
 import type { RawRecord } from "../api";
-import { api, type TradeFill } from "../api";
+import { api, type OwnershipSeries, type TradeFill } from "../api";
 import { CandleChart, type Candle } from "./CandleChart";
 import { setPref } from "../prefs";
 import { indOn, setIndOn, useChartPrefs } from "../useChartPrefs";
@@ -146,14 +146,30 @@ export function ChartPanel({
    */
   const [bbOn, setBbOn] = useState(() => indOn("bb", viewId, prefs.bbOn));
   const [rsiOn, setRsiOn] = useState(() => indOn("rsi", viewId, prefs.rsiOn));
-  const toggleInd = (k: "bb" | "rsi") => {
-    const cur = k === "bb" ? bbOn : rsiOn;
+  /* 지분·공매도 칸 (2026-12-03) — RSI 와 같은 규칙: 이 차트만 */
+  const [ownOn, setOwnOn] = useState(() => indOn("own", viewId, prefs.ownOn));
+  const toggleInd = (k: "bb" | "rsi" | "own") => {
+    const cur = k === "bb" ? bbOn : k === "rsi" ? rsiOn : ownOn;
     const next = !cur;
-    (k === "bb" ? setBbOn : setRsiOn)(next);
+    (k === "bb" ? setBbOn : k === "rsi" ? setRsiOn : setOwnOn)(next);
     /* 카드가 아닌 자리(개별종목분석처럼 한 장뿐)는 공통 설정을 고쳐 다음에 열 때도 남게 한다 */
     if (viewId) setIndOn(k, viewId, next);
-    else savePrefs({ ...prefs, [k === "bb" ? "bbOn" : "rsiOn"]: next });
+    else savePrefs({ ...prefs, [k === "bb" ? "bbOn" : k === "rsi" ? "rsiOn" : "ownOn"]: next });
   };
+  /*
+   * 지분 칸 재료 — **켰을 때만** 받는다. 원장 파일 하나를 읽는 것이라 조회는 0회지만, 안 쓰는
+   * 차트까지 받을 까닭은 없다. 하루 단위 값이라 종목이 바뀔 때만 다시 받는다.
+   */
+  const [ownership, setOwnership] = useState<OwnershipSeries | null>(null);
+  useEffect(() => {
+    setOwnership(null);
+    if (!ownOn || !code) return;
+    let dead = false;
+    api.ownership(code)
+      .then((d) => { if (!dead) setOwnership(d); })
+      .catch(() => { if (!dead) setOwnership({ code, shares: null, fgn: [], org: [], short: [], loan: [] }); });
+    return () => { dead = true; };
+  }, [ownOn, code]);
 
   const viewKey = viewId ? `vntg.chart.view.${viewId}` : "";
   const saved = (): { period?: Period; venue?: Venue; venueDaily?: Venue; span?: number; fold?: boolean } => {
@@ -601,6 +617,17 @@ export function ChartPanel({
       >
         RSI
       </button>
+      <button
+        className={`period-btn ind${ownOn ? " active" : ""}`}
+        onClick={() => toggleInd("own")}
+        title={
+          ownOn
+            ? "지분·공매도 칸 끄기"
+            : "지분·공매도 — 외국인 지분율 · 기관 누적 순매수 · 공매도 비중 · 대차잔고를 아래 칸에 (일봉에서만). 선은 칸 왼쪽 위 칩으로 켜고 끕니다"
+        }
+      >
+        지분
+      </button>
       {/* 복기 — 내 매수▲·매도▼ 를 봉에. 「크게」 옆 (2026-09-10) */}
       <button
         className={`period-btn review${review ? " active" : ""}`}
@@ -721,6 +748,9 @@ export function ChartPanel({
             /* 지표는 이 카드만 — 공통 설정은 세부(기간·색)만 맡는다 (2026-10-07) */
             bbOn={bbOn}
             rsiOn={rsiOn}
+            /* 지분 칸은 일봉에서만 — 원장이 하루 단위라 주봉·분봉과는 날짜가 안 맞는다 */
+            ownOn={ownOn && period === "day"}
+            ownership={ownership}
           />
         </div>
       )}
