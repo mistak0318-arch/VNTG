@@ -5,6 +5,7 @@ import { newsFeed, type FeedItem } from "./newsFeed.js";
 import { sessionOf } from "./marketHours.js";
 import { evaluateBuzz } from "./buzzRadar.js";
 import { listWatchlist, isDivider, SUPER_GROUP, CROSS_GROUP, BAND_GROUPS } from "./watchlist.js";
+import { logTriage, writeAskReview, readReview } from "./triageLog.js";
 
 /**
  * **뉴스·텔레그램을 솎으라고 떨군다** (2026-12-02 — 벤티지: "지금의 화제 쪽에 뉴스 쫙
@@ -642,6 +643,26 @@ export async function readTriage(): Promise<TriageResult | null> {
     }
     if (out.length === 0) return null;
     out.sort((a, b) => b.중요도 - a.중요도);
+    /*
+     * **채점판에 보관한다** (2026-12-02). `triage.json` 은 20분마다 덮이고 90분이면 안 읽는다 —
+     * 적어 두지 않으면 어제 10시에 걔가 무엇을 중요하다고 했는지 **영원히 알 수 없다.**
+     * 같은 판은 `뉴스기준` 으로 걸러지므로 화면을 몇 번 열어도 한 번만 적힌다.
+     */
+    void logTriage({
+      뉴스기준: key,
+      판정시각: raw.기준 ?? new Date(st.mtimeMs).toISOString(),
+      고른것: out.map((p) => ({
+        번호: p.번호,
+        중요도: p.중요도,
+        이유: p.이유,
+        종목: p.종목,
+        확인필요: p.확인필요,
+        제목: p.제목 ?? "",
+        출처: p.출처 ?? "",
+        종류: p.종류 ?? "",
+        시각: p.시각 ?? "",
+      })),
+    });
     return {
       기준: raw.기준 ?? new Date(st.mtimeMs).toISOString(),
       낡음분: Math.round(ageMin),
@@ -674,8 +695,24 @@ export function startAskNews(): void {
     const busy = s === "정규장" || s === "프리" || s === "공백" || s === "애프터";
     tick += 1;
     if (busy || tick % 4 === 0) void writeAskNews();
+    /*
+     * **화면이 안 열려 있어도 판정을 보관한다** (채점판, 2026-12-02).
+     *
+     * `readTriage` 는 여태 화면이 물어볼 때만 돌았다 — 벤티지가 그 화면을 안 열고 지나간
+     * 판정은 보관될 길이 없었다. 싸다(파일 하나 stat + 작은 JSON 읽기).
+     */
+    const h = Math.floor(now.minute / 60);
+    if (h >= 7 && h <= 20) void readTriage();
+    /* 한 시간에 한 번 — 돌아보라고 떨구고, 돌아온 채점을 읽는다 */
+    if (tick % 12 === 0) {
+      void writeAskReview();
+      void readReview();
+    }
   };
   void writeAskNews();
+  void writeAskReview();
+  void readReview();
   setInterval(run, 5 * 60_000);
   console.log("[물어보기] vntg-deploy\\ask\\news.json — 장중 5분 · 그 밖 20분 (답은 ask\\out\\triage.json)");
+  console.log("[채점판] data\\triageLog\\<날짜>.json 보관 · ask\\review.json 떨굼 (답은 ask\\out\\review.json)");
 }

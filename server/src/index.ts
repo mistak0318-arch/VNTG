@@ -134,6 +134,7 @@ import { startRealtimeScheduler } from "./realtimeHub.js";
 import { healthFileState, startHealthFile } from "./healthFile.js";
 import { askSnapshotState, startAskSnapshot } from "./askSnapshot.js";
 import { askNewsState, startAskNews } from "./askNews.js";
+import { triageLogState } from "./triageLog.js";
 import { startBrokerAuto } from "./brokerAuto.js";
 import { startAfterCloseScheduler } from "./afterClose.js";
 import { startCondAutoScheduler } from "./condAutoConfig.js";
@@ -303,7 +304,7 @@ app.get("/api/health", async (req, res) => {
      * `triageAge` 가 계속 커지면 그건 조용함이 아니라 멈춘 것이다
      * ([[ai-stays-on-api]] 가 적어 둔 규칙 그대로).
      */
-    ...(authed || local ? { askNews: askNewsState } : {}),
+    ...(authed || local ? { askNews: askNewsState, triageLog: triageLogState } : {}),
     keysConfigured: {
       kiwoom: Boolean(process.env.KIWOOM_APP_KEY && process.env.KIWOOM_APP_SECRET),
       dart: Boolean(process.env.DART_API_KEY),
