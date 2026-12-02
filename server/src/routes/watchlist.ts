@@ -14,6 +14,7 @@ import {
   reorderGroups,
   DEFAULT_GROUP,
   reorderWatch,
+  rebaseWatchItems,
   addDivider,
   toggleWatchGroup,
   updateWatchItem,
@@ -293,6 +294,46 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
    * ⚠️ **ETF 코드는 숫자가 아니다** — `0167A0`·`0209D0`. 벤티지가 보낸 37개 중 **14개**가
    * 영문이 섞여 있었다. 여섯 자리 **영숫자**로 받는다([[etf-codes-are-not-digits]]).
    */
+  /**
+   * **지금부터 다시 재기** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋 … 지금부터
+   * 재보고 싶을때가 있어서").
+   *
+   * 고른 종목들의 편입일·편입가를 **지금 값**으로 다시 잡는다. 값은 **서버가 받는다** —
+   * 화면이 보낸 가격을 믿으면 낡은 화면의 값이 원장에 박힌다.
+   *
+   * 되돌릴 수 없는 일이라 응답에 **바뀐 것과 건너뛴 것**을 나눠 싣는다. 값을 못 받은
+   * 종목은 안 건드린다(편입가 0 이 되면 수익률이 거짓으로 치솟는다).
+   */
+  router.post("/rebase", async (req, res, next) => {
+    try {
+      const codes = (Array.isArray(req.body?.codes) ? req.body.codes : [])
+        .map((c: unknown) => String(c).trim().toUpperCase())
+        .filter((c: string) => /^[0-9A-Z]{6}$/.test(c))
+        .slice(0, 200);
+      if (codes.length === 0) {
+        res.status(400).json({ error: "종목코드가 없습니다." });
+        return;
+      }
+      const priceOf = new Map<string, number>();
+      for (let i = 0; i < codes.length; i += 50) {
+        const part = codes.slice(i, i + 50);
+        const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10095", {
+          stk_cd: part.map((c: string) => alCode(c)).join("|"),
+        });
+        for (const r of (data.atn_stk_infr ?? []) as Record<string, unknown>[]) {
+          const code = String(r.stk_cd ?? "").replace(/_(AL|NX)$/i, "").toUpperCase();
+          const n = Number(String(r.cur_prc ?? "").replace(/[+,\s]/g, ""));
+          if (code && Number.isFinite(n) && Math.abs(n) > 0) priceOf.set(code, Math.abs(n));
+        }
+      }
+      const r = await rebaseWatchItems(codes, priceOf);
+      invalidateTrackingCache();
+      res.json({ ok: true, 다시잰것: r.done.length, 건너뜀: r.skipped, items: r.items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post("/bulk-add", async (req, res, next) => {
     try {
       const group = String(req.body?.group ?? "").trim() || DEFAULT_GROUP;

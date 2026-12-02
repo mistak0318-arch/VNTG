@@ -2004,6 +2004,12 @@ export const api = {
   /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
   /** 화제 솎기 — 없으면 null. 화면은 띠만 빼고 그대로 그린다 (2026-12-02) */
   newsTriage: () => getJson<{ triage: TriageResult | null }>("/api/news/triage"),
+  /**
+   * **지금부터 다시 재기** (2026-12-02) — 편입일·편입가를 지금 값으로.
+   * 값은 서버가 받는다(화면이 보낸 가격을 믿으면 낡은 값이 원장에 박힌다).
+   */
+  watchRebase: (codes: string[]) =>
+    postJson<{ ok: boolean; 다시잰것: number; 건너뜀: string[] }>("/api/watchlist/rebase", { codes }),
   /** 코드를 붙여 넣어 한 번에 담기 — 줄바꿈·쉼표·공백 아무거나 (2026-12-02) */
   watchBulkAdd: (group: string, codes: string) =>
     postJson<{ ok: boolean; group: string; 담음: number; 모름: string[] }>("/api/watchlist/bulk-add", {

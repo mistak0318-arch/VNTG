@@ -429,6 +429,38 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    * **어디까지 됐는지도 모른다.** 서버가 한 번에 받아 한 번에 쓰고, 어느 것이
    * 안 됐는지 돌려준다.
    */
+  /**
+   * **지금부터 다시 잰다** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋 … 지금부터
+   * 재보고 싶을때가 있어서").
+   *
+   * 되돌릴 수 없으므로 **한 번 묻는다.** 삭제만큼 큰일은 아니지만, 담은 지 오래된
+   * 종목의 수익률은 그 자체가 기록이라 말없이 지우면 안 된다.
+   */
+  async function bulkRebase() {
+    if (picked.size === 0 || bulkBusy) return;
+    const codes = [...picked];
+    const names = sort.sorted.filter((r) => picked.has(r.code)).slice(0, 5).map((r) => r.name);
+    const more = picked.size > 5 ? ` 외 ${picked.size - 5}종목` : "";
+    if (!window.confirm(`${names.join(", ")}${more}
+
+편입일과 편입가를 **지금 값**으로 다시 잡습니다.
+지금까지의 수익률 기록은 사라지고 되돌릴 수 없습니다. 하시겠습니까?`)) return;
+    setBulkBusy(true);
+    try {
+      const r = await api.watchRebase(codes);
+      setError(
+        `${r.다시잰것}종목을 지금부터 다시 잽니다.` +
+          (r.건너뜀.length > 0 ? ` 값을 못 받아 건너뛴 것 ${r.건너뜀.length}개: ${r.건너뜀.join(" ")}` : ""),
+      );
+      setPicked(new Set());
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "다시 재지 못했습니다");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function bulkRemove() {
     if (picked.size === 0 || bulkBusy) return;
     /*
@@ -1054,6 +1086,14 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
             title="고른 종목을 그 그룹에 넣습니다 — 이미 든 종목은 빠집니다(토글)"
           >
             {bulkBusy ? "바꾸는 중…" : "그룹 넣기/빼기"}
+          </button>
+          <button
+            className="filter-btn"
+            disabled={picked.size === 0 || bulkBusy}
+            onClick={() => void bulkRebase()}
+            title="편입일과 편입가를 지금 값으로 다시 잡습니다 — 「지금부터 재보고 싶을 때」"
+          >
+            {bulkBusy ? "다시 재는 중…" : "⟲ 지금부터 다시"}
           </button>
           <button
             className="filter-btn mg-bulk-del"

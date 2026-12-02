@@ -300,6 +300,40 @@ export async function removeWatchItem(code: string): Promise<WatchItem[]> {
   return next;
 }
 
+/**
+ * **지금부터 다시 잰다** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋할 수 있는 기능 좀
+ * 넣어줄래? 지금부터 재보고 싶을때가 있어서").
+ *
+ * 편입일(`addedAt`)과 편입가(`addedPrice`)를 **오늘·지금 값**으로 다시 잡는다. 담은 지
+ * 오래된 종목은 수익률이 옛 이야기라, 다시 보기로 한 날부터 재야 뜻이 있다.
+ *
+ * ⚠️ **값을 못 받은 종목은 건드리지 않는다.** 편입가를 0 으로 덮으면 수익률이 거짓으로
+ * 치솟는다 — 「리셋했는데 +9999%」가 되는 것보다 **안 바뀌는 편**이 낫다. 몇 개를
+ * 건너뛰었는지는 부르는 쪽이 돌려받아 화면에 적는다.
+ */
+export async function rebaseWatchItems(
+  codes: string[],
+  priceOf: Map<string, number>,
+): Promise<{ items: WatchItem[]; done: string[]; skipped: string[] }> {
+  const want = new Set(codes.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  const now = new Date().toISOString();
+  const done: string[] = [];
+  const skipped: string[] = [];
+  const items = await load();
+  const next = items.map((w) => {
+    if (!want.has(w.code.toUpperCase())) return w;
+    const p = priceOf.get(w.code.toUpperCase()) ?? 0;
+    if (!(p > 0)) {
+      skipped.push(w.code);
+      return w;
+    }
+    done.push(w.code);
+    return { ...w, addedAt: now, addedPrice: p };
+  });
+  await persist(next);
+  return { items: next, done, skipped };
+}
+
 export async function updateWatchItem(
   code: string,
   patch: {
