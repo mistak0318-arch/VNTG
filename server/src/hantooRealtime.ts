@@ -55,12 +55,45 @@ const MAX_SUBS = 41;
 /** 한 레코드의 칸 수 — 이보다 짧으면 우리가 아는 모양이 아니다 */
 const FIELDS = 26;
 
-/** 한투 거래소 코드(4자리 excd) → 실시간 tr_key 의 3자리. 미국 셋만 확인했다 */
+/** 한투 거래소 코드(4자리 excd) → 실시간 tr_key 의 3자리. 미국 셋은 실측 확인 */
 const EXCD3: Record<string, string> = {
   NAS: "NAS",
   NYS: "NYS",
   AMS: "AMS",
 };
+
+/**
+ * **야후 꼬리 → 한투 거래소 3자리** (2026-12-02 — 벤티지: "실시간 붙지도 않네 한투소켓아냐?").
+ *
+ * 그동안 `sym.includes(".")` 이면 **무조건 null** 이라, 일본(`285A.T`)·홍콩은 구독
+ * 목록에서 통째로 빠졌다. 「미국 밖은 이 TR 이 아니다」라고 적어 뒀는데 — 확인한 게
+ * 아니라 **안 해 본 것**이었다. `HDFSCNT0` 은 거래소 3자리만 바꾸면 되는 모양이다.
+ *
+ * ⚠️ **되는지는 걸어 봐야 안다.** 해외 실시간은 거래소별로 따로 열어 주는 경우가 있어
+ * 계정이 일본을 못 받을 수 있다. 그래서 아래에서 **거절당하면 그 자리는 영구 포기**로
+ * 둔다(미국은 상한 거절만 포기하고 나머지는 다시 거는데, 여기는 다시 걸어도 같다).
+ * 거절 문구는 `rejects` 에 남으니 설정 화면에서 바로 보인다.
+ */
+const SUFFIX3: Record<string, string> = {
+  T: "TSE",
+  HK: "HKS",
+  SS: "SHS",
+  SZ: "SZS",
+};
+
+/** 아시아 자리인가 — 거절을 영구로 둘지 가르는 데 쓴다 */
+function isAsiaKey(key: string): boolean {
+  return /^D(TSE|HKS|SHS|SZS)/.test(key);
+}
+
+/** 도쿄·홍콩이 열려 있나 — 닫혀 있으면 41자리를 미국에 양보한다 */
+function asiaOpen(now = new Date()): boolean {
+  const k = new Date(now.getTime() + 9 * 3600_000);
+  const day = k.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  return m >= 9 * 60 && m < 17 * 60; // 도쿄 09~15 · 홍콩 10:30~17
+}
 
 export interface HantooRtStatus {
   enabled: boolean;
@@ -222,7 +255,15 @@ function resync(): void {
 /** 심볼 → tr_key. 거래소를 모르면 나스닥으로 본다 — 미국 관심종목이 대부분 나스닥·뉴욕이다 */
 const excdBySymbol = new Map<string, string>();
 function trKeyOf(sym: string): string | null {
-  if (sym.includes(".")) return null; // 미국 밖(야후 꼬리) 종목은 이 TR 이 아니다
+  const dot = sym.lastIndexOf(".");
+  if (dot > 0) {
+    /* 야후 꼬리가 붙은 종목 — 아는 거래소만. 유럽(.DE·.L…)은 한투가 아예 안 준다 */
+    const ex = SUFFIX3[sym.slice(dot + 1).toUpperCase()];
+    if (!ex) return null;
+    /* 닫혀 있으면 안 건다 — 41자리는 지금 움직이는 쪽이 써야 한다 */
+    if (!asiaOpen()) return null;
+    return `D${ex}${sym.slice(0, dot)}`;
+  }
   const excd = EXCD3[excdBySymbol.get(sym) ?? ""] ?? "NAS";
   return `D${excd}${sym}`;
 }
@@ -253,6 +294,14 @@ function onText(text: string): void {
         rejects.splice(20);
         /* 상한 초과면 그 자리는 포기한다 — 다시 걸어 봐야 또 거절이다 */
         if (/OPSP0008/.test(j.body?.msg_cd ?? "") && j.header?.tr_key) {
+          subs.delete(j.header.tr_key);
+          refused.add(j.header.tr_key);
+        } else if (j.header?.tr_key && isAsiaKey(j.header.tr_key)) {
+          /*
+           * **아시아 자리는 한 번 거절당하면 포기한다** (2026-12-02). 계정이 그 거래소
+           * 실시간을 못 받는 경우라 다시 걸어도 같은 답이고, 미국처럼 재시도하면
+           * 목록이 흔들릴 때마다 같은 거절을 되풀이한다. 거절 문구는 `rejects` 에 남는다.
+           */
           subs.delete(j.header.tr_key);
           refused.add(j.header.tr_key);
         } else if (j.header?.tr_key) {
