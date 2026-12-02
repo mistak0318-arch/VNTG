@@ -100,6 +100,23 @@ function overlap(a: Set<string>, b: Set<string>): number {
   return hit / Math.min(a.size, b.size);
 }
 
+/**
+ * **떨군 스냅샷의 항목을 기억해 둔다** (2026-12-02 — 번호가 어긋난 걸 실측으로 잡았다).
+ *
+ * 판정은 20분마다인데 `news.json` 은 5분마다 덮어쓴다. 그런데 되찾는 쪽이 **요청 시점에
+ * 피드를 다시 떠서** 번호를 맞추고 있었다 — 창이 굴러가면 56번이 다른 기사가 된다.
+ * 실제로 그랬다: 판정은 「코스피 상승폭 축소」인데 56번 자리에 「미래에셋 런던법인」이 있었다.
+ * **틀린 제목에 AI 의 이유를 붙여 내보내고 있었던 셈이다.**
+ *
+ * 그래서 떨굴 때의 항목을 `기준` 시각을 열쇠로 들고 있다가, 판정의 `뉴스기준` 으로 찾는다.
+ * 미니PC 클로드가 **제 양식에 없는 그 칸을 스스로 넣어 온** 덕에 맞출 수 있다.
+ *
+ * 메모리에만 둔다 — 서버가 다시 뜨면 비고, 그동안은 띠가 안 뜰 뿐이다. 틀린 제목을
+ * 보여주느니 **안 보여주는 편**이 낫다.
+ */
+const snapshots = new Map<string, FeedItem[]>();
+const SNAP_KEEP = 10;
+
 export const askNewsState = {
   dir: "",
   wrote: 0,
@@ -109,6 +126,8 @@ export const askNewsState = {
   /** 돌아온 결과를 마지막으로 읽은 때 — 「클로드가 돌고 있나」가 이 칸으로 보인다 */
   triageAt: null as string | null,
   triageAge: null as number | null,
+  /** 판정이 가리킨 스냅샷을 못 찾았나 — 「조용함」과 「어긋남」을 가른다 */
+  triageMiss: null as string | null,
 };
 
 /** KST 오늘 — 원장 파일 이름이 이 모양이다 */
@@ -189,7 +208,8 @@ async function build(): Promise<Record<string, unknown>> {
   const feed = await newsFeed(win);
 
   const all = grouped(feed.items);
-  const items = pickTop(all, MAX_ITEMS).map((g, i) => ({
+  const picked = pickTop(all, MAX_ITEMS);
+  const items = picked.map((g, i) => ({
     번호: i + 1,
     시각: kstIso(g.rep.at),
     종류: g.rep.fromId ? "채널" : "뉴스",
@@ -229,8 +249,17 @@ async function build(): Promise<Record<string, unknown>> {
   }
 
   const today = kstToday();
+  const 기준 = kstIso(new Date().toISOString());
+  /* 이 번호가 무엇을 가리켰는지 들고 있는다 — 되찾는 쪽이 같은 것을 봐야 한다 */
+  snapshots.set(기준, picked.map((g) => g.rep));
+  while (snapshots.size > SNAP_KEEP) {
+    const first = snapshots.keys().next().value;
+    if (first === undefined) break;
+    snapshots.delete(first);
+  }
+
   return {
-    기준: kstIso(new Date().toISOString()),
+    기준,
     창분: win,
     설명:
       "최근 " +
@@ -278,6 +307,9 @@ async function build(): Promise<Record<string, unknown>> {
       자리: "out\\" + OUT_FILE + "  (이 폴더에서 쓸 수 있는 **유일한** 자리)",
       양식: {
         기준: "ISO 시각 — 네가 판정한 때",
+        뉴스기준:
+          "⚠️ **반드시** 이 파일의 `기준` 을 그대로 옮겨 적어라. 번호는 이 스냅샷의 차례이고, " +
+          "창은 5분마다 굴러간다. 이 칸이 없거나 틀리면 서버가 번호를 못 맞춰 **그 판정을 통째로 버린다**.",
         창분: WINDOW_MIN,
         고른것: [
           {
@@ -294,6 +326,7 @@ async function build(): Promise<Record<string, unknown>> {
         "번호는 위 항목에 있는 것만 써라. 없는 번호를 지어내면 그 줄은 버려진다.",
         "이유는 **한 줄**이다. 길게 쓰면 비용이 늘고 화면에서 잘린다.",
         "할 말이 없으면 적게 골라라. 억지로 채우면 지어내게 된다.",
+        "`뉴스기준` 에 이 파일의 `기준` 을 그대로 옮겨라 — 없으면 판정이 통째로 버려진다.",
         "같은 사건은 이미 묶여 있다(`쓴곳`·`묶인수`). 그래도 따로 올라온 게 보이면 하나만 골라라.",
         "`버즈.말들` 의 배수가 큰 말이 제목에 있으면 중요도를 올려라 — 평소보다 시끄럽다는 뜻이다.",
       ],
@@ -369,18 +402,32 @@ export async function readTriage(): Promise<TriageResult | null> {
 
     const raw = JSON.parse(await readFile(path, "utf-8")) as {
       기준?: string;
+      뉴스기준?: string;
       고른것?: TriagePick[];
     };
     const picks = Array.isArray(raw.고른것) ? raw.고른것 : [];
     if (picks.length === 0) return null;
 
     /*
-     * 지금 창을 다시 떠서 번호를 맞춘다 — 캐시된 피드라 조회가 안 는다.
-     * **떨굴 때와 같은 창·같은 묶음**이어야 번호가 맞는다(`grouped` 주석).
+     * ⚠️ **번호는 「그때 떨군 스냅샷」의 차례다.**
+     *
+     * 전에는 여기서 피드를 **다시 떠서** 번호를 맞췄다. 창이 5분마다 굴러가므로 20분 전
+     * 판정의 56번과 지금의 56번이 **다른 기사**가 된다 — 실측으로 그랬다(판정은 「코스피
+     * 상승폭 축소」인데 지금 56번 자리는 「미래에셋 런던법인」). **틀린 제목에 AI 의 이유를
+     * 붙여 내보내고 있었다.**
+     *
+     * 이제 판정이 적어 온 `뉴스기준` 으로 **그때 그 스냅샷**을 찾는다. 못 찾으면
+     * **아무것도 안 준다** — 틀린 제목을 보여주느니 띠가 없는 편이 낫다.
      */
-    const feed = await newsFeed(windowMinutes());
-    /* 떨굴 때와 **같은 묶음·같은 고르기**여야 번호가 맞는다 (`pickTop` 주석) */
-    const items = pickTop(grouped(feed.items), MAX_ITEMS).map((g) => g.rep);
+    const key = String(raw.뉴스기준 ?? "");
+    const items = snapshots.get(key);
+    if (!items) {
+      askNewsState.triageMiss = key
+        ? `그 스냅샷(${key})을 못 찾았습니다 — 서버가 다시 떴거나 너무 오래됐습니다`
+        : "판정에 `뉴스기준` 이 없습니다 — 어느 스냅샷을 본 것인지 알 수 없습니다";
+      return null;
+    }
+    askNewsState.triageMiss = null;
 
     const out: TriagePick[] = [];
     for (const p of picks) {
