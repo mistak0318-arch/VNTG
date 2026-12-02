@@ -700,9 +700,12 @@ export function startAskNews(): void {
      *
      * `readTriage` 는 여태 화면이 물어볼 때만 돌았다 — 벤티지가 그 화면을 안 열고 지나간
      * 판정은 보관될 길이 없었다. 싸다(파일 하나 stat + 작은 JSON 읽기).
+     *
+     * **시간 제한을 걷어냈다** (같은 날 저녁, 벤티지: "24시간 돌아가라니깐 왜 자꾸 정규장
+     * 시간에만 맞춰놔"). 밤 판정을 안 보관하면 **밤에 고른 것은 채점을 못 받는다** —
+     * 미국장 시간대가 통째로 채점판에서 빠진다.
      */
-    const h = Math.floor(now.minute / 60);
-    if (h >= 7 && h <= 20) void readTriage();
+    void readTriage();
     /* 한 시간에 한 번 — 돌아보라고 떨구고, 돌아온 채점을 읽는다 */
     if (tick % 12 === 0) {
       void writeAskReview();
