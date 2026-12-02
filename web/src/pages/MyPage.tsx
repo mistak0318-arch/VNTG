@@ -128,6 +128,34 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
   });
   const canExpand = activeGroup === "ETF";
   const expanding = canExpand && etfExpand;
+  /**
+   * **펼치기 단추 — 한 벌을 두 자리가 쓴다.**
+   *
+   * 그룹을 고르는 자리가 **둘**이다: 넓은 화면은 칩 줄, 폰은 고르개(`my-group-pick`).
+   * 단추를 한쪽에만 붙이면 다른 쪽에서 **통째로 사라진다** — 아침에 상태 줄에 붙여
+   * 한 번, 칩 줄에 붙여 또 한 번 그랬다. 조각 하나를 두 자리에 꽂는다.
+   */
+  const expandBtn = canExpand ? (
+    <button
+      className={`filter-btn my-expand ${etfExpand ? "active" : ""}`}
+      title={
+        etfExpand
+          ? "목록으로 돌아갑니다"
+          : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
+      }
+      onClick={() => {
+        const next = !etfExpand;
+        setEtfExpand(next);
+        try {
+          localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
+        } catch {
+          /* 못 적어도 이번 화면에서는 그대로 본다 */
+        }
+      }}
+    >
+      {etfExpand ? "⌃ 목록으로" : "⌄ 펼치기"}
+    </button>
+  ) : null;
   /** 그룹 정리 모드 — 평소엔 고르는 자리이고, 켤 때만 옮기고 이름을 바꾼다 */
   const [editGroupBar, setEditGroupBar] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -791,6 +819,13 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
       */}
       {!editGroupBar && (
         <div className="my-group-pick">
+          {/*
+            ⚠️ **폰에서는 이 고르개가 그룹 줄을 대신한다** (2026-12-02 — 벤티지:
+            "모바일 버전에서는 펼치기가 안보여 etf"). 펼치기 단추를 칩 줄에만 붙였더니
+            **폰에서 통째로 사라졌다** — 좁은 화면에서는 칩 줄 자체가 안 그려진다.
+            두 자리가 **같은 조각**(`expandBtn`)을 쓰게 해서 한쪽만 빠지는 일을 막는다.
+            같은 실수를 아침에 한 번 했다(상태 줄에 붙여서 안 보였다).
+          */}
           <select
             className="group-select"
             value={activeGroup}
@@ -805,6 +840,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
               </option>
             ))}
           </select>
+          {expandBtn}
         </div>
       )}
 
@@ -931,27 +967,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           일 때만 그려져서, 상태를 하나도 안 쓰는 사람에게는 단추가 **아예 안 보인다.**
           무엇보다 이건 **그룹에 대한 단추**라 그룹 줄이 제자리다.
         */}
-        {canExpand && (
-          <button
-            className={`filter-btn ${etfExpand ? "active" : ""}`}
-            title={
-              etfExpand
-                ? "목록으로 돌아갑니다"
-                : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
-            }
-            onClick={() => {
-              const next = !etfExpand;
-              setEtfExpand(next);
-              try {
-                localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
-              } catch {
-                /* 못 적어도 이번 화면에서는 그대로 본다 */
-              }
-            }}
-          >
-            {etfExpand ? "⌃ 목록으로" : "⌄ 펼치기"}
-          </button>
-        )}
+        {expandBtn}
         <button className="filter-btn" onClick={createGroup} title="새 그룹 만들기">
           + 그룹
         </button>
