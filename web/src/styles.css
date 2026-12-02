@@ -24339,3 +24339,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .rt-item .rt-at { font-size: 0.7rem; }
 .rt-slot { margin-top: 10px; }
 .rt-list-head { margin-bottom: 8px; }
+
+/* 여러 개 담기 (2026-12-02) */
+.my-paste { border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; margin-bottom: 10px; background: var(--panel); }
+.my-paste-in {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 7px; padding: 7px 9px; font: inherit; font-size: 0.84rem; margin-bottom: 7px;
+}

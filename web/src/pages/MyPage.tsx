@@ -135,6 +135,38 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    * 단추를 한쪽에만 붙이면 다른 쪽에서 **통째로 사라진다** — 아침에 상태 줄에 붙여
    * 한 번, 칩 줄에 붙여 또 한 번 그랬다. 조각 하나를 두 자리에 꽂는다.
    */
+  /*
+   * **여러 개를 한 번에 담기** (2026-12-02 — 벤티지가 ETF 37개를 캡처로 보냈다).
+   * 검색창에서 하나씩 담으면 서른일곱 번이다. 코드를 붙여 넣으면 한 번에 간다.
+   */
+  const [bulkPaste, setBulkPaste] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteMsg, setPasteMsg] = useState("");
+  async function runBulkPaste() {
+    const g = activeGroup === ALL ? DEFAULT_GROUP : activeGroup;
+    setPasteMsg("담는 중…");
+    try {
+      const r = await api.watchBulkAdd(g, bulkPaste);
+      setPasteMsg(
+        `「${g}」에 ${r.담음}개 담았습니다.` +
+          (r.모름.length > 0 ? ` 이름을 못 찾은 코드 ${r.모름.length}개: ${r.모름.join(" ")}` : ""),
+      );
+      setBulkPaste("");
+      await load();
+    } catch (e) {
+      setPasteMsg(e instanceof Error ? e.message : "담지 못했습니다");
+    }
+  }
+  const pasteBtn = (
+    <button
+      className={`filter-btn ${pasteOpen ? "active" : ""}`}
+      title="종목코드를 줄바꿈·쉼표·공백으로 붙여 넣으면 지금 고른 그룹에 한 번에 담습니다"
+      onClick={() => setPasteOpen((v) => !v)}
+    >
+      ⊕ 여러 개
+    </button>
+  );
+
   const expandBtn = canExpand ? (
     <button
       className={`filter-btn my-expand ${etfExpand ? "active" : ""}`}
@@ -841,6 +873,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
             ))}
           </select>
           {expandBtn}
+          {pasteBtn}
         </div>
       )}
 
@@ -968,6 +1001,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           무엇보다 이건 **그룹에 대한 단추**라 그룹 줄이 제자리다.
         */}
         {expandBtn}
+        {pasteBtn}
         <button className="filter-btn" onClick={createGroup} title="새 그룹 만들기">
           + 그룹
         </button>
@@ -1097,6 +1131,28 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
       {!loading && items.length === 0 && (
         <div className="page-note">
           관심종목이 없습니다. 시황·거래상위·알고리즘 탭에서 종목을 열고 ☆ 버튼을 눌러 추가하세요.
+        </div>
+      )}
+
+      {pasteOpen && (
+        <div className="my-paste">
+          <textarea
+            className="my-paste-in"
+            value={bulkPaste}
+            onChange={(e) => setBulkPaste(e.target.value)}
+            placeholder={`종목코드를 붙여 넣으세요 — 줄바꿈·쉼표·공백 아무거나
+예) 487240 0167A0 395270`}
+            rows={3}
+          />
+          <div className="filter-row">
+            <span className="pt-n">
+              「{activeGroup === ALL ? DEFAULT_GROUP : activeGroup}」 그룹에 담습니다 · 여섯 자리 영숫자만 읽습니다
+            </span>
+            <button className="filter-btn" onClick={() => void runBulkPaste()} disabled={!bulkPaste.trim()}>
+              담기
+            </button>
+          </div>
+          {pasteMsg && <div className="page-note">{pasteMsg}</div>}
         </div>
       )}
 

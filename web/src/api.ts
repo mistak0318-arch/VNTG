@@ -2004,6 +2004,12 @@ export const api = {
   /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
   /** 화제 솎기 — 없으면 null. 화면은 띠만 빼고 그대로 그린다 (2026-12-02) */
   newsTriage: () => getJson<{ triage: TriageResult | null }>("/api/news/triage"),
+  /** 코드를 붙여 넣어 한 번에 담기 — 줄바꿈·쉼표·공백 아무거나 (2026-12-02) */
+  watchBulkAdd: (group: string, codes: string) =>
+    postJson<{ ok: boolean; group: string; 담음: number; 모름: string[] }>("/api/watchlist/bulk-add", {
+      group,
+      codes,
+    }),
   /** ETF 펼치기 — 관심종목 그룹의 ETF 와 그 편입종목 (2026-12-02) */
   etfExpand: (group = "ETF") =>
     getJson<EtfExpand>(`/api/watchlist/etf-expand?group=${encodeURIComponent(group)}`),

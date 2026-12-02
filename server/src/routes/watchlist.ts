@@ -23,6 +23,7 @@ import {
 import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
 import { getEtfInfo } from "../etfInfo.js";
 import { alCode } from "../alCode.js";
+import { getStockIndex } from "../stockListCache.js";
 import { lastBandSync, syncScoreBands } from "../scoreBandSync.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
@@ -264,6 +265,51 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
   router.get("/", async (_req, res, next) => {
     try {
       res.json({ items: await listWatchlist() });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **여러 개를 한 번에 담기** (2026-12-02 — 벤티지: "관심종목 그룹 etf에 여기 종목들 좀
+   * 추가해줘" + 캡처 다섯 장에 ETF 37개).
+   *
+   * 지금까지는 검색창에서 **하나씩** 담는 길뿐이라 37번을 눌러야 했다. 코드를 줄바꿈·
+   * 쉼표·공백 아무렇게나 붙여 넣으면 한 번에 담는다.
+   *
+   * ⚠️ **이름은 서버가 찾는다.** 화면이 보낸 이름을 믿으면 오타가 원장에 그대로 박힌다 —
+   * 종목 목록(`getStockIndex`)에서 코드로 찾고, 없으면 코드를 이름으로 쓴다(그 줄은
+   * 응답의 `모름` 에 담아 화면이 말하게 한다).
+   *
+   * ⚠️ **ETF 코드는 숫자가 아니다** — `0167A0`·`0209D0`. 벤티지가 보낸 37개 중 **14개**가
+   * 영문이 섞여 있었다. 여섯 자리 **영숫자**로 받는다([[etf-codes-are-not-digits]]).
+   */
+  router.post("/bulk-add", async (req, res, next) => {
+    try {
+      const group = String(req.body?.group ?? "").trim() || DEFAULT_GROUP;
+      const raw = String(req.body?.codes ?? "");
+      const codes = [
+        ...new Set(
+          raw
+            .split(/[\s,;]+/)
+            .map((c) => c.trim().toUpperCase())
+            .filter((c) => /^[0-9A-Z]{6}$/.test(c)),
+        ),
+      ].slice(0, 200);
+      if (codes.length === 0) {
+        res.status(400).json({ error: "여섯 자리 종목코드를 찾지 못했습니다." });
+        return;
+      }
+      const index = await getStockIndex(client).catch(() => new Map<string, { name?: string }>());
+      const 모름: string[] = [];
+      let 담음 = 0;
+      for (const code of codes) {
+        const name = String(index.get(code)?.name ?? "").trim();
+        if (!name) 모름.push(code);
+        await addWatchItem({ code, name: name || code, addedPrice: 0, memo: "", groups: [group] });
+        담음 += 1;
+      }
+      res.json({ ok: true, group, 담음, 모름, codes });
     } catch (err) {
       next(err);
     }
