@@ -429,6 +429,25 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    * **어디까지 됐는지도 모른다.** 서버가 한 번에 받아 한 번에 쓰고, 어느 것이
    * 안 됐는지 돌려준다.
    */
+  /*
+   * **고르기도 폰에 올린다** (2026-12-02 — 벤티지: "모바일에서는 없어").
+   * 「⟲ 지금부터 다시」는 고르기를 켜야 나오는데, 그 단추가 아래 도구 줄에만 있어서
+   * 폰에서는 닿지 못했다. 오늘만 네 번째다 — 자리가 둘이면 조각 하나를 두 곳에 꽂는다.
+   */
+  const pickBtn = (
+    <button
+      className={`filter-btn ${picking ? "active" : ""}`}
+      onClick={() => {
+        setPicking((v) => !v);
+        setArranging(false);
+        setPicked(new Set());
+      }}
+      title="여러 종목을 골라 한 번에 지우거나·그룹을 바꾸거나·지금부터 다시 잽니다"
+    >
+      {picking ? "고르기 끝" : "☑ 고르기"}
+    </button>
+  );
+
   /**
    * **지금부터 다시 잰다** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋 … 지금부터
    * 재보고 싶을때가 있어서").
@@ -906,6 +925,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           </select>
           {expandBtn}
           {pasteBtn}
+          {pickBtn}
         </div>
       )}
 
