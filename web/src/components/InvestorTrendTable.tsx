@@ -36,6 +36,11 @@ import { fmtAbsNum, fmtNum, signClass, type RawRecord } from "../api";
  */
 const PERIOD_OPTIONS = [5, 10, 20, 30, 60, 120, 240];
 
+/** 한국 시각 오늘 — 키움 `dt` 와 같은 YYYYMMDD 꼴. 기기 시간대가 달라도 한국 날짜로 */
+function todayYmd(): string {
+  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+}
+
 /** ka10060(종목별투자자기관별차트요청) 확인된 필드명. 단위: 백만원 */
 interface Col {
   key: string;
@@ -285,9 +290,21 @@ export function InvestorTrendTable({
             ))}
             {visible.map((r, i) => {
               const rate = changeRate(r);
+              /*
+               * **맨 위 날짜 줄을 강조한다** (2026-12-03 — 벤티지: "오늘 칸 강조 좀 해줘 위에랑
+               * 아래랑 헷갈린다"). 합계 넷(파란 띠)과 날짜 줄이 같은 모양이라 맨 위 날짜가 합계의
+               * 다섯째 줄처럼 읽혔다. 강조색(주황)으로 갈라 색만 봐도 갈리게 한다.
+               * 꼬리표는 그날이 정말 오늘일 때만 「오늘」 — 밤·주말엔 「최근」이다(거짓말 안 하게).
+               */
+              const latest = i === 0;
+              const dt = String(r.dt ?? "");
+              const isToday = latest && dt === todayYmd();
               return (
-                <tr key={i}>
-                  <td className="sticky-col">{fmtDt(String(r.dt ?? ""))}</td>
+                <tr key={i} className={latest ? "itr-latest" : undefined}>
+                  <td className="sticky-col">
+                    {fmtDt(dt)}
+                    {latest && <span className="itr-latest-tag">{isToday ? "오늘" : "최근"}</span>}
+                  </td>
                   <td className={signClass(rate)}>
                     {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
                   </td>

@@ -11287,6 +11287,32 @@ td .ov-g-sig { display: inline-block; vertical-align: middle; }
 .itr .itr-mid { font-weight: 500; }
 .itr .itr-dim { opacity: 0.62; font-size: 0.92em; }
 
+/* ── 맨 위 날짜 줄 = 최근 거래일 (2026-12-03) ──────────────────────────
+ * 벤티지: "오늘 칸 강조 좀 해줘 위에랑 아래랑 헷갈린다". 합계 넷이 파란 띠라 같은 파랑을
+ * 쓰면 다섯째 합계로 읽힌다 — 강조색(주황)으로 갈라 색만 봐도 갈리게. 고정 칸(sticky)은
+ * 제 배경을 따로 칠해야 띠가 끊기지 않는다. 왼쪽 막대는 box-shadow 라 칸 너비가 안 바뀐다. */
+.itr tr.itr-latest td {
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  font-weight: 700;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.itr tr.itr-latest td.sticky-col {
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.itr-latest-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.32rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.45;
+  vertical-align: 1px;
+  color: var(--bg, #0d1117);
+  background: var(--accent);
+}
+
 /* 묶음 이름 줄 */
 .itr-groups th {
   font-size: 0.7rem;
