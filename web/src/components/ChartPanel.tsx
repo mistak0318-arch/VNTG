@@ -6,6 +6,7 @@ import { CandleChart, type Candle } from "./CandleChart";
 import { setPref } from "../prefs";
 import { indOn, setIndOn, useChartPrefs } from "../useChartPrefs";
 import { ChartInsights } from "./ChartInsights";
+import { OwnTrend } from "./OwnTrend";
 import { PERIOD_CONFIG, lastDays, toCandles, type Period } from "./chartCandles";
 import { useChartFullscreen } from "../useChartFullscreen";
 
@@ -752,6 +753,8 @@ export function ChartPanel({
             ownOn={ownOn && period === "day"}
             ownership={ownership}
           />
+          {/* 지분 동향을 글로 — 최근 10·20거래일 (2026-12-03 2차) */}
+          {ownOn && period === "day" && <OwnTrend ownership={ownership} candles={candles} />}
         </div>
       )}
     </>

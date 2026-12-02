@@ -440,11 +440,18 @@ type PaneKey = "vol" | "rsi" | "own";
  * 「원장 첫날보다 기관이 몇 %p 더 들고 있나」의 추정이다. 이름도 그렇게 적는다.
  */
 type OwnKey = "fgn" | "org" | "short" | "loan";
-const OWN_LINES: { key: OwnKey; pref: "ownFgn" | "ownOrg" | "ownShort" | "ownLoan"; label: string; color: string; hint: string }[] = [
-  { key: "fgn", pref: "ownFgn", label: "외국인 지분율", color: "#35c46a", hint: "거래소 공식 값(%) — 오른쪽 축" },
-  { key: "org", pref: "ownOrg", label: "기관 누적", color: "#c084fc", hint: "기관계 순매수를 종가로 주식 수로 바꿔 누적 ÷ 상장주식수(%p). 원장 첫날이 0 — 기관 지분율은 공식 일별 값이 없어 이걸로 그린다" },
-  { key: "short", pref: "ownShort", label: "공매도 비중", color: "#ff7a59", hint: "그날 거래대금 중 공매도 비중(%)" },
-  { key: "loan", pref: "ownLoan", label: "대차잔고", color: "#4fd1c5", hint: "대차잔고 ÷ 상장주식수(%) — 빌려 간 주식. 늘면 공매도 대기 물량이 쌓이는 중" },
+/*
+ * 색·이름 (2026-12-03 2차 — 벤티지 폰 화면: "너무 겹쳐 보이고 선이 두꺼워 … 선 색깔도 비슷한 게 있어서").
+ *
+ * 처음 색은 대차(청록)가 외국인(초록)과, 공매도(주황)가 오름 빨강과 붙어 있었다. 색상환에서
+ * **서로 멀리** 둔다 — 초록 · 보라 · 노랑 · 파랑. 칩 이름도 폰에서 한 줄에 들게 짧게(`short`),
+ * 긴 이름은 누르기 전 설명(title)에 둔다.
+ */
+const OWN_LINES: { key: OwnKey; pref: "ownFgn" | "ownOrg" | "ownShort" | "ownLoan"; label: string; short: string; color: string; hint: string }[] = [
+  { key: "fgn", pref: "ownFgn", label: "외국인 지분율", short: "외인", color: "#35c46a", hint: "거래소 공식 값(%) — 오른쪽 축" },
+  { key: "org", pref: "ownOrg", label: "기관 누적 순매수", short: "기관", color: "#c084fc", hint: "기관계 순매수를 종가로 주식 수로 바꿔 누적 ÷ 상장주식수(%p). 원장 첫날이 0 — 기관 지분율은 공식 일별 값이 없어 이걸로 그린다" },
+  { key: "short", pref: "ownShort", label: "공매도 비중 (5일 평균)", short: "공매도", color: "#f5c542", hint: "거래대금 중 공매도 비중(%)의 5일 평균 — 하루 값은 날마다 크게 튀어 흐름이 안 보인다" },
+  { key: "loan", pref: "ownLoan", label: "대차잔고", short: "대차", color: "#60a5fa", hint: "대차잔고 ÷ 상장주식수(%) — 빌려 간 주식. 늘면 공매도 대기 물량이 쌓이는 중" },
 ];
 function savedPanes(): Partial<Record<PaneKey, number>> {
   try {
@@ -1367,7 +1374,8 @@ export function CandleChart({
         const onAxis = ln.key === "fgn";
         const s = ownChart.addLineSeries({
           color: ln.color,
-          lineWidth: 2,
+          /* 1px — 2px 는 폰에서 넷이 뭉쳐 한 덩어리로 보였다 (2026-12-03 2차) */
+          lineWidth: 1,
           priceLineVisible: false,
           /* 오른쪽 축은 외국인 지분율(공식 %)만 — 나머지는 숨은 제 눈금이라 값표를 달면 남의 축 위에 앉는다 */
           lastValueVisible: onAxis,
@@ -1375,7 +1383,13 @@ export function CandleChart({
           priceFormat: { type: "price", precision: 2, minMove: 0.01 },
           visible: prefsRef.current[ln.pref],
         });
-        s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.12 } });
+        /*
+         * **위·아래로 나눈다** (2026-12-03 2차 — "너무 겹쳐 보이고"). 넷이 저마다 칸 전체로 늘어나니
+         * 계속 엉켰다. 외인·기관(누가 들고 있나)은 위쪽, 공매도·대차(누가 빌려 파나)는 아래쪽 —
+         * 뜻으로도 묶이고 덜 엉킨다. 위는 칩 한 줄 자리를 비운다.
+         */
+        const upper = ln.key === "fgn" || ln.key === "org";
+        s.priceScale().applyOptions({ scaleMargins: upper ? { top: 0.2, bottom: 0.46 } : { top: 0.58, bottom: 0.06 } });
         ownSerRef.current[ln.key] = s;
       }
     } else {
@@ -2206,12 +2220,19 @@ export function CandleChart({
     const shares = ownership?.shares ?? null;
     const out: Record<OwnKey, ({ time: Time; value: number } | { time: Time })[]> = { fgn: [], org: [], short: [], loan: [] };
     let cum: number | null = null; // 기관 누적 주식 수 — 원장 첫날부터
+    /* 공매도는 5일 평균 — 하루 값은 톱니처럼 튀어 다른 선을 다 덮었다 (2026-12-03 2차) */
+    const shortWin: number[] = [];
     for (const b of candles) {
       const day = timeValue(b.time);
       const push = (k: OwnKey, v: number | null | undefined) =>
         out[k].push(v === null || v === undefined || !Number.isFinite(v) ? { time: b.time } : { time: b.time, value: Math.round(v * 1000) / 1000 });
       push("fgn", fgn.get(day));
-      push("short", short.get(day));
+      const sv = short.get(day);
+      if (sv !== undefined && Number.isFinite(sv)) {
+        shortWin.push(sv);
+        if (shortWin.length > 5) shortWin.shift();
+      }
+      push("short", sv === undefined || shortWin.length < 3 ? null : shortWin.reduce((a, x) => a + x, 0) / shortWin.length);
       const ln = loan.get(day);
       push("loan", ln === undefined ? null : shares ? (ln / shares) * 100 : ln);
       const o = org.get(day);
@@ -2560,7 +2581,7 @@ export function CandleChart({
                       onClick={() => setBasePrefs({ ...basePrefs, [ln.pref]: !on })}
                     >
                       <i style={{ background: ln.color }} />
-                      {ln.label} <b>{on ? ownNow[ln.key] ?? "…" : ""}</b>
+                      {ln.short} <b>{on ? ownNow[ln.key] ?? "…" : ""}</b>
                     </button>
                   );
                 })}
