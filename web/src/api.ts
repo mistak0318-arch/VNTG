@@ -2583,9 +2583,15 @@ export const api = {
     ),
   apiKeys: () =>
     getJson<{ keys: { name: string; configured: boolean }[]; isMock: boolean }>("/api/settings/keys"),
-  news: (q: string, opts: { scope?: "major" | "all"; display?: number } = {}) =>
-    getJson<{ items: NewsItem[]; counts: { major: number; all: number } }>(
-      `/api/feed/news?q=${encodeURIComponent(q)}&display=${opts.display ?? 30}&scope=${opts.scope ?? "major"}`,
+  /** `days` 를 주면 그 기간을 덮을 때까지 받는다(최대 1,000건) — 2026-12-03 */
+  news: (q: string, opts: { scope?: "major" | "all"; display?: number; days?: number } = {}) =>
+    getJson<{
+      items: NewsItem[];
+      counts: { major: number; all: number };
+      /** 기간을 줬을 때만. `capped` 면 네이버 상한에 걸려 `oldest` 까지만 덮었다 */
+      span?: { days: number; capped: boolean; oldest: string | null } | null;
+    }>(
+      `/api/feed/news?q=${encodeURIComponent(q)}&display=${opts.display ?? (opts.days ? 1000 : 30)}&scope=${opts.scope ?? "major"}${opts.days ? `&days=${opts.days}` : ""}`,
     ),
   publishedReport: (date?: string, edition?: string) => {
     const q = new URLSearchParams();

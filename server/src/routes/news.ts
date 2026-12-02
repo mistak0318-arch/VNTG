@@ -6,7 +6,7 @@ import { getFinance } from "../dartFinance.js";
 import { estimatePerform } from "../estimatePerform.js";
 import { quarterFinance } from "../quarterFinance.js";
 import { peekSnapshot } from "../marketSnapshot.js";
-import { breakingNews, getDisclosures, newsCounts, searchNews, sectorNews } from "../newsDisclosure.js";
+import { breakingNews, fetchNewsSpan, getDisclosures, newsCounts, searchNews, sectorNews } from "../newsDisclosure.js";
 import { mainNews, naverNews, type NaverCat } from "../naverMainNews.js";
 import { newsBody, newsLeads, newsThumbs } from "../newsLead.js";
 import { activeMeasures, collectorStatus, kstDate, recentNotices } from "../krxNotices.js";
@@ -103,14 +103,25 @@ export function createNewsRouter(client: KiwoomClient): Router {
         res.status(400).json({ error: "검색어(q)가 필요합니다." });
         return;
       }
-      const limit = Math.min(Number(req.query.display) || 30, 100);
+      /*
+       * 기간 (2026-12-03) — 0·없음이면 예전 그대로(최신 100건 한 장). 1~30일이면 그 기간을 덮을
+       * 때까지 받고, 목록도 그 기간 것을 다 준다(최대 1,000건 — 네이버 상한).
+       */
+      const daysRaw = Number(req.query.days);
+      const days = Number.isFinite(daysRaw) && daysRaw > 0 ? Math.min(30, daysRaw) : 0;
+      const limit = Math.min(Number(req.query.display) || 30, days ? 1000 : 100);
       // scope=all 이면 전체, 기본은 주요 언론사만
       const majorOnly = req.query.scope !== "all";
-      const [items, counts] = await Promise.all([
-        searchNews(q, { majorOnly, limit }),
-        newsCounts(q),
+      const [items, counts, span] = await Promise.all([
+        searchNews(q, { majorOnly, limit, days }),
+        newsCounts(q, days),
+        days ? fetchNewsSpan(q, days) : Promise.resolve(null),
       ]);
-      res.json({ items, counts });
+      /* 상한에 걸려 기간을 다 못 덮었으면 어디까지 덮었나 — 화면이 숨기지 않고 적는다 */
+      const oldest = span?.capped
+        ? span.items.reduce<string | null>((m, i) => (i.publishedAt && (!m || i.publishedAt < m) ? i.publishedAt : m), null)
+        : null;
+      res.json({ items, counts, span: span ? { days, capped: span.capped, oldest } : null });
     } catch (err) {
       next(err);
     }

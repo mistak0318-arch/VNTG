@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 /* 텔레그램 목록은 조회순위 시트가 쓰던 것을 그대로 — 두 군데서 그리면 갈린다 (2026-11-30) */
 import { BuzzTgList } from "./BuzzSheet";
-import { useBuzzDays } from "./BuzzBadge";
 import { api, type BuzzDetail, type DisclosureItem, type NewsItem, type KrxNotice, type KrxNoticeKind, KRX_KIND_LABEL, krxViewerUrl, type NoticeCategory, NOTICE_CATEGORY_LABEL, noticeCategory } from "../api";
 
 /**
@@ -25,10 +24,63 @@ function fmtYmd(ymd: string): string {
   return `${ymd.slice(4, 6)}/${ymd.slice(6, 8)}`;
 }
 
+/*
+ * ── 기간 (2026-12-03) ──
+ *
+ * 벤티지: "뉴스랑 텔레그램 보는 이 메뉴에서 기간 설정 좀 할 수 있게 해줘. 텔레는 24시간 한정이네."
+ *
+ * 텔레그램은 여태 버즈 배지와 **공용 설정**(`useBuzzDays`, 기본 1일)을 따라가서 이 화면에선 바꿀
+ * 길이 없었다. 뉴스는 기간이라는 게 아예 없고 「최신 100건」이었다. 둘이 **같은 값**을 쓰게 해서
+ * 탭을 오가도 기간이 그대로다. 마지막에 고른 것을 기기에 남긴다(보드·뉴스 메뉴도 같은 값).
+ */
+const ND_DAYS_KEY = "vntg.nd.days";
+const ND_DAYS = [1, 3, 7, 30] as const;
+const ND_DAYS_EVENT = "vntg-nd-days";
+function readNdDays(): number {
+  try {
+    const v = Number(localStorage.getItem(ND_DAYS_KEY));
+    return (ND_DAYS as readonly number[]).includes(v) ? v : 7;
+  } catch {
+    return 7;
+  }
+}
+function useNdDays(): [number, (d: number) => void] {
+  const [days, setDays] = useState(readNdDays);
+  useEffect(() => {
+    const sync = () => setDays(readNdDays());
+    window.addEventListener(ND_DAYS_EVENT, sync);
+    return () => window.removeEventListener(ND_DAYS_EVENT, sync);
+  }, []);
+  const set = (d: number) => {
+    try {
+      localStorage.setItem(ND_DAYS_KEY, String(d));
+    } catch {
+      /* 못 적어도 이번 화면엔 적용된다 */
+    }
+    setDays(d);
+    window.dispatchEvent(new CustomEvent(ND_DAYS_EVENT));
+  };
+  return [days, set];
+}
+const daysLabel = (d: number) => (d === 1 ? "24시간" : `${d}일`);
+function DaysRow({ days, onPick }: { days: number; onPick: (d: number) => void }) {
+  return (
+    <div className="filter-row nd-days" role="group" aria-label="기간">
+      {ND_DAYS.map((d) => (
+        <button key={d} type="button" className={`filter-btn ${days === d ? "active" : ""}`} onClick={() => onPick(d)}>
+          {daysLabel(d)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 세대 — 바뀌면 다시 받는다 */ gen?: number }) {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [counts, setCounts] = useState<{ major: number; all: number } | null>(null);
   const [scope, setScope] = useState<"major" | "all">("major");
+  const [days, setDays] = useNdDays();
+  const [span, setSpan] = useState<{ capped: boolean; oldest: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /*
@@ -62,11 +114,12 @@ export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 �
     setLoading(true);
     setError(null);
     api
-      .news(asked, { scope })
+      .news(asked, { scope, days })
       .then((res) => {
         if (cancelled) return;
         setItems(res.items);
         setCounts(res.counts);
+        setSpan(res.span ?? null);
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -77,7 +130,7 @@ export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 �
     return () => {
       cancelled = true;
     };
-  }, [asked, query, scope, gen]);
+  }, [asked, query, scope, gen, days]);
 
   // 필터 토글은 로딩 중에도 계속 보여야 화면이 덜컹거리지 않는다
   const filterRow = (
@@ -96,7 +149,15 @@ export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 �
 
   return (
     <div>
+      <DaysRow days={days} onPick={setDays} />
       {filterRow}
+      {/* 네이버 상한(1,000건)에 걸려 기간을 다 못 덮었으면 숨기지 않고 적는다 */}
+      {span?.capped && (
+        <div className="table-note">
+          기사가 많아 최신 1,000건까지만 받았습니다 —{" "}
+          <b>{span.oldest ? fmtDateTime(span.oldest) : "?"}</b> 이후만 보입니다.
+        </div>
+      )}
       {/* 종목에 말을 덧붙여 좁힌다 — 보드에서 뉴스를 띄워 두고 파고들 때 쓴다 */}
       <input
         className="search-input news-extra"
@@ -113,7 +174,9 @@ export function NewsList({ query, gen = 0 }: { query: string; /** 새로고침 �
       {error && <div className="error-banner">{error}</div>}
       {!loading && !error && items.length === 0 && (
         <div className="empty">
-          {scope === "major" ? "주요 언론사 기사가 없습니다. '전체'로 바꿔보세요." : "관련 뉴스가 없습니다."}
+          {scope === "major"
+            ? `${daysLabel(days)} 안에 주요 언론사 기사가 없습니다. '전체'로 바꾸거나 기간을 늘려 보세요.`
+            : `${daysLabel(days)} 안에 관련 뉴스가 없습니다. 기간을 늘려 보세요.`}
         </div>
       )}
       {!loading && !error && items.length > 0 && (
@@ -310,11 +373,12 @@ export function NewsDisclosurePanel({ code, name }: { code: string; name: string
 /**
  * 이 종목을 말한 **채널 글** — 조회순위 시트와 **같은 목록**을 그린다.
  *
- * 되짚는 기간은 사람이 정해 둔 값(`useBuzzDays`)을 그대로 쓴다 — 버즈 배지·시트와 같은
- * 눈금이라야 「시트에선 다섯 건인데 여기선 두 건」 같은 일이 안 생긴다.
+ * ~~되짚는 기간은 사람이 정해 둔 값(`useBuzzDays`)을 그대로 쓴다~~ → 2026-12-03 부터 **이 화면의
+ * 기간 칩**을 따른다(뉴스와 같은 값). 벤티지: "텔레는 24시간 한정이네" — 버즈 배지 설정(기본 1일)을
+ * 따라가니 여기서는 바꿀 길이 없었다. 서버는 창고(파일)에서 최대 30일까지 읽는다 — 텔레그램 호출 0.
  */
 function StockTelegram({ code, gen }: { code: string; gen: number }) {
-  const days = useBuzzDays();
+  const [days, setDays] = useNdDays();
   const [data, setData] = useState<BuzzDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -332,17 +396,18 @@ function StockTelegram({ code, gen }: { code: string; gen: number }) {
     };
   }, [code, days, gen]);
 
-  if (error) return <div className="error">{error}</div>;
-  if (!data) return <div className="empty">채널 글 불러오는 중…</div>;
   return (
     <div>
-      {data.words.length > 0 && (
+      <DaysRow days={days} onPick={setDays} />
+      {error && <div className="error">{error}</div>}
+      {!error && !data && <div className="empty">채널 글 불러오는 중…</div>}
+      {data && data.words.length > 0 && (
         <div className="table-note">
-          「{data.words.join("」「")}」 가 들어간 글을 <b>{days === 1 ? "24시간" : `${days}일`}</b> 안에서
-          찾았습니다.
+          「{data.words.join("」「")}」 가 들어간 글을 <b>{daysLabel(days)}</b> 안에서 찾았습니다
+          {data.tg.length >= 150 ? " — 많아서 최신 150건만 보입니다" : ""}.
         </div>
       )}
-      <BuzzTgList rows={data.tg} days={days} />
+      {data && <BuzzTgList rows={data.tg} days={days} />}
     </div>
   );
 }

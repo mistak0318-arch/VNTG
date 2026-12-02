@@ -180,6 +180,11 @@ export interface NewsOptions {
   majorOnly?: boolean;
   /** 반환 건수 */
   limit?: number;
+  /**
+   * **며칠 안의 기사만** (2026-12-03 — 벤티지: "기간 설정 좀 할 수 있게 해줘"). 0·없음이면 예전처럼
+   * 최신 100건 한 장. 주면 그 기간을 덮을 때까지 다음 장을 받는다(`fetchNewsSpan`).
+   */
+  days?: number;
 }
 
 /**
@@ -189,14 +194,62 @@ export interface NewsOptions {
 async function fetchNewsRaw(query: string): Promise<NewsItem[]> {
   const hit = newsCache.get(query);
   if (hit && Date.now() - hit.at < NEWS_TTL_MS) return hit.data;
+  const items = await fetchNewsPage(query, 1);
+  newsCache.set(query, { data: items, at: Date.now() });
+  return items;
+}
 
+/**
+ * **기간을 덮을 때까지 다음 장을 받는다** (2026-12-03).
+ *
+ * 네이버 뉴스 검색은 날짜를 못 받고 「최신순 100건씩」만 준다. 기사가 적은 종목은 100건이
+ * 몇 주를 덮지만, 큰 종목은 하루치도 안 된다 — 「7일」을 골랐는데 반나절만 보이면 거짓말이다.
+ * 그래서 가장 오래된 기사가 기간 밖으로 나갈 때까지 100건씩 더 받는다. 네이버 상한(start ≤ 1000)에
+ * 걸려 못 덮으면 `capped` 로 말한다 — 화면이 「여기까지만 덮었다」를 적는다.
+ * 같은 질문·기간은 5분 캐시라 주요/전체 토글이나 탭 오가기로 호출이 늘지 않는다.
+ */
+const spanCache = new Map<string, { data: { items: NewsItem[]; capped: boolean }; at: number }>();
+const MAX_NEWS_PAGES = 10;
+
+export async function fetchNewsSpan(query: string, days: number): Promise<{ items: NewsItem[]; capped: boolean }> {
+  const key = `${query}|${days}`;
+  const hit = spanCache.get(key);
+  if (hit && Date.now() - hit.at < NEWS_TTL_MS) return hit.data;
+  const cutoff = Date.now() - days * 86_400_000;
+  const items: NewsItem[] = [];
+  let capped = true;
+  for (let page = 0; page < MAX_NEWS_PAGES; page++) {
+    const got = await fetchNewsPage(query, 1 + page * 100);
+    items.push(...got);
+    const oldest = Math.min(...got.map((g) => (g.publishedAt ? Date.parse(g.publishedAt) : Infinity)));
+    if (got.length < 100 || oldest < cutoff) {
+      capped = false;
+      break;
+    }
+  }
+  const data = { items, capped };
+  spanCache.set(key, { data, at: Date.now() });
+  if (spanCache.size > 200) spanCache.clear();
+  return data;
+}
+
+/** 기간 안의 것만 — `days` 가 없으면 받은 그대로 */
+async function newsPool(query: string, days?: number): Promise<NewsItem[]> {
+  if (!days || days <= 0) return fetchNewsRaw(query);
+  const cutoff = Date.now() - days * 86_400_000;
+  const { items } = await fetchNewsSpan(query, days);
+  return items.filter((i) => i.publishedAt && Date.parse(i.publishedAt) >= cutoff);
+}
+
+/** 네이버 뉴스 한 장(최대 100건) */
+async function fetchNewsPage(query: string, start: number): Promise<NewsItem[]> {
   const id = process.env.NAVER_CLIENT_ID;
   const secret = process.env.NAVER_CLIENT_SECRET;
   if (!id || !secret) {
     throw new Error("NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 환경변수가 설정되지 않았습니다.");
   }
 
-  const url = `${NAVER_NEWS_URL}?query=${encodeURIComponent(query)}&display=100&sort=date`;
+  const url = `${NAVER_NEWS_URL}?query=${encodeURIComponent(query)}&display=100&start=${start}&sort=date`;
   const res = await fetch(url, {
     headers: { "X-NCP-APIGW-API-KEY-ID": id, "X-NCP-APIGW-API-KEY": secret },
   });
@@ -218,14 +271,12 @@ async function fetchNewsRaw(query: string): Promise<NewsItem[]> {
       summary: stripTags(it.description ?? ""),
     };
   });
-
-  newsCache.set(query, { data: items, at: Date.now() });
   return items;
 }
 
 export async function searchNews(query: string, opts: NewsOptions = {}): Promise<NewsItem[]> {
-  const { majorOnly = true, limit = 30 } = opts;
-  const raw = await fetchNewsRaw(query);
+  const { majorOnly = true, limit = 30, days } = opts;
+  const raw = await newsPool(query, days);
 
   const seen = new Set<string>();
   const out: NewsItem[] = [];
@@ -242,8 +293,8 @@ export async function searchNews(query: string, opts: NewsOptions = {}): Promise
 }
 
 /** 주요 언론사 필터를 켰을 때 몇 건이 걸러졌는지 UI에 알려주기 위한 집계 */
-export async function newsCounts(query: string): Promise<{ major: number; all: number }> {
-  const raw = (await fetchNewsRaw(query)).filter((i) => !isSpamTitle(i.title));
+export async function newsCounts(query: string, days?: number): Promise<{ major: number; all: number }> {
+  const raw = (await newsPool(query, days)).filter((i) => !isSpamTitle(i.title));
   const seen = new Set<string>();
   let major = 0;
   let all = 0;
