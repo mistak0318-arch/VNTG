@@ -486,8 +486,30 @@ startClosesScheduler(client);
 startBacktestGridScheduler(client);
 startLeaderScanScheduler(client);
 startCloseBetScheduler(client);
-/* 장 시간에 알아서 붙어 거래원·프로그램매매를 쌓는다 — 화면을 안 봐도 */
-startRealtimeScheduler(client);
+/*
+ * 장 시간에 알아서 붙어 거래원·프로그램매매를 쌓는다 — 화면을 안 봐도.
+ *
+ * ## ⚠️ 개발 PC 에서는 끈다 (2026-12-02 — 벤티지: "미니PC가 소켓을 다 해야지.
+ * 메인 PC가 갖고 있을 필요가 없는 거 아닌가?")
+ *
+ * 맞는 말이고, 한도보다 더 나쁜 것이 있다 — **키움 토큰은 하나다.** 개발 PC 서버가
+ * 뜨면서 토큰을 새로 받으면 **미니PC 의 소켓이 끊긴다**. 나눠 쓰는 게 아니라
+ * 빼앗는 것이다. 메인 PC 는 소켓을 가질 이유가 없다: 화면은 미니PC 의 API 를
+ * 보면 된다(`web/run-dev-remote.cmd`).
+ *
+ * 기본값은 **건드리지 않았다** — 미니PC 에는 이 변수가 없으므로 지금까지와 똑같이
+ * 붙는다(실시간이 밤에 끊기면 배포 확인이 깨진다). 끄는 쪽만 만들어 개발용
+ * `server/run-dev.cmd` 에 박아 둔다.
+ *
+ * ⚠️ 이것은 **소켓만** 막는다. 배경 스케줄러 서른 몇 개는 그대로 돌며 조회를 쓴다.
+ * 로컬 백엔드를 띄우는 한 조회 한도는 여전히 나눠 쓰는 셈이니, 화면만 볼 때는
+ * 로컬 백엔드를 **아예 띄우지 않는 것**이 답이다.
+ */
+if (process.env.VNTG_NO_REALTIME === "1") {
+  console.log("실시간: VNTG_NO_REALTIME=1 — 소켓을 붙이지 않습니다 (개발 PC)");
+} else {
+  startRealtimeScheduler(client);
+}
 
 /*
  * 상태 파일 (2026-09-09) — 배포 공유 폴더에 30초마다. 자격증명 없이 밖에서 상태를 보는 길이다.

@@ -2,23 +2,23 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "server",
-      "runtimeExecutable": "server\\run-dev.cmd",
+      "name": "web (mini PC API) -- USE THIS",
+      "runtimeExecutable": "web\\run-dev-remote.cmd",
       "runtimeArgs": [],
-      "port": 4000,
-      "url": "http://localhost:4000/"
+      "port": 5173
     },
     {
-      "name": "web",
+      "name": "web + local backend (only when changing server code)",
       "runtimeExecutable": "web\\run-dev.cmd",
       "runtimeArgs": [],
       "port": 5173
     },
     {
-      "name": "web (mini PC API)",
-      "runtimeExecutable": "web\\run-dev-remote.cmd",
+      "name": "server (local backend -- shares the Kiwoom quota)",
+      "runtimeExecutable": "server\\run-dev.cmd",
       "runtimeArgs": [],
-      "port": 5173
+      "port": 4000,
+      "url": "http://localhost:4000/"
     }
   ]
 }
