@@ -24366,7 +24366,8 @@ tr.gv-strong td:first-child { color: var(--text); }
  */
 .etx-fab {
   position: fixed;
-  right: 1rem;
+  /* 가장자리 안전영역 — 폰의 둥근 모서리·제스처 띠에 걸리면 반쯤 잘린다 */
+  right: max(1rem, env(safe-area-inset-right));
   bottom: calc(1rem + 4.2rem);
   z-index: 59;
   width: 2.9rem;
@@ -24386,7 +24387,14 @@ tr.gv-strong td:first-child { color: var(--text); }
   cursor: pointer;
 }
 .etx-fab:hover { background: var(--panel); }
-.etx-fab:disabled { cursor: default; opacity: 0.75; }
+/*
+ * 받는 중을 `disabled` 로 표시하지 않는다 — 그러면 포인터 이벤트가 끊겨 **끄는 것까지**
+ * 막힌다. 누르는 쪽은 컴포넌트가 무시하고, 보이는 쪽은 이 규칙이 맡는다.
+ */
+.etx-fab[aria-busy="true"] { cursor: default; }
+/* 끌어 옮기기 (2026-12-02) — 끄는 동안 스크롤에 손가락을 뺏기지 않게 */
+.etx-fab { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.etx-fab.dragging { opacity: 1; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); cursor: grabbing; animation: none; }
 /* 받는 중에는 돈다 — 위 바에서 「받는 중…」 글자가 사라졌으므로 이게 유일한 신호다 */
 .etx-fab.busy { animation: etx-spin 0.9s linear infinite; }
 @keyframes etx-spin { to { transform: rotate(360deg); } }

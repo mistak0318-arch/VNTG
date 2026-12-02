@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, fmtNum, type EtfExpand } from "../api";
 import { WatchStar } from "../useWatchedCodes";
+import { useFabDrag } from "../useFabDrag";
 
 /**
  * **ETF 펼치기** (2026-12-02 — 벤티지: "관심종목에 etf 펼치기 … etf 추가하면 etf 편입
@@ -56,6 +58,17 @@ export function EtfExpandView({
     load();
   }, [load]);
 
+  /*
+   * 끌어 옮기기 — **아래 `if` 들보다 위에 있어야 한다.** 훅은 렌더마다 같은 수로 불려야
+   * 하는데, 빈 그룹이면 아래에서 일찍 돌아가 버린다.
+   *
+   * 받는 중에는 눌러도 아무 일도 안 하게 막는다 — `disabled` 로 막으면 **끄는 것까지**
+   * 막힌다(포인터 이벤트가 안 온다).
+   */
+  const fab = useFabDrag("vntg.etx.fabPos", () => {
+    if (!busy) load();
+  });
+
   if (err) return <div className="error-banner">펼치지 못했습니다 — {err}</div>;
   if (!d) return <div className="empty">ETF 구성종목을 받는 중…</div>;
   if (d.etfs.length === 0) {
@@ -89,19 +102,51 @@ export function EtfExpandView({
         둔다**(2026-09-03). 그래서 한 칸 위에 쌓는다 — 자세한 좌표는 `.etx-fab` 주석에.
 
         `z-index` 는 시스(60)보다 **아래인 59** — 시스 패널이 열리면 그쪽이 덮어야 한다.
-        포털은 쓰지 않는다. 이 화면은 `.sheet` 안이 아니라 `container-type` 에 갇히지
-        않는다(2026-11-30 에 당한 것은 시트 쪽이었다).
+
+        ## 포털로 내보낸다 (2026-12-02 두 번째 — 벤티지: "잘린다")
+
+        폰에서 **단추의 오른쪽 절반이 화면 밖으로 나갔다.** `right: 1rem` 인데 가장자리에
+        걸렸다는 것은 `position: fixed` 가 뷰포트가 아니라 **어느 조상을 기준으로 잡혔다**는
+        뜻이다 — 11/30 에 시트에서 당한 것과 같은 종류다(`container-type`·`transform`·
+        `contain`·`filter` 중 무엇이든 조상에 있으면 fixed 를 가둔다).
+
+        데스크톱 에뮬레이터에서는 재현되지 않아 범인을 못 짚었다. 그래서 **범인을 찾는
+        대신 갇힐 자리를 없앴다** — `body` 로 내보내면 어떤 조상이 무엇을 걸든 상관없다.
+
+        ## 끌어서 옮긴다
+
+        자리를 `localStorage` 에 **비율로** 적는다(`useFabDrag`). 겹치거나 가리는 자리는
+        벤티지가 직접 옮긴다 — 시스도 2026-09-03 에 같은 이유로 그렇게 했다.
       */}
-      <button
-        type="button"
-        className={`etx-fab${busy ? " busy" : ""}`}
-        onClick={load}
-        disabled={busy}
-        title={busy ? "받는 중…" : "ETF 구성종목·시세 새로고침"}
-        aria-label="ETF 구성종목 새로고침"
-      >
-        ↻
-      </button>
+      {createPortal(
+        <button
+          ref={fab.ref}
+          type="button"
+          className={`etx-fab${busy ? " busy" : ""}${fab.dragging ? " dragging" : ""}`}
+          style={fab.style}
+          {...fab.handlers}
+          /*
+           * 끌고 난 직후의 `click` 은 `useFabDrag` 가 걸러 낸다 — 여기선 받지 않는다.
+           *
+           * **길게 누르기(폰)·우클릭(PC)으로 제자리로.** 훅이 어차피 컨텍스트 메뉴를
+           * 막고 있으므로 그 자리를 쓴다. 더블탭은 폰에서 확대 제스처와 싸운다.
+           */
+          onContextMenu={(e) => {
+            e.preventDefault();
+            if (fab.moved) fab.reset();
+          }}
+          aria-busy={busy}
+          title={
+            busy
+              ? "받는 중…"
+              : `ETF 구성종목·시세 새로고침 (끌어서 옮길 수 있다${fab.moved ? " · 길게 눌러 제자리로" : ""})`
+          }
+          aria-label="ETF 구성종목 새로고침"
+        >
+          ↻
+        </button>,
+        document.body,
+      )}
 
       {d.etfs.map((e) => (
         <section key={e.code} className="etx-blk">
