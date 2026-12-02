@@ -100,6 +100,22 @@ export function EtfExpandView({
 
           {e.error && <div className="page-note etx-err">{e.error}</div>}
 
+          {/*
+            **값이 없는 줄은 왜 없는지 말한다** (2026-12-02 — 벤티지: "등락률이 어떤 건
+            나오고 어떤건 안나오고"). 「RISE …채권혼합50」의 국고채·통안채가 전부 `-` 였다.
+            버그가 아니라 **우리가 주식 시세만 받는다**는 뜻인데, 그냥 `-` 만 넷 떠 있으면
+            고장으로 보인다. 몇 줄이 그런지 세어 적는다.
+          */}
+          {(() => {
+            const none = e.items.filter((c) => c.price === null).length;
+            return none > 0 ? (
+              <div className="table-note etx-none">
+                {none}종목은 값이 비어 있습니다 — <b>채권·현금성 자산</b>입니다. 우리는 주식
+                시세만 받으므로 이 줄들은 현재가·등락률이 없습니다.
+              </div>
+            ) : null;
+          })()}
+
           {e.items.length > 0 && (
             <table className="data-table etx-table">
               <thead>

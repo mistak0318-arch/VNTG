@@ -22,6 +22,7 @@ import {
 } from "../watchlist.js";
 import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
 import { getEtfInfo } from "../etfInfo.js";
+import { alCode } from "../alCode.js";
 import { lastBandSync, syncScoreBands } from "../scoreBandSync.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
@@ -126,8 +127,14 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
       /* 시세는 **한 자루에** — ETF 자신과 구성종목을 같이 담아 묶음으로 부른다 */
       const wanted = new Set<string>();
       for (const { item, info } of infos) {
-        if (/^\d{6}$/.test(item.code)) wanted.add(item.code);
-        for (const c of info?.constituents ?? []) if (/^\d{6}$/.test(c.code)) wanted.add(c.code);
+        /*
+         * ⚠️ **ETF 코드는 숫자가 아니다** — `0091P0` 처럼 영문이 섞인다.
+         * `^\d{6}$` 로 거르면 그 ETF 가 **조용히 시세 없이** 뜬다 (2026-12-02 — 벤티지:
+         * "각 etf의 등락률이 안보이는게 있잖아". 노란 띠에 등락률이 빠진 게 그것이었다).
+         * 같은 함정에 **네 번째**다(`etf-codes-are-not-digits`). 여섯 자리 **영숫자**로 받는다.
+         */
+        if (/^[0-9A-Z]{6}$/i.test(item.code)) wanted.add(item.code);
+        for (const c of info?.constituents ?? []) if (/^[0-9A-Z]{6}$/i.test(c.code)) wanted.add(c.code);
       }
       const codes = [...wanted];
       const num = (v: unknown) => {
@@ -138,7 +145,11 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
       for (let i = 0; i < codes.length; i += 50) {
         const part = codes.slice(i, i + 50);
         const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10095", {
-          stk_cd: part.map((c) => `${c}_AL`).join("|"),
+          /*
+           * `_AL`(KRX+NXT 통합)은 **숫자 6자리에만** 붙는다 — `alCode` 가 그 규칙을 들고
+           * 있다. 손으로 붙이면 `0091P0_AL` 이 되어 조회가 통째로 깨진다.
+           */
+          stk_cd: part.map((c) => alCode(c)).join("|"),
         });
         for (const r of (data.atn_stk_infr ?? []) as Record<string, unknown>[]) {
           const code = String(r.stk_cd ?? "").replace(/_(AL|NX)$/i, "");
