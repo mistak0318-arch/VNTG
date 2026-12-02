@@ -4,7 +4,7 @@ import { deployOutDir } from "./healthFile.js";
 import { newsFeed, type FeedItem } from "./newsFeed.js";
 import { sessionOf } from "./marketHours.js";
 import { evaluateBuzz } from "./buzzRadar.js";
-import { listWatchlist, isDivider, SUPER_GROUP, CROSS_GROUP, BAND_GROUPS } from "./watchlist.js";
+import { listWatchlist, isDivider, SUPER_GROUP, CROSS_GROUP, FROM_SIGNAL_GROUP } from "./watchlist.js";
 import { logTriage, writeAskReview, readReview } from "./triageLog.js";
 
 /**
@@ -168,7 +168,8 @@ async function mine(): Promise<{ list: MineEntry[]; match: (text: string) => Min
   } catch {
     /* 관심종목을 못 읽어도 나머지는 그대로 간다 */
   }
-  const signalGroups = new Set<string>([SUPER_GROUP, CROSS_GROUP, ...BAND_GROUPS]);
+  /* 점수대 넷은 2026-12-03 에 「신호등」 한 그룹으로 이사했다 — 갈래는 그대로 신호등 */
+  const signalGroups = new Set<string>([SUPER_GROUP, CROSS_GROUP, FROM_SIGNAL_GROUP]);
   const seen = new Set<string>();
   const list: MineEntry[] = [];
   for (const kind of MINE_ORDER) {

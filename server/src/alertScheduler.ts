@@ -12,7 +12,7 @@ import { pruneStopWatch, runStopWatch } from "./stopWatch.js";
 import { getActiveSuper } from "./superSignal.js";
 import { hasDedicatedChannel, sendTelegram } from "./telegram.js";
 import { pushNotice, stockLink } from "./notifyCenter.js";
-import { BAND_GROUPS, listWatchlist } from "./watchlist.js";
+import { FROM_SIGNAL_GROUP, listWatchlist } from "./watchlist.js";
 
 /**
  * 관심종목 시그널 스케줄러.
@@ -44,8 +44,12 @@ export async function alertTargets(): Promise<{ code: string; name: string; adde
     .filter((w) => {
       if (cfg.scanBands) return true;
       const groups = w.groups ?? [];
-      /* 점수대 그룹에만 든 종목은 뺀다. 내 그룹이나 슈퍼·교차에 하나라도 들면 본다 */
-      return groups.length === 0 || groups.some((g) => !BAND_GROUPS.includes(g));
+      /*
+       * 「신호등」 그룹에만 든 종목은 뺀다. 내 그룹이나 슈퍼·교차에 하나라도 들면 본다.
+       * (2026-12-03) 점수대 그룹을 걷어내며 거기에만 있던 34 종목이 「신호등」으로 이사했다 —
+       * 여기를 안 바꾸면 그 종목들이 하루아침에 알림 대상이 된다. 벤티지: "다른건 건드리지 말고".
+       */
+      return groups.length === 0 || groups.some((g) => g !== FROM_SIGNAL_GROUP);
     })
     .map((w) => ({ code: w.code, name: w.name, addedPrice: w.addedPrice }));
 }

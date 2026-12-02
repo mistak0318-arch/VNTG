@@ -1238,15 +1238,7 @@ export async function runSuperSignal(client: KiwoomClient, force = false): Promi
 
     store.lastRunDate = today;
     await save(store);
-    /*
-     * **점수대 그룹 동기화** (2026-09-01) — 편입·이탈이 원장에 확정된 직후.
-     *
-     * 여기서 이탈한 종목은 `SUPER_GROUP` 에서는 빠지지만 점수대 그룹에는 남는다 —
-     * 그 둘은 다른 목록이다. 동기화가 「오늘 목록에 없는 종목은 뺀다」로 돌므로
-     * 이 자리에서 한 번 부르면 둘이 같이 맞는다.
-     */
-    const { syncScoreBands } = await import("./scoreBandSync.js");
-    await syncScoreBands().catch(() => undefined);
+    /* 점수대 그룹 동기화는 걷어냈다 (2026-12-03, 벤티지). 슈퍼신호등 그룹 자체의 편입·이탈은 그대로다 */
     job = {
       ...job,
       status: "done",

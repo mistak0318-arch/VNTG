@@ -138,7 +138,6 @@ import { triageLogState } from "./triageLog.js";
 import { startBrokerAuto } from "./brokerAuto.js";
 import { startAfterCloseScheduler } from "./afterClose.js";
 import { startCondAutoScheduler } from "./condAutoConfig.js";
-import { syncScoreBands } from "./scoreBandSync.js";
 import { closeStaleRuns } from "./dailyStore.js";
 import { createSignalRouter } from "./routes/signal.js";
 import { createPaperRouter } from "./routes/paper.js";
@@ -562,16 +561,7 @@ startAfterCloseScheduler(client);
 /* 조건식 자동 — `fixed` 모드일 때만 실제로 일한다 (2026-10-26) */
 startCondAutoScheduler(client);
 
-/*
- * **점수대 그룹 자가 치유** (2026-09-01) — 서버가 뜰 때 한 번.
- *
- * 신호등 찾기·슈퍼신호등이 돌 때마다 맞추지만, 그 사이에 서버가 죽었거나 사람이
- * 손으로 그룹을 건드렸으면 어긋난 채로 남는다. 뜰 때 한 번 맞추면 **어떤 이유로
- * 어긋나도 다음 재시작에 제자리로 온다.**
- *
- * 조회 0회다 — 저장된 회차와 원장만 읽는다.
- */
-void syncScoreBands().catch(() => undefined);
+/* 점수대 그룹 자가 치유는 걷어냈다 (2026-12-03) — 점수대 그룹 자체가 없어졌다(`watchlist.load` 가 이사) */
 
 /*
  * **죽은 수집 회차를 닫는다** (2026-09-01) — 서버가 뜰 때 한 번.

@@ -25,7 +25,6 @@ import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
 import { getEtfInfo } from "../etfInfo.js";
 import { alCode } from "../alCode.js";
 import { getStockIndex } from "../stockListCache.js";
-import { lastBandSync, syncScoreBands } from "../scoreBandSync.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
   const router = Router();
@@ -466,20 +465,6 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
     } catch (err) {
       next(err);
     }
-  });
-
-  /** 점수대 그룹을 지금 맞춘다 — 조회 0회(저장된 회차·원장만 읽는다) */
-  router.post("/groups/sync-bands", async (_req, res, next) => {
-    try {
-      res.json(await syncScoreBands());
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  /** 마지막 동기화가 언제·무엇이었나 */
-  router.get("/groups/sync-bands", (_req, res) => {
-    res.json({ last: lastBandSync() });
   });
 
   router.post("/groups", async (req, res, next) => {

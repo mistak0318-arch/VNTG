@@ -47,7 +47,7 @@ const STEPS: { key: string; label: string; why: string; heavy?: string }[] = [
   {
     key: "super",
     label: "⑥ 슈퍼신호등 (교집합)",
-    why: "⑤가 받아 둔 목록에서 여러 곳에 동시에 걸린 초록만 — 그래서 ⑤ 다음입니다. 관심종목 점수대 그룹도 여기서 동기화합니다",
+    why: "⑤가 받아 둔 목록에서 여러 곳에 동시에 걸린 초록만 — 그래서 ⑤ 다음입니다",
   },
   {
     key: "cross",

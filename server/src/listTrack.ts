@@ -527,13 +527,7 @@ export async function runListTrack(
      * 제 회차 끝에 부르는 것과 같은 함수라 세 출처가 한 자로 담긴다.
      * (scoreBandSync 가 이 파일을 import 하므로 순환을 피해 동적 import)
      */
-    job.step = "관심종목 점수대 맞추는 중";
-    try {
-      const { syncScoreBands } = await import("./scoreBandSync.js");
-      await syncScoreBands();
-    } catch (e) {
-      console.error("[listTrack] 점수대 동기화 실패:", e instanceof Error ? e.message : e);
-    }
+    /* (2026-12-03) 점수대 그룹 동기화는 걷어냈다 — 벤티지: "자동으로 들어가는 로직 빼고" */
 
     /*
      * ⑤ **성적을 채운다** — 편입만 하고 뒤를 안 따라가면 원장을 쌓는 뜻이 없다.

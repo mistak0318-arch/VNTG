@@ -1081,16 +1081,6 @@ export const api = {
    */
   watchGroups: () =>
     getJson<{ groups: string[]; autoGroups?: string[] }>("/api/watchlist/groups"),
-  /** 점수대 그룹을 지금 맞춘다 — 조회 0회(저장된 회차·원장만 읽는다) */
-  watchSyncBands: () =>
-    postJson<{
-      counts: Record<string, number>;
-      added: number;
-      removed: number;
-      runAt?: string;
-      fromSuper: number;
-      at: string;
-    }>("/api/watchlist/groups/sync-bands", {}),
   watchGroupAdd: (name: string) => postJson<{ groups: string[] }>("/api/watchlist/groups", { name }),
   watchGroupRename: (from: string, name: string) =>
     patchJson<{ groups: string[] }>(`/api/watchlist/groups/${encodeURIComponent(from)}`, { name }),

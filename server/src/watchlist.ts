@@ -126,17 +126,22 @@ export const CROSS_GROUP = "슈퍼신호등+교차";
  * 종목을 손으로 넣거나 빼는 것도 뜻이 없다. **다음 동기화가 덮는다.** 화면이
  * 그 사실을 말해 줘야 한다(자물쇠 표시).
  */
-export const SCORE_BANDS = [90, 80, 70, 60] as const;
-
-export type ScoreBand = (typeof SCORE_BANDS)[number];
-
-/** 점수 → 그룹 이름. 60점 미만은 그룹이 없다(담지 않는다) */
-export function bandGroupOf(score: number): string | null {
-  for (const b of SCORE_BANDS) if (score >= b) return `${b}점대`;
-  return null;
-}
-
-export const BAND_GROUPS: string[] = SCORE_BANDS.map((b) => `${b}점대`);
+/*
+ * ## **점수대 그룹은 걷어냈다** (2026-12-03)
+ *
+ * 벤티지: "점수에 자동으로 편입되는 것들 90점대부터 60점대까지 자동으로 들어가는 로직 빼고,
+ * 관심그룹군도 제거하라고. 다른건 건드리지 말고."
+ *
+ * 자동 편입(`scoreBandSync`)과 그룹 넷을 없앴다. 그런데 **55 종목 중 34 종목이 점수대 그룹에만**
+ * 들어 있었다 — 그냥 지우면 관심종목에서 사라지고, 「기본」으로 떨구면 벤티지가 손으로 담은
+ * 여섯이 마흔으로 불어난다. 벤티지가 고른 길: **새 그룹 하나(「신호등」)로 몰아 둔다.**
+ * 자물쇠 없는 보통 그룹이라 벤티지가 정리한다. 다른 그룹에도 들어 있던 종목은 점수대만 빠진다.
+ *
+ * 이사는 `load()` 가 한다 — 미니PC 원장을 사람이 손대지 않아도 서버가 뜰 때 한 번 바뀐다.
+ */
+const RETIRED_BANDS = ["90점대", "80점대", "70점대", "60점대"];
+/** 점수대에만 있던 종목이 가는 곳 — 「슈퍼신호등」·「슈퍼신호등+교차」와 한 식구로 읽힌다 */
+export const FROM_SIGNAL_GROUP = "신호등";
 
 /**
  * 자동으로 채워지고 **사람이 못 고치는** 그룹들 — 화면이 자물쇠를 그린다.
@@ -187,7 +192,7 @@ export const ETF_GROUP = "ETF";
  */
 export const SCOPE_GROUP = "현미경";
 
-export const AUTO_GROUPS: string[] = [SCOPE_GROUP, SUPER_GROUP, CROSS_GROUP, ...BAND_GROUPS, ETF_GROUP];
+export const AUTO_GROUPS: string[] = [SCOPE_GROUP, SUPER_GROUP, CROSS_GROUP, ETF_GROUP];
 
 /** 사람이 담는 자물쇠 그룹 — 신호등이 지운다고 같이 사라지면 안 되는 것들 */
 export const HUMAN_LOCKED_GROUPS: string[] = [SCOPE_GROUP, ETF_GROUP];
@@ -225,6 +230,23 @@ async function load(): Promise<WatchItem[]> {
   } catch {
     // 파일이 아직 없으면 빈 목록으로 시작
     cache = [];
+    return cache;
+  }
+  /*
+   * **점수대 그룹 이사** (2026-12-03) — 점수대만 떼고, 그것만 남아 있던 종목은 「신호등」으로.
+   * 구분선은 종목이 아니라 그룹만 뗀다. 바뀐 게 있을 때만 한 번 적는다 — 다음부터는 할 일이 없다.
+   */
+  let moved = 0;
+  cache = cache.map((w) => {
+    if (!w.groups.some((g) => RETIRED_BANDS.includes(g))) return w;
+    moved += 1;
+    const rest = w.groups.filter((g) => !RETIRED_BANDS.includes(g));
+    const order = w.order ? Object.fromEntries(Object.entries(w.order).filter(([g]) => !RETIRED_BANDS.includes(g))) : w.order;
+    return { ...w, groups: rest.length > 0 ? rest : [FROM_SIGNAL_GROUP], order };
+  });
+  if (moved > 0) {
+    await persist(cache);
+    console.log(`[watchlist] 점수대 그룹을 걷어냈다 — ${moved} 종목 (점수대에만 있던 것은 「${FROM_SIGNAL_GROUP}」 그룹으로)`);
   }
   return cache;
 }
@@ -537,13 +559,6 @@ export async function renameGroup(from: string, to: string): Promise<string[]> {
     throw new Error("슈퍼신호등 그룹은 이름을 바꿀 수 없습니다 — 자동 편입이 이 이름을 찾습니다.");
   if (from === CROSS_GROUP)
     throw new Error("슈퍼신호등+교차 그룹은 이름을 바꿀 수 없습니다 — 자동 편입이 이 이름을 찾습니다.");
-  /*
-   * 점수대 그룹도 같다. 이름을 바꾸면 다음 동기화가 원래 이름으로 새로 만들어
-   * **같은 뜻의 그룹이 둘**이 된다 — 바꾼 사람만 헷갈린다.
-   */
-  if (BAND_GROUPS.includes(from))
-    throw new Error(`${from} 그룹은 이름을 바꿀 수 없습니다 — 신호등이 이 이름으로 자동 동기화합니다.`);
-
   const groups = await loadGroups();
   await persistGroups(groups.map((g) => (g === from ? clean : g)));
 
@@ -637,9 +652,6 @@ export async function removeGroup(name: string): Promise<string[]> {
     throw new Error("슈퍼신호등 그룹은 삭제할 수 없습니다 — 자동 편입이 담기는 자리입니다.");
   if (name === CROSS_GROUP)
     throw new Error("슈퍼신호등+교차 그룹은 삭제할 수 없습니다 — 교차 신호 자동 편입이 담기는 자리입니다.");
-  /* 지워도 다음 동기화에 되살아난다 — 지운 사람만 헷갈린다 */
-  if (BAND_GROUPS.includes(name))
-    throw new Error(`${name} 그룹은 삭제할 수 없습니다 — 신호등 점수가 자동으로 담기는 자리입니다.`);
   const groups = await loadGroups();
   await persistGroups(groups.filter((g) => g !== name));
 
