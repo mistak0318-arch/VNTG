@@ -39,9 +39,11 @@ export type NoticeKind =
   | "warning" // 투자경고종목 지정
   | "warningNotice" // 투자경고 지정예고
   | "danger" // 투자위험종목 지정
+  | "dangerNotice" // 투자위험 지정예고 (2026-12-03 — 전엔 「지정」으로 잘못 분류됐다)
   | "caution" // [투자주의] 소수계좌·특정계좌 등
   | "managed" // 관리종목 지정
   | "halt" // 매매거래정지
+  | "haltNotice" // 매매거래정지 예고 (2026-12-03 — 전엔 「정지」로 잘못 분류됐다)
   | "release" // 해제
   | "market" // 그 밖의 거래소 명의 공시
   | "company"; // 회사가 낸 공시
@@ -54,9 +56,11 @@ export const MEASURE_KINDS: NoticeKind[] = [
   "warning",
   "warningNotice",
   "danger",
+  "dangerNotice",
   "caution",
   "managed",
   "halt",
+  "haltNotice",
 ];
 
 export interface KrxNotice {
@@ -81,9 +85,11 @@ export const KIND_LABEL: Record<NoticeKind, string> = {
   warning: "투자경고",
   warningNotice: "투자경고 예고",
   danger: "투자위험",
+  dangerNotice: "투자위험 예고",
   caution: "투자주의",
   managed: "관리종목",
   halt: "거래정지",
+  haltNotice: "거래정지 예고",
   release: "해제",
   market: "거래소",
   company: "공시",
@@ -99,12 +105,22 @@ export function classify(title: string, by: string): NoticeKind {
   if (exchange && /해제/.test(t)) return "release";
   if (/공매도과열/.test(t)) return "shortOverheat";
   if (/단기과열/.test(t)) return /예고/.test(t) ? "overheatNotice" : "overheat";
-  if (/투자위험/.test(t)) return "danger";
+  /*
+   * **예고는 지정이 아니다** (2026-12-03 — 한진칼 화면에서 잡혔다). 「투자위험종목 지정예고」가
+   * 「투자위험」으로, 「매매거래정지 예고」가 「거래정지」로 분류돼 거래 중인 종목에
+   * 「지금 거래가 안 돼요」가 떴다. 일어날 수도 있다는 경고를 이미 일어난 일로 띄운 것이다.
+   */
+  if (/투자위험/.test(t)) return /예고/.test(t) ? "dangerNotice" : "danger";
   if (/투자경고종목지정예고/.test(t)) return "warningNotice";
   if (/투자경고/.test(t)) return "warning";
   if (/\[투자주의\]|투자주의/.test(t)) return "caution";
   if (exchange && /관리종목/.test(t)) return "managed";
-  if (/매매거래정지|거래정지/.test(t)) return "halt";
+  /*
+   * 「주식선물 거래정지및거래재개」는 **선물**이 멈춘 것이지 주식이 아니다 (2026-12-03 — 에스원·
+   * 젬백스가 주식 거래정지로 잡혀 있었다). 정지 판정 앞에서 거래소 일반 공시로 돌린다.
+   */
+  if (/주식선물|선물거래/.test(t)) return exchange ? "market" : "company";
+  if (/매매거래정지|거래정지/.test(t)) return /예고/.test(t) ? "haltNotice" : "halt";
   return exchange ? "market" : "company";
 }
 
@@ -226,10 +242,31 @@ export async function collectDay(client: KiwoomClient, date: string): Promise<Kr
 
 async function readDay(date: string): Promise<KrxNotice[]> {
   try {
-    return JSON.parse(await readFile(fileOf(date), "utf8")) as KrxNotice[];
+    const rows = JSON.parse(await readFile(fileOf(date), "utf8")) as KrxNotice[];
+    /*
+     * **읽을 때 다시 분류한다** (2026-12-03). 저장된 `kind` 는 그날의 분류 규칙으로 박힌 것이라,
+     * 규칙을 고쳐도 지난 공시는 옛 분류 그대로다(「매매거래정지 예고」가 영영 「거래정지」).
+     * 제목·제출인이 같이 저장돼 있으니 원장은 다시 쓰지 않고 읽을 때마다 지금 규칙으로 가른다.
+     */
+    return rows.map((r) => (r && typeof r.title === "string" ? { ...r, kind: classify(r.title, r.by ?? "") } : r));
   } catch {
     return [];
   }
+}
+
+/**
+ * **같은 회사의 다른 종목 공시인가** — 우선주(「한진칼우」)처럼 (2026-12-03).
+ *
+ * KIND 는 회사 코드(보통주)로 묶어 준다. 그래서 「투자위험종목 지정예고(한진칼우)」가
+ * 한진칼(보통주) 화면에 붙어, 한 번도 정지된 적 없는 보통주에 「매매거래정지」가 떴다.
+ * 제목 **끝** 괄호가 회사명으로 시작하되 회사명과 다르면(한진칼 → 한진칼우·한진칼2우B) 그 다른
+ * 종목의 공시다. 「(투자경고종목 지정중)」처럼 회사명으로 안 시작하는 괄호는 건드리지 않는다.
+ */
+export function isSiblingIssue(r: Pick<KrxNotice, "title" | "name">): boolean {
+  const m = /\(([^()]+)\)\s*$/.exec(r.title ?? "");
+  const tag = m?.[1]?.trim();
+  const name = (r.name ?? "").trim();
+  return !!tag && !!name && tag !== name && tag.startsWith(name);
 }
 
 export function kstDate(offsetDays = 0): string {
@@ -274,6 +311,15 @@ const VALID_DAYS: Partial<Record<NoticeKind, number>> = {
   overheatNotice: 2,
   warningNotice: 2,
   overheat: 5,
+  /* (2026-12-03) 예고 둘은 다음 거래일 하루짜리라 해제 공시가 안 나온다 */
+  dangerNotice: 2,
+  haltNotice: 2,
+  /*
+   * ⚠️ 거래정지(`halt`)에는 기한을 **두지 않는다.** 처음엔 이틀로 잘랐다가 되돌렸다 — 지난 30일
+   * 기록으로 재 보니 「상장적격성 실질심사」·「상장폐지 사유 발생」·「개선기간 부여」처럼
+   * **해제 공시가 날 때까지 정말로 서 있는** 정지가 대부분이었다. 오래된 하루짜리 정지는
+   * `stockStatus` 가 한투 실시간 시세(`trht_yn`)로 내린다.
+   */
 };
 
 export async function activeMeasures(code: string): Promise<KrxNotice[]> {
@@ -281,6 +327,8 @@ export async function activeMeasures(code: string): Promise<KrxNotice[]> {
   const latest = new Map<NoticeKind, KrxNotice>();
   const today = kstDate(0);
   for (const r of [...rows].reverse()) {
+    /* 우선주 등 같은 회사의 다른 종목 공시는 이 종목의 상태가 아니다 */
+    if (isSiblingIssue(r)) continue;
     const limit = VALID_DAYS[r.kind];
     /* (2026-09-10 전수 점검) 달력일이 아니라 **거래일**로 센다 — 옛 코드는 getUTCDay 라 전날 요일을 봤고(B), 월요일에만 +2 였다 */
     if (limit !== undefined && tradingDaysBetween(r.date, today) > limit) continue;

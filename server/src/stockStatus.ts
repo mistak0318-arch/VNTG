@@ -49,6 +49,8 @@ const DESC: Record<FlagKind, { label: string; desc: string; level: StatusFlag["l
   warning: { label: "투자경고종목", desc: "신용거래 제한·위탁증거금 100% — 급등 뒤 지정, 해제까지 보통 10거래일", level: "danger" },
   warningNotice: { label: "투자경고 지정 예고", desc: "내일 또 오르면 투자경고로 지정돼요", level: "warn" },
   danger: { label: "투자위험종목", desc: "매매거래정지가 걸릴 수 있어요 — 가장 강한 경고", level: "danger" },
+  dangerNotice: { label: "투자위험 지정 예고", desc: "내일 또 오르면 투자위험으로 지정돼요", level: "warn" },
+  haltNotice: { label: "매매거래정지 예고", desc: "요건에 걸리면 하루 거래가 멈출 수 있어요", level: "warn" },
   caution: { label: "투자주의종목", desc: "소수계좌 거래집중·매수관여 과다 등 — 하루짜리 주의", level: "info" },
   managed: { label: "관리종목", desc: "상장폐지 사유 발생 — 신용 불가·단일가매매일 수 있어요", level: "danger" },
   halt: { label: "매매거래정지", desc: "지금 거래가 안 돼요", level: "danger" },
@@ -170,6 +172,15 @@ export async function stockStatus(client: KiwoomClient, code: string): Promise<S
   /* 예고가 있는데 본지정이 있으면 예고는 뺀다 — 이미 지정됐다 */
   if (out.has("warning")) out.delete("warningNotice");
   if (out.has("overheat")) out.delete("overheatNotice");
+  if (out.has("danger")) out.delete("dangerNotice");
+  if (out.has("halt")) out.delete("haltNotice");
+  /*
+   * **「지금 거래가 안 돼요」는 실시간 시세가 아니라고 하면 내린다** (2026-12-03 — 한진칼).
+   * 공시는 사건 기록이라 낡을 수 있고, 한투 시세2(`trht_yn`)는 지금 상태다. 한투가 답했는데
+   * 정지가 아니라 하고, 정지를 말하는 게 공시뿐이면 그 정지는 지난 일이다.
+   */
+  const halt = out.get("halt");
+  if (halt && ht && !ht.has("halt") && halt.source.every((s) => s === "kind")) out.delete("halt");
   const order: StatusFlag["level"][] = ["danger", "warn", "info"];
   return [...out.values()].sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
 }

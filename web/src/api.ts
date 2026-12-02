@@ -5173,7 +5173,7 @@ export interface ScoredNews extends NewsItem {
 /** KRX(KIND) 공시 한 줄 — 서버 krxNotices.ts 와 같은 모양 */
 export type KrxNoticeKind =
   | "shortOverheat" | "overheat" | "overheatNotice" | "warning" | "warningNotice" | "danger"
-  | "caution" | "managed" | "halt" | "release" | "market" | "company";
+  | "dangerNotice" | "caution" | "managed" | "halt" | "haltNotice" | "release" | "market" | "company";
 export interface KrxNotice {
   date: string;
   time: string;
@@ -5192,9 +5192,11 @@ export const KRX_KIND_LABEL: Record<KrxNoticeKind, string> = {
   warning: "투자경고",
   warningNotice: "투자경고 예고",
   danger: "투자위험",
+  dangerNotice: "투자위험 예고",
   caution: "투자주의",
   managed: "관리종목",
   halt: "거래정지",
+  haltNotice: "거래정지 예고",
   release: "해제",
   market: "거래소",
   company: "공시",
