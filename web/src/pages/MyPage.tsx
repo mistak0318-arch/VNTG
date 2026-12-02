@@ -448,6 +448,25 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
     </button>
   );
 
+  /*
+   * **자리 바꾸기도 폰에 올린다** (2026-12-02 — 벤티지: "이거 순서 변경하려면 어케해야되
+   * 안되는데 모바일에서는"). 아래 도구 줄에만 있어서 폰에서 닿지 않았다 — **다섯 번째**다.
+   */
+  const arrangeBtn = (
+    <button
+      className={`filter-btn ${arranging ? "active" : ""}`}
+      onClick={() => {
+        setArranging((v) => !v);
+        setPicking(false);
+        setPicked(new Set());
+      }}
+      title="종목을 원하는 자리로 옮깁니다 — 줄마다 ▲▼ 가 생깁니다"
+    >
+      {arranging ? "자리 끝" : "⇅ 자리"}
+    </button>
+  );
+
+
   /**
    * **지금부터 다시 잰다** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋 … 지금부터
    * 재보고 싶을때가 있어서").
@@ -926,6 +945,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           {expandBtn}
           {pasteBtn}
           {pickBtn}
+          {arrangeBtn}
         </div>
       )}
 

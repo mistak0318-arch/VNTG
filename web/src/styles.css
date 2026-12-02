@@ -24369,3 +24369,18 @@ tr.gv-strong td:first-child { color: var(--text); }
   .wl-sum .collapsible-head { flex-wrap: wrap; row-gap: 2px; }
   .wl-sum-brief { flex-basis: 100%; }
 }
+
+/* ======================================================================
+   관심종목 상태 줄을 줄인다 (2026-12-02 — 벤티지: "상태 부분도 크기 좀 줄여줘")
+
+   「상태 | 전체 관찰38 대기0 보유0 청산0」이 폰에서 **두 줄**을 먹고 있었다.
+   이 줄은 고르는 자리지 읽는 자리가 아니다 — 칸을 작게 하고 한 줄에 몰아넣는다.
+   ====================================================================== */
+.my-chip-row { gap: 4px 5px; margin-bottom: 6px; }
+.my-chip-row .filter-label { font-size: 0.68rem; flex: none; }
+.my-chip-row .filter-btn { padding: 3px 8px; font-size: 0.74rem; }
+/* 0 짜리 칸은 한 톤 죽인다 — 누를 일이 없는데 같은 무게로 서 있으면 눈이 센다 */
+.my-chip-row .filter-btn .gt-n { font-size: 0.64rem; opacity: 0.8; }
+
+/* 관심종목 머리의 업종 비율 줄도 한 줄로 (2026-12-02) */
+.my-sectors, .wl-sector-line { font-size: 0.72rem; }
