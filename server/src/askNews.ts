@@ -67,15 +67,37 @@ function windowMinutes(): number {
  * 「뉴욕증시」 기사 열여섯 개를 한 줄로 만드는 정도면 값을 한다. 틀려도 두 줄로
  * 보일 뿐이라 값을 왜곡하지 않는다(`etfFlow` 의 테마 자동 발견과 같은 태도).
  */
-function clusterKey(title: string): string {
-  const w = title
-    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
-    .replace(/[^가-힣A-Za-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter((x) => x.length >= 2)
-    .slice(0, 4)
-    .sort();
-  return w.join("|").toLowerCase();
+/**
+ * **제목에서 뜻 있는 낱말만** — 묶음의 재료.
+ *
+ * 꾸밈(대괄호·괄호)과 기호를 걷고, 「속보·종합·특징주」처럼 **어느 기사에나 붙는 말**을
+ * 뺀다. 이것들을 남겨 두면 서로 다른 사건이 그 말 하나로 묶이거나, 반대로 한쪽에만
+ * 붙어서 같은 사건이 안 묶인다.
+ */
+const STOP = new Set([
+  "속보", "종합", "특징주", "단독", "긴급", "마감", "개장", "장중", "오늘", "내일", "어제",
+  "지금", "현재", "관련", "전망", "분석", "예상", "가능", "기자", "이슈", "소식", "상황",
+  "2보", "3보", "1보", "영상", "포토", "표", "주요", "뉴스", "증시", "주가", "시황",
+]);
+
+function tokensOf(title: string): Set<string> {
+  return new Set(
+    title
+      .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+      .replace(/[^가-힣A-Za-z0-9 ]/g, " ")
+      .split(/\s+/)
+      .map((x) => x.replace(/(이|가|을|를|은|는|에|의|로|와|과|도|만)$/, ""))
+      .filter((x) => x.length >= 2 && !STOP.has(x))
+      .map((x) => x.toLowerCase()),
+  );
+}
+
+/** 겹치는 비율 — 둘 중 작은 쪽 기준. 제목 길이가 크게 달라도 같은 사건을 잡는다 */
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let hit = 0;
+  for (const t of a) if (b.has(t)) hit += 1;
+  return hit / Math.min(a.size, b.size);
 }
 
 export const askNewsState = {
@@ -108,19 +130,58 @@ function kstIso(at: string): string {
  * 차례이기 때문이다 — 한쪽만 묶으면 3번이 서로 다른 기사를 가리킨다. 묶음을 넣으면서
  * 하마터면 그렇게 둘 뻔했다.
  */
-function grouped(items: FeedItem[]): { rep: FeedItem; n: number; 출처들: Set<string> }[] {
-  const groups = new Map<string, { rep: FeedItem; n: number; 출처들: Set<string> }>();
+function grouped(items: FeedItem[]): { rep: FeedItem; n: number; 출처들: Set<string>; 주요: boolean }[] {
+  const out: { rep: FeedItem; n: number; 출처들: Set<string>; 주요: boolean; tok: Set<string> }[] = [];
   for (const it of items) {
-    const k = clusterKey(it.title);
-    const g = groups.get(k);
-    if (g) {
-      g.n += 1;
-      g.출처들.add(it.from);
+    const tok = tokensOf(it.title);
+    /*
+     * **열쇠가 같아야만 묶던 것을 겹침 비율로 바꿨다** (2026-12-02 2차).
+     *
+     * 첫 판 실측: 687건 → 563묶음. **18% 밖에 안 줄었다.** 「코스피, 5거래일 연속 올라
+     * 5430선 회복」과 「코스피 5430선 회복(2보)」이 낱말 넷이 안 맞아 따로 섰다.
+     * 그래서 150 으로 자를 때 **413건이 잘려 나갔다** — 그 안에 중요한 게 있어도 못 본다.
+     *
+     * 겹침 **60%** 면 같은 사건으로 본다. 틀려도 한 줄이 둘로 보일 뿐이고, 제대로
+     * 묶이면 잘려 나가는 수가 그만큼 준다.
+     */
+    const hit = out.find((g) => overlap(tok, g.tok) >= 0.6);
+    if (hit) {
+      hit.n += 1;
+      hit.출처들.add(it.from);
+      if (it.major) hit.주요 = true;
+      /* 대표는 **먼저 온 것** 그대로 — 바꾸면 「언제부터 돌던 얘기인가」가 흐려진다 */
     } else {
-      groups.set(k, { rep: it, n: 1, 출처들: new Set([it.from]) });
+      out.push({ rep: it, n: 1, 출처들: new Set([it.from]), 주요: it.major === true, tok });
     }
   }
-  return [...groups.values()];
+  return out.map(({ rep, n, 출처들, 주요 }) => ({ rep, n, 출처들, 주요 }));
+}
+
+/**
+ * **무엇을 남기고 무엇을 자르나** (2026-12-02 2차).
+ *
+ * 전에는 `slice(0, 150)` 으로 **앞에서부터** 잘랐다. 그건 「시각 순으로 앞쪽」이라는
+ * 뜻일 뿐, 중요한 것이 뒤에 있으면 그냥 버려진다. 점수로 고른다:
+ *
+ *     묶인수 × 2   여러 곳이 같은 말을 하면 그게 신호다
+ *     주요 +3      사람이 추린 주요뉴스 갈래
+ *     최신 +2      최근 30분
+ *
+ * 고른 뒤 **다시 시각 순**으로 세운다 — 읽는 쪽은 시간 흐름으로 보는 게 편하고,
+ * 번호는 그 차례다.
+ */
+function pickTop<T extends { rep: FeedItem; n: number; 주요: boolean }>(all: T[], max: number): T[] {
+  if (all.length <= max) return all;
+  const now = Date.now();
+  const score = (g: T) => {
+    const t = Date.parse(g.rep.at);
+    const fresh = Number.isFinite(t) && now - t < 30 * 60_000 ? 2 : 0;
+    return g.n * 2 + (g.주요 ? 3 : 0) + fresh;
+  };
+  return [...all]
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, max)
+    .sort((a, b) => Date.parse(b.rep.at) - Date.parse(a.rep.at));
 }
 
 async function build(): Promise<Record<string, unknown>> {
@@ -128,7 +189,7 @@ async function build(): Promise<Record<string, unknown>> {
   const feed = await newsFeed(win);
 
   const all = grouped(feed.items);
-  const items = all.slice(0, MAX_ITEMS).map((g, i) => ({
+  const items = pickTop(all, MAX_ITEMS).map((g, i) => ({
     번호: i + 1,
     시각: kstIso(g.rep.at),
     종류: g.rep.fromId ? "채널" : "뉴스",
@@ -318,7 +379,8 @@ export async function readTriage(): Promise<TriageResult | null> {
      * **떨굴 때와 같은 창·같은 묶음**이어야 번호가 맞는다(`grouped` 주석).
      */
     const feed = await newsFeed(windowMinutes());
-    const items = grouped(feed.items).slice(0, MAX_ITEMS).map((g) => g.rep);
+    /* 떨굴 때와 **같은 묶음·같은 고르기**여야 번호가 맞는다 (`pickTop` 주석) */
+    const items = pickTop(grouped(feed.items), MAX_ITEMS).map((g) => g.rep);
 
     const out: TriagePick[] = [];
     for (const p of picks) {
