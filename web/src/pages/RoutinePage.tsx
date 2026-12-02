@@ -250,6 +250,24 @@ export function RoutinePage() {
   const isToday = date === todayKey();
   const dow = new Date(view.y, view.m - 1, view.d).getDay();
   /** 그날 해야 하는 것만 — 요일 한정을 따진다 */
+  /**
+   * **한 칸의 등급** — 지나간 날만 매긴다.
+   *
+   *     full    100%        꽉 찬 초록
+   *     most    60~99%      옅은 초록
+   *     half    1~59%       노랑
+   *     none    0%          **빨강** — 벤티지가 고른 채찍
+   *     (없음)  할 일 0 · 아직 안 온 날 → 색 없음. 잴 수 없는 날을 벌하면 거짓말이다
+   */
+  const gradeOf = (c: { key: string; due: number; done: number }): string => {
+    if (c.due === 0 || c.key > todayKey()) return "";
+    const r = c.done / c.due;
+    if (r >= 1) return "g-full";
+    if (r >= 0.6) return "g-most";
+    if (r > 0) return "g-half";
+    return "g-none";
+  };
+
   const dueItems = (day?.items ?? []).filter((i) => i.days.length === 0 || i.days.includes(dow));
   const doneCount = dueItems.filter((i) => day?.checks[i.id]?.done).length;
 
@@ -292,20 +310,30 @@ export function RoutinePage() {
               ) : (
                 <button
                   key={c.key}
-                  className={`rt-cell${c.key === date ? " on" : ""}${c.key === todayKey() ? " today" : ""}`}
+                  className={`rt-cell ${gradeOf(c)}${c.key === date ? " on" : ""}${c.key === todayKey() ? " today" : ""}`}
                   onClick={() => setDate(c.key)}
-                  title={c.due > 0 ? `${c.due}개 중 ${c.done}개` : "할 일 없음"}
+                  title={
+                    c.due === 0
+                      ? "할 일 없는 날"
+                      : c.key > todayKey()
+                        ? "아직 안 온 날"
+                        : `${c.due}개 중 ${c.done}개 (${Math.round((c.done / c.due) * 100)}%)`
+                  }
                 >
                   <span className="rt-cell-d">{c.d}</span>
                   {/*
-                    다 한 날만 **가득 찬 동그라미**, 한 것이 있으면 그만큼 차오른다.
-                    못 한 날은 아무 표시도 없다 — 빨간 칠을 하면 달력을 안 열게 된다.
+                    **지나간 날은 한 칸이 곧 성적표다** (2026-12-02 — 벤티지: "하지 않은날은
+                    빨간색으로 … 100프로 한날이랑 50프로 한날이랑은 다르게 … 내가 한달을
+                    야무지게 보냈는지 어땟는지 알 수 있도록").
+
+                    ⚠️ 11/30 에 내가 「달력은 벌하지 않는다」로 지어 놓고 작은 점만 찍었는데,
+                    벤티지가 **채찍질하는 쪽**을 골랐다. 그건 그의 몫이라 바꾼다.
+
+                    다만 **거짓으로 벌하지는 않는다**: 아직 안 온 날과 할 일이 없던 날은
+                    빨갛게 칠하지 않는다. 안 한 게 아니라 **잴 수 없는 날**이다.
                   */}
-                  {c.due > 0 && c.done > 0 && (
-                    <span
-                      className={`rt-dot${c.done >= c.due ? " full" : ""}`}
-                      style={{ "--fill": `${Math.round((c.done / c.due) * 100)}%` } as React.CSSProperties}
-                    />
+                  {c.due > 0 && c.key <= todayKey() && (
+                    <span className="rt-pct">{Math.round((c.done / c.due) * 100)}</span>
                   )}
                 </button>
               ),

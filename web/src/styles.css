@@ -23605,23 +23605,24 @@ tr.gv-strong td:first-child { color: var(--text); }
 .rt-btn-g:hover { background: var(--row-hover); }
 
 /* ---- 오늘의 한마디 — 달력 위. 이 화면에서 가장 먼저 읽히는 자리다 ---- */
+/* 2026-12-02 — 벤티지: "명언부분이랑 밑에 체크하는 부분 사이즈 좀만 줄여줄 수 있나?" */
 .rt-quote {
   background: linear-gradient(135deg, rgba(76, 141, 255, 0.12), rgba(53, 196, 106, 0.08));
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 20px 22px;
-  margin-bottom: 14px;
+  border-radius: 11px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
 }
 .rt-quote-text {
-  font-size: 1.22rem;
-  line-height: 1.6;
+  font-size: 1.0rem;
+  line-height: 1.5;
   font-weight: 600;
   letter-spacing: -0.01em;
   word-break: keep-all;
 }
 .rt-quote-by {
-  margin-top: 10px;
-  font-size: 0.84rem;
+  margin-top: 6px;
+  font-size: 0.74rem;
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -23631,10 +23632,10 @@ tr.gv-strong td:first-child { color: var(--text); }
 .rt-quote-tag {
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 0.74rem;
+  padding: 0 6px;
+  font-size: 0.66rem;
 }
-.rt-quote-n { font-size: 0.74rem; opacity: 0.75; }
+.rt-quote-n { font-size: 0.66rem; opacity: 0.75; }
 
 /* ---- 두 칸: 달력 | 목록. 좁으면 한 칸으로 접힌다 ---- */
 .rt-grid { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 14px; align-items: start; }
@@ -23674,16 +23675,30 @@ tr.gv-strong td:first-child { color: var(--text); }
 .rt-cell-d { font-size: 0.82rem; line-height: 1; }
 
 /*
-  다 한 날만 가득 찬 동그라미, 하다 만 날은 그만큼 차오른다.
-  **못 한 날은 아무 표시도 없다** — 빨갛게 칠하면 달력을 안 열게 된다.
+  **한 칸이 곧 성적표** (2026-12-02 — 벤티지: "내가 한달을 야무지게 보냈는지 어땟는지").
+
+  11/30 에는 9px 짜리 점이었다. 「벌하지 않는다」로 지어 놓은 것인데 벤티지가 채찍질하는
+  쪽을 골랐다 — 칸 전체를 칠하고 **%를 숫자로** 적는다. 한 달을 멀리서 봐도 빨강이
+  몇 칸인지가 바로 세진다.
+
+  ⚠️ 아직 안 온 날·할 일이 없던 날은 **아무 색도 안 준다**(`gradeOf` 가 빈 문자열).
+  잴 수 없는 날을 빨갛게 칠하면 그건 채찍이 아니라 거짓말이다.
 */
-.rt-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: conic-gradient(var(--green) var(--fill, 0%), rgba(139, 152, 165, 0.28) 0);
-}
-.rt-dot.full { box-shadow: 0 0 0 2px rgba(53, 196, 106, 0.22); }
+.rt-cell.g-full { background: rgba(53, 196, 106, 0.30); }
+.rt-cell.g-most { background: rgba(53, 196, 106, 0.15); }
+.rt-cell.g-half { background: rgba(245, 197, 66, 0.20); }
+.rt-cell.g-none { background: rgba(255, 92, 92, 0.20); }
+.rt-cell.g-full .rt-cell-d { font-weight: 800; }
+
+/* 퍼센트 — 날짜보다 작게. 날짜를 덮으면 달력이 아니게 된다 */
+.rt-pct { font-size: 0.6rem; line-height: 1; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.rt-pct::after { content: "%"; font-size: 0.82em; opacity: 0.7; }
+.rt-cell.g-full .rt-pct { color: var(--green); font-weight: 800; }
+.rt-cell.g-none .rt-pct { color: var(--red); font-weight: 800; }
+
+/* 고른 날·오늘은 **테두리**로 — 바탕색이 성적을 말하므로 거기에 섞으면 안 된다 */
+.rt-cell.today { border-color: var(--text); border-width: 2px; }
+.rt-cell.on { border-color: var(--blue); border-width: 2px; background-clip: padding-box; }
 
 .rt-streak {
   margin-top: 12px;
@@ -24317,3 +24332,10 @@ tr.gv-strong td:first-child { color: var(--text); }
 
 /* 채권 줄 안내 — 띠 바로 아래, 표 위 (2026-12-02) */
 .etx-none { margin: 0 0 2px; padding: 5px 10px; background: var(--panel-2); border-radius: 0; }
+
+/* 그날의 목록 — 한 줄을 낮춘다 (2026-12-02, 같은 요청) */
+.rt-item { padding: 6px 8px; gap: 7px; }
+.rt-item .rt-label { font-size: 0.88rem; }
+.rt-item .rt-at { font-size: 0.7rem; }
+.rt-slot { margin-top: 10px; }
+.rt-list-head { margin-bottom: 8px; }
