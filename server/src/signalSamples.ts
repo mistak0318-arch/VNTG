@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path, { dirname, join } from "node:path";
-import { gradeValue, type CheckConfig, type SignalConfig } from "./signalLight.js";
+import { gradeValue, lowVolGrade, type CheckConfig, type SignalConfig } from "./signalLight.js";
 import { isHardKill } from "./hotAlerts.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -620,6 +620,9 @@ export function rawOf(f: Feat, c: CheckConfig, cfg: GradeCtx): number | null {
       return ((c.span ?? 10) >= 20 ? f.secRel : f.secRel10) ?? null;
     case "volPattern":
       return f.vGrow ?? null;
+    /* 세대 6 (2026-12-03) — 실전 `volat20Of` 와 같은 정의로 `samplesFromLedger` 가 담아 둔 값 */
+    case "lowVol":
+      return f.volat20 ?? null;
     case "qMarginTrend":
       return f.mTrend ?? null;
     case "sectorMargin":
@@ -712,6 +715,9 @@ export function gradeOf(f: Feat, c: CheckConfig, cfg: GradeCtx, regime?: "bull" 
       if (f.vGrow >= grow) return 100;
       return f.vDist != null && f.vDist > 1.2 ? 50 : 100;
     }
+    /* 세대 6 — 실전과 **같은 함수**(직선). `grade` 의 세 칸이 아니다 */
+    case "lowVol":
+      return f.volat20 == null ? null : lowVolGrade(f.volat20, c);
     case "qMarginTrend":
       return f.mTrend == null ? null : grade(f.mTrend, c);
     case "sectorMargin":

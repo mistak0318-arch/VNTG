@@ -69,6 +69,7 @@ const UNITS: Record<string, string> = {
   instAccum10: "배 (10일÷60일 속도)",
   instAccum: "배 (20일÷60일 속도)",
   volPattern: "배 (5일÷20일)",
+  lowVol: "% (20일 일간 변동성)",
   qMarginTrend: "%p",
   sectorMargin: "%p",
 };

@@ -168,7 +168,9 @@ export type CheckKey =
   /** 점수 ④ 섹터 안 상대 — 회원 중앙값보다 좋되 아직 안 튄 */
   | "sectorRel"
   /** 점수 ⑤ 거래량 — 최고 찍고 줄어들거나, 커지는 중 */
-  | "volPattern";
+  | "volPattern"
+  /** 세대 6 (2026-12-03) — 저변동성. 20일 일간 변동성이 낮을수록 좋다 (`lowVolGrade`) */
+  | "lowVol";
 
 export interface CheckConfig {
   key: CheckKey;
@@ -2116,6 +2118,26 @@ const GEN5_NEW: CheckConfig[] = [
     hint: "최근 5일 평균 ÷ 20일 평균 거래량. 기준값(0.5) 미만이면 말라붙는 중(시장이 관심을 거둠) — 0. 아주 좋음(1.2배) 이상이면 커지는 중 — 만점. 그 사이(유지)는 20일 동안 하락일 거래량이 상승일의 1.2배를 안 넘으면 만점(내려올 때 안 터졌다), 넘으면 절반(내려오며 터졌다 — 분배)",
     cost: 0,
   },
+  {
+    /*
+     * **저변동성** (세대 6, 2026-12-03). 세대 5 목록에는 **꺼진 채로** 들어간다 — 세대 5 는
+     * 벤티지가 말로 정한 규칙이라 손대지 않는다. 세대 6 엔진이 이것을 켠다(`signalEngines`).
+     *
+     * 표본 43,980건 · 142거래일 · 블록 부트스트랩 1만 회(겹치는 20일을 덩어리째 뽑음):
+     *   전체 +7.30%p 100% · 4~8월 +8.83 100% · 8월말~11월(세대 5 실전 기간) +4.21 99%
+     *   시총 소·중·대형 안에서 모두 + · 강세·약세 장세 모두 + · 20일 최대하락도 덜하다
+     * 미니PC 클로드의 독립 검증(12/01)과 같은 결론이고, 두 기간 모두 산 **유일한** 기준이었다.
+     */
+    key: "lowVol",
+    label: "저변동성",
+    axis: "value",
+    enabled: false,
+    weight: 2,
+    threshold: 7.4,
+    strongAt: 3.3,
+    hint: "최근 20일 일간 변동성(로그수익률 표준편차, %). 아주 좋음(3.3%) 이하면 만점, 기준값(7.4%) 이상이면 0, 그 사이는 직선으로. 덜 흔들리는 종목이 시장보다 낫고 덜 아팠다 — 표본 1만 회 검증(2026-12-03)",
+    cost: 0,
+  },
 ];
 
 function buildGen5(): SignalConfig {
@@ -2596,6 +2618,44 @@ export function gradeValue(value: number, c: CheckConfig): number {
 }
 const grade = gradeValue;
 
+/**
+ * **20일 변동성** — 최근 20일 일간 로그수익률의 표준편차(%). 15봉 미만이면 null.
+ *
+ * `closes` 는 **최신이 앞**이다(`closes[0]` = 오늘). 표본(`samplesFromLedger`)·쏠림 경보
+ * (`hotAlerts`)와 **같은 정의**다 — 셋이 갈리면 표본으로 검증한 것과 실전이 다른 것을 잰다.
+ */
+export function volat20Of(closes: number[]): number | null {
+  const lr: number[] = [];
+  for (let k = 0; k < 20; k++) {
+    const a = closes[k + 1];
+    const b = closes[k];
+    if (a > 0 && b > 0) lr.push(Math.log(b / a));
+  }
+  if (lr.length < 15) return null;
+  const mean = lr.reduce((s, x) => s + x, 0) / lr.length;
+  return Math.sqrt(lr.reduce((s, x) => s + (x - mean) ** 2, 0) / lr.length) * 100;
+}
+
+/**
+ * **저변동성 점수** (세대 6, 2026-12-03) — **직선**이다. 다른 기준의 0·50·100 세 칸과 다르다.
+ *
+ * ## 왜 따로 함수인가
+ *
+ * 표본으로 1만 번 검증한 것이 **이 직선**이다(3.3% 이하 100 ↔ 7.4% 이상 0). `gradeValue` 의
+ * 세 칸으로 심으면 검증하지 않은 것을 내보내게 된다. 그래서 표본(`signalSamples.gradeOf`)과
+ * 실전(`evaluateSignal`)이 **이 함수 하나**를 부른다 — 두 벌이 될 수가 없다.
+ *
+ * 눈금은 수익이 아니라 **분포**로 정했다 — 표본 43,980건의 20%(3.3)와 80%(7.4) 지점.
+ * `strongAt`(작은 쪽)이 만점, `threshold`(큰 쪽)가 0점이다.
+ */
+export function lowVolGrade(sd: number, c: Pick<CheckConfig, "threshold" | "strongAt">): number {
+  const lo = Math.min(c.threshold, c.strongAt);
+  const hi = Math.max(c.threshold, c.strongAt);
+  if (sd <= lo) return 100;
+  if (sd >= hi || hi <= lo) return 0;
+  return Math.round(((hi - sd) / (hi - lo)) * 100);
+}
+
 /** 매물대 — 현재가 위에 쌓인 비중(%). 일봉을 그대로 쓰므로 추가 조회가 없다 */
 function overheadPct(rows: Record<string, unknown>[]): number | null {
   const win = rows.slice(0, 120);
@@ -2727,7 +2787,9 @@ export async function evaluateSignal(
     need.has("pullback") ||
     need.has("maGap20") ||
     need.has("volPattern") ||
-    need.has("sectorRel");
+    need.has("sectorRel") ||
+    /* 세대 6 — 저변동성도 일봉으로 잰다(조회 0회 추가, 같은 응답) */
+    need.has("lowVol");
   // 둘은 한 응답에서 나온다. 하나만 켜도 부르고, 둘 다 켜도 한 번만 부른다
   const wantOpinion = need.has("targetUpside") || need.has("targetTrend");
   const wantRatio = need.has("roe") || need.has("debtRatio");
@@ -3157,6 +3219,17 @@ export async function evaluateSignal(
             value = `5일/20일 ${ratio.toFixed(2)}배 유지` + (dist !== null ? ` · 하락일/상승일 ${dist.toFixed(1)}배 — 안 터졌다` : "");
           }
         }
+      }
+    } else if (c.key === "lowVol") {
+      /*
+       * 저변동성 (세대 6) — 표본과 **같은 함수 둘**(`volat20Of`·`lowVolGrade`)을 부른다.
+       * `gradeValue` 의 세 칸이 아니라 직선이다 — 검증한 것이 직선이라서.
+       */
+      const sd = volat20Of(closes);
+      if (sd !== null) {
+        raw = sd;
+        g = lowVolGrade(sd, c);
+        value = `20일 변동성 σ${sd.toFixed(1)}%` + (g >= 100 ? " — 덜 흔들림" : g <= 0 ? " — 많이 흔들림" : "");
       }
     } else if (c.key === "qMarginTrend") {
       /* 기본조건 ① — 분기 이익률 개선 추세. 계산은 표본(`financeCache.marginTrendAt`)과 같다 */
