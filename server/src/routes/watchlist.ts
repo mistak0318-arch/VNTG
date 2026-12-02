@@ -39,7 +39,15 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
   router.get("/quotes", async (_req, res, next) => {
     try {
       const items = await listWatchlist();
-      const codes = [...new Set(items.map((i) => i.code).filter((c) => /^\d{6}$/.test(c)))];
+      /*
+       * ⚠️ **ETF 코드는 숫자가 아니다** (2026-12-02 — 벤티지가 ETF 37개를 담자마자
+       * 「TIGER 반도체TOP10커버드콜」·「KODEX 전고체배터리ESS」가 **0원 0.00%** 로 떴다).
+       * `0177R0`·`0209D0` 이 여기서 걸러져 시세를 못 받은 것이다.
+       *
+       * 바로 아래 `etf-expand` 를 오늘 아침 같은 이유로 고치면서 **이 줄을 보고 베껴
+       * 썼는데 정작 원본을 안 고쳤다.** 여섯 자리 영숫자로 받는다.
+       */
+      const codes = [...new Set(items.map((i) => i.code).filter((c) => /^[0-9A-Z]{6}$/i.test(c)))];
       if (codes.length === 0) {
         res.json({ quotes: {} });
         return;
@@ -47,7 +55,8 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
       const { data } = await client.request<Record<string, unknown>>(
         "/api/dostk/stkinfo",
         "ka10095",
-        { stk_cd: codes.map((c) => `${c}_AL`).join("|") },
+        /* `_AL` 은 숫자 6자리에만 — `0177R0_AL` 은 조회가 통째로 깨진다 (`alCode`) */
+        { stk_cd: codes.map((c) => alCode(c)).join("|") },
       );
       const rows = Array.isArray(data.atn_stk_infr)
         ? (data.atn_stk_infr as Record<string, unknown>[])

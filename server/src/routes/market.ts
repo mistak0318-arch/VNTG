@@ -375,7 +375,8 @@ export function createMarketRouter(client: KiwoomClient): Router {
           String(req.query.codes ?? "")
             .split(",")
             .map((c) => c.trim())
-            .filter((c) => /^\d{6}$/.test(c)),
+            /* ETF 코드는 숫자가 아니다 — `0177R0`. 여섯 자리 영숫자 (2026-12-02) */
+            .filter((c) => /^[0-9A-Z]{6}$/i.test(c)),
         ),
       ].slice(0, 80);
       if (codes.length === 0) {
