@@ -4,6 +4,7 @@ import { deployOutDir } from "./healthFile.js";
 import { newsFeed, type FeedItem } from "./newsFeed.js";
 import { sessionOf } from "./marketHours.js";
 import { evaluateBuzz } from "./buzzRadar.js";
+import { listWatchlist, isDivider, SUPER_GROUP, CROSS_GROUP, BAND_GROUPS } from "./watchlist.js";
 
 /**
  * **뉴스·텔레그램을 솎으라고 떨군다** (2026-12-02 — 벤티지: "지금의 화제 쪽에 뉴스 쫙
@@ -92,6 +93,115 @@ function tokensOf(title: string): Set<string> {
   );
 }
 
+/**
+ * **홍보성 보도자료인가** (2026-12-02 3차 — 실측으로 잡았다).
+ *
+ * 벤티지: "뉴스의 품질이 좋아져야지.. 단순히 중복만 거르는 게 아니라"
+ *
+ * 오늘 원장의 실제 제목 2,984건으로 묶음 상위를 재 보니 **전부 보도자료**였다:
+ *
+ *     11곳이 썼다  HD현대, 연말 이웃사랑 성금 30억 기탁
+ *     11곳이 썼다  최윤범 회장, 암참 '대미 투자 리더십상' 수상
+ *     10곳이 썼다  나태준 대표, 취임 첫날 당진 LNG 발전소 점검
+ *      1곳이 썼다  메모리 재고 10일 미만
+ *
+ * `묶인수 × 2` 로 고르고 있었으니 앞의 셋은 20점대, 알짜는 2점이었다. **「여러 곳이
+ * 쓰면 신호」라고 적어 뒀는데, 여러 곳이 쓰는 건 보도자료다** — 150칸을 홍보로 채우고
+ * 한 곳만 쓴 알짜를 버리고 있었다. 중복 제거의 문제가 아니라 **고르는 자의 문제**다.
+ *
+ * ⚠️ **계약·수주·공급은 넣지 않았다.** 「OCI, SK실트론과 폴리실리콘 공급 계약」은
+ * 여러 곳이 쓰는 게 맞고 실제로 중요하다. 걸러 낼 것은 **행사·의례**뿐이다.
+ */
+const PR_WORDS = [
+  "성금", "기탁", "기부", "후원", "봉사", "수상", "위촉", "임명", "취임", "간담회",
+  "협약", "mou", "캠페인", "동참", "출범", "기념식", "사회공헌", "상생", "나눔",
+  "장학", "헌혈", "공로", "표창", "감사패", "선정", "위원장에", "창립",
+];
+
+function prLike(title: string): boolean {
+  const t = title.toLowerCase();
+  return PR_WORDS.some((w) => t.includes(w));
+}
+
+/**
+ * **걔는 네가 누군지 몰랐다** (2026-12-02 3차).
+ *
+ * `news.json` 에 들어가던 건 뉴스·채널·버즈뿐이라, 미니PC 클로드는 「시장 일반에
+ * 중요한가」로밖에 판정할 수 없었다. 그런데 **네게 중요한 뉴스는 네 종목에 닿는
+ * 뉴스**다. 「대원전선 신고가」는 시장에 작은 일이지만 그걸 들고 있으면 제일 큰 일이다.
+ *
+ * 관심종목 파일 하나만 읽는다 — **새 TR 도, API 도 쓰지 않는다.** 그리고 신호등 상태도
+ * 여기 이미 있다: `슈퍼신호등`·`90점대` 같은 자동 그룹이 그 종목의 점수대다.
+ *
+ * 이름으로 제목을 맞춘다. **앞 글자가 한글이면 버린다** — 실측에서 「**디**와이씨, 차세대
+ * 경량 감속기」가 관심종목 「와이씨」로 걸렸다. 다른 회사다. 뒤는 안 막는다: 「삼성전자**가**」
+ * 처럼 조사가 붙고, 「현대차**그룹**」은 실제로 그 종목에 닿는 얘기다.
+ *
+ * 맞은 것은 **후보**다 — 판정은 걔가 제목을 보고 한다.
+ */
+type MineKind = "보유" | "대기" | "신호등" | "관찰";
+const MINE_ORDER: MineKind[] = ["보유", "대기", "신호등", "관찰"];
+const MINE_CAP = 220;
+
+interface MineEntry { 이름: string; 코드: string; 갈래: MineKind }
+
+/**
+ * 이름이 **낱말로** 들어 있나. 앞 글자가 한글·영숫자면 다른 회사다 —
+ * 「디와이씨」는 「와이씨」가 아니다(실측으로 걸렸다).
+ */
+function hasName(text: string, name: string): boolean {
+  let from = 0;
+  for (;;) {
+    const i = text.indexOf(name, from);
+    if (i < 0) return false;
+    const prev = i > 0 ? text[i - 1] : "";
+    if (!/[가-힣A-Za-z0-9]/.test(prev)) return true;
+    from = i + 1;
+  }
+}
+
+async function mine(): Promise<{ list: MineEntry[]; match: (text: string) => MineEntry[] }> {
+  let items: Awaited<ReturnType<typeof listWatchlist>> = [];
+  try {
+    items = await listWatchlist();
+  } catch {
+    /* 관심종목을 못 읽어도 나머지는 그대로 간다 */
+  }
+  const signalGroups = new Set<string>([SUPER_GROUP, CROSS_GROUP, ...BAND_GROUPS]);
+  const seen = new Set<string>();
+  const list: MineEntry[] = [];
+  for (const kind of MINE_ORDER) {
+    for (const it of items) {
+      if (isDivider(it.code) || seen.has(it.code)) continue;
+      const g = Array.isArray(it.groups) ? it.groups : [];
+      const k: MineKind =
+        it.status === "holding" ? "보유"
+          : it.status === "ready" ? "대기"
+            : g.some((x) => signalGroups.has(x)) ? "신호등"
+              : "관찰";
+      if (k !== kind) continue;
+      if (!it.name || it.name.length < 2) continue;
+      seen.add(it.code);
+      list.push({ 이름: it.name, 코드: it.code, 갈래: k });
+      if (list.length >= MINE_CAP) break;
+    }
+    if (list.length >= MINE_CAP) break;
+  }
+  /* 긴 이름부터 맞춘다 — 「삼성전자」가 「삼성」보다 먼저 걸려야 한다 */
+  const byLen = [...list].sort((a, b) => b.이름.length - a.이름.length);
+  const match = (text: string): MineEntry[] => {
+    const hit: MineEntry[] = [];
+    for (const e of byLen) {
+      /* 관찰(가장 약한 갈래)만 두 글자를 막는다 — 흔한 말에 걸릴 값이 가장 적다 */
+      if (e.이름.length < (e.갈래 === "관찰" ? 3 : 2)) continue;
+      if (hasName(text, e.이름)) hit.push(e);
+      if (hit.length >= 3) break;
+    }
+    return hit;
+  };
+  return { list, match };
+}
+
 /** 겹치는 비율 — 둘 중 작은 쪽 기준. 제목 길이가 크게 달라도 같은 사건을 잡는다 */
 function overlap(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
@@ -162,8 +272,19 @@ function grouped(items: FeedItem[]): { rep: FeedItem; n: number; 출처들: Set<
      *
      * 겹침 **60%** 면 같은 사건으로 본다. 틀려도 한 줄이 둘로 보일 뿐이고, 제대로
      * 묶이면 잘려 나가는 수가 그만큼 준다.
+     *
+     * **그 60% 가 약했다** (2026-12-02 3차, 오늘 원장 제목 2,984건 실측):
+     *
+     *     0.60 (그때)  묶음 2,198   26% 줄어듦
+     *     0.50         묶음 1,888   37%
+     *     0.40         묶음 1,741   42%
+     *
+     * 0.6 에서 묶인 큰 것은 **제목이 거의 같은 재발행**뿐이었고, 정작 같은 사건인
+     * 「하나은행장 강성묵」 22건·「코스피 5거래일 연속」 20건·「M&A 미공개정보」 16건은
+     * 따로 서 있었다. 제목 중앙값이 8낱말이라 **60%면 5낱말이 같아야 한다** — 같은
+     * 사건을 다르게 쓴 제목은 2~3낱말만 겹친다. **0.45 로 내린다.**
      */
-    const hit = out.find((g) => overlap(tok, g.tok) >= 0.6);
+    const hit = out.find((g) => overlap(tok, g.tok) >= 0.45);
     if (hit) {
       hit.n += 1;
       hit.출처들.add(it.from);
@@ -177,38 +298,101 @@ function grouped(items: FeedItem[]): { rep: FeedItem; n: number; 출처들: Set<
 }
 
 /**
- * **무엇을 남기고 무엇을 자르나** (2026-12-02 2차).
+ * **무엇을 남기고 무엇을 자르나** (2026-12-02 2차, 3차에 다시 짰다).
  *
  * 전에는 `slice(0, 150)` 으로 **앞에서부터** 잘랐다. 그건 「시각 순으로 앞쪽」이라는
- * 뜻일 뿐, 중요한 것이 뒤에 있으면 그냥 버려진다. 점수로 고른다:
+ * 뜻일 뿐, 중요한 것이 뒤에 있으면 그냥 버려진다. 그래서 점수로 골랐는데, 그 점수가
+ * `묶인수 × 2` 였다 — **그게 두 가지를 거꾸로 했다.**
  *
- *     묶인수 × 2   여러 곳이 같은 말을 하면 그게 신호다
- *     주요 +3      사람이 추린 주요뉴스 갈래
- *     최신 +2      최근 30분
+ * ## ① 보도자료가 위로 올라갔다
+ *
+ * 열한 곳이 쓴 「성금 30억 기탁」이 22점, 한 곳만 쓴 「메모리 재고 10일 미만」이 2점.
+ * `prLike` 로 행사·의례를 끌어내리고, **묶인수 가중에 상한(넷)을 둔다** — 열한 곳이
+ * 썼다고 네 곳보다 더 중요한 건 아니다.
+ *
+ * ## ② 텔레그램을 체계적으로 버리고 있었다
+ *
+ * 벤티지: "뉴스뿐만 아니라 텔레그램에서도 가져와야 되. 양질이고 더 빠른 정보는
+ * 텔레그램이거든"
+ *
+ * **같이 떨구고는 있었지만 자를 때 같은 저울에 올렸다.** 채널 글은 한 곳이 쓰니 거의
+ * `묶인수 1`(2점)이고 `주요`(+3)는 뉴스에만 붙는 갈래다 — 둘 다 뉴스에 유리한 눈금이라,
+ * 150칸 다툼에서 채널이 먼저 잘려 나갔다. 13:21 실측에서 **채널 409건이 뉴스 216건보다
+ * 많았는데** 판정에 오른 건 절반이었다.
+ *
+ * 그래서 **몫을 따로 둔다** — 채널 90칸·뉴스 60칸. 한쪽이 모자라면 남는 칸은 다른 쪽이
+ * 쓴다. 점수로만 하면 눈금이 아무리 공평해도 「많이 쓴 쪽」이 이긴다.
+ *
+ *     내것 보유·대기 +9 · 신호등 +7 · 관찰 +5   네 종목에 닿는 뉴스가 네게 중요한 뉴스다
+ *     묶인수 min(n,4) × 2                       넷에서 멈춘다 (홍보성이면 0)
+ *     주요 +3                                   사람이 추린 주요뉴스 갈래
+ *     최신 +2                                   최근 30분
+ *     버즈 +2                                   평소보다 시끄러운 말이 제목에 있다
+ *     홍보 -5                                   행사·의례
  *
  * 고른 뒤 **다시 시각 순**으로 세운다 — 읽는 쪽은 시간 흐름으로 보는 게 편하고,
  * 번호는 그 차례다.
  */
-function pickTop<T extends { rep: FeedItem; n: number; 주요: boolean }>(all: T[], max: number): T[] {
+const CHANNEL_SLOTS = 90;
+
+interface Pickable { rep: FeedItem; n: number; 주요: boolean; 내것: MineEntry[]; 홍보: boolean }
+
+function pickTop<T extends Pickable>(all: T[], max: number, buzzWords: string[]): T[] {
   if (all.length <= max) return all;
   const now = Date.now();
+  const buzz = buzzWords.filter((w) => w.length >= 2);
   const score = (g: T) => {
     const t = Date.parse(g.rep.at);
     const fresh = Number.isFinite(t) && now - t < 30 * 60_000 ? 2 : 0;
-    return g.n * 2 + (g.주요 ? 3 : 0) + fresh;
+    const k = g.내것[0]?.갈래;
+    const mineBonus = k === "보유" || k === "대기" ? 9 : k === "신호등" ? 7 : k === "관찰" ? 5 : 0;
+    const dup = g.홍보 ? 0 : Math.min(g.n, 4) * 2;
+    const hot = buzz.some((w) => g.rep.title.includes(w)) ? 2 : 0;
+    return mineBonus + dup + (g.주요 ? 3 : 0) + fresh + hot - (g.홍보 ? 5 : 0);
   };
-  return [...all]
-    .sort((a, b) => score(b) - score(a))
-    .slice(0, max)
-    .sort((a, b) => Date.parse(b.rep.at) - Date.parse(a.rep.at));
+  const byScore = (xs: T[]) => [...xs].sort((a, b) => score(b) - score(a));
+  const ch = byScore(all.filter((g) => g.rep.fromId));
+  const nw = byScore(all.filter((g) => !g.rep.fromId));
+  /* 몫을 쓰지 못한 쪽의 남은 칸은 다른 쪽에 준다 — 밤에는 채널만 돈다 */
+  const chTake = Math.min(ch.length, Math.max(CHANNEL_SLOTS, max - nw.length));
+  const nwTake = Math.min(nw.length, max - chTake);
+  const out = [...ch.slice(0, chTake), ...nw.slice(0, nwTake)];
+  return out.sort((a, b) => Date.parse(b.rep.at) - Date.parse(a.rep.at));
 }
 
 async function build(): Promise<Record<string, unknown>> {
   const win = windowMinutes();
   const feed = await newsFeed(win);
 
-  const all = grouped(feed.items);
-  const picked = pickTop(all, MAX_ITEMS);
+  /*
+   * **버즈를 먼저 잰다** — 고르는 점수가 이걸 쓴다(평소보다 시끄러운 말이 제목에 있으면
+   * 그 줄은 남긴다). 전에는 고른 뒤에 쟀다.
+   */
+  let 버즈: { 말: string; 지금: number; 평소: number; 배수: number; 종목: string[] }[] = [];
+  try {
+    const b = await evaluateBuzz(12);
+    버즈 = b.hits.slice(0, 25).map((h) => ({
+      말: h.term,
+      지금: h.recent,
+      평소: Math.round(h.baseline * 10) / 10,
+      배수: Math.round(h.ratio * 10) / 10,
+      종목: h.codes.slice(0, 4),
+    }));
+  } catch {
+    /* 버즈를 못 받아도 항목은 그대로 간다 */
+  }
+
+  const my = await mine();
+  const all = grouped(feed.items).map((g) => ({
+    ...g,
+    내것: my.match(`${g.rep.title} ${g.rep.body.slice(0, 80)}`),
+    홍보: prLike(g.rep.title),
+  }));
+  const picked = pickTop(
+    all,
+    MAX_ITEMS,
+    버즈.map((b) => b.말),
+  );
   const items = picked.map((g, i) => ({
     번호: i + 1,
     시각: kstIso(g.rep.at),
@@ -223,30 +407,11 @@ async function build(): Promise<Record<string, unknown>> {
     /* 같은 사건을 쓴 곳 수 — 1 이면 안 적는다 */
     쓴곳: g.n > 1 ? g.출처들.size : undefined,
     묶인수: g.n > 1 ? g.n : undefined,
+    /* **벤티지의 종목에 닿았나** — 이름이 제목·머리에 보였다는 뜻, 후보다 */
+    내것: g.내것.length > 0 ? g.내것.map((e) => `${e.이름}(${e.갈래})`) : undefined,
+    /* 행사·의례로 보인다 — 서버가 점수를 깎은 것이고, 판정은 네가 한다 */
+    홍보성: g.홍보 ? true : undefined,
   }));
-
-  /*
-   * **「평소 대비 몇 배」를 서버가 붙인다** (미니PC 클로드 제보: "지난 며칠 파일(하루
-   * 5MB)을 다 읽어야 해서 사실상 못 쓴다 … 미리 계산해 붙여 주는 게 낫다").
-   *
-   * 맞는 말이고, **이미 재고 있었다** — `buzzRadar.evaluateBuzz()` 가 최근 12시간 건수와
-   * 지난 7일 평균, 그 배수와 종목코드까지 낸다. 원장을 읽을 까닭이 없었다.
-   */
-  let 버즈: { 말: string; 지금: number; 평소: number; 배수: number; 종목: string[] }[] = [];
-  try {
-    const b = await evaluateBuzz(12);
-    버즈 = b.hits
-      .slice(0, 25)
-      .map((h) => ({
-        말: h.term,
-        지금: h.recent,
-        평소: Math.round(h.baseline * 10) / 10,
-        배수: Math.round(h.ratio * 10) / 10,
-        종목: h.codes.slice(0, 4),
-      }));
-  } catch {
-    /* 버즈를 못 받아도 항목은 그대로 간다 */
-  }
 
   const today = kstToday();
   const 기준 = kstIso(new Date().toISOString());
@@ -266,7 +431,8 @@ async function build(): Promise<Record<string, unknown>> {
       win +
       "분의 뉴스와 텔레그램 채널 글입니다. **같은 사건은 묶어서** 대표 하나만 실었고" +
       "(`쓴곳`·`묶인수`), 중요도는 매기지 않았습니다 — 그걸 골라 달라고 떨구는 파일입니다. " +
-      "시각은 전부 KST(+09:00)입니다.",
+      "시각은 전부 KST(+09:00)입니다. **`내것` 이 붙은 항목은 벤티지가 보고 있는 종목에 " +
+      "닿습니다 — 그게 이 화면에서 가장 중요한 신호입니다.**",
     뉴스건수: feed.newsCount,
     주요건수: feed.majorCount,
     채널건수: feed.channelCount,
@@ -281,6 +447,25 @@ async function build(): Promise<Record<string, unknown>> {
       묶은뒤: Math.max(0, all.length - items.length),
       원본건수: feed.items.length,
       묶음수: all.length,
+      /* 채널에 90칸을 떼어 둔다 — 「양질이고 더 빠른 정보는 텔레그램」(벤티지) */
+      실린채널: items.filter((x) => x.종류 === "채널").length,
+      실린뉴스: items.filter((x) => x.종류 === "뉴스").length,
+    },
+    내것: {
+      설명:
+        "**벤티지가 보고 있는 종목입니다.** 관심종목 파일에서 그대로 가져왔습니다 — " +
+        "`보유`는 들고 있는 것, `대기`는 조건이 오면 사려는 것, `신호등`은 슈퍼신호등·점수대 " +
+        "그룹에 든 것, `관찰`은 담아 두고 보는 것입니다. **중요도는 시장 일반이 아니라 " +
+        "이 목록을 기준으로 매기세요** — 「대원전선 신고가」는 시장에 작은 일이지만 " +
+        "벤티지가 들고 있으면 그에게는 제일 큰 일입니다. " +
+        "항목의 `내것` 칸은 서버가 **이름으로 맞춰 본 후보**입니다(엉뚱하게 걸릴 수 있으니 " +
+        "제목을 보고 판단하세요). 반대로 `내것` 이 없어도 그 종목 얘기일 수 있습니다 — " +
+        "종목코드나 자회사·제품 이름으로 나오는 경우입니다.",
+      수: my.list.length,
+      보유: my.list.filter((e) => e.갈래 === "보유").map((e) => `${e.이름}(${e.코드})`),
+      대기: my.list.filter((e) => e.갈래 === "대기").map((e) => `${e.이름}(${e.코드})`),
+      신호등: my.list.filter((e) => e.갈래 === "신호등").map((e) => `${e.이름}(${e.코드})`),
+      관찰: my.list.filter((e) => e.갈래 === "관찰").map((e) => e.이름),
     },
     버즈: {
       설명:
@@ -323,6 +508,13 @@ async function build(): Promise<Record<string, unknown>> {
       },
       규칙: [
         "열 건 안팎으로 골라라. 서른 건을 고르면 안 고른 것과 같다.",
+        "**`내것` 에 닿는 건을 먼저 본다.** 시장 일반에 10 인 사건보다 그의 보유 종목에 7 인 " +
+          "사건이 그에게는 크다. 보유·대기 > 신호등 > 관찰 순이다.",
+        "**행사·의례는 고르지 마라.** 성금·기탁·수상·취임·협약식·캠페인은 열 곳이 써도 " +
+          "장을 움직이지 않는다(`홍보성: true` 가 붙어 있다). 여러 곳이 쓴 것은 중요한 게 " +
+          "아니라 **보도자료**인 경우가 많다 — `묶인수` 를 중요도로 바로 읽지 마라.",
+        "**채널(텔레그램) 글을 홀대하지 마라.** 한 곳만 썼다고 작은 일이 아니다 — 빠르고 " +
+          "질 좋은 정보가 거기서 먼저 온다. 뉴스에 아직 없는 건이면 그게 값이다(`확인필요` 를 쓴다).",
         "번호는 위 항목에 있는 것만 써라. 없는 번호를 지어내면 그 줄은 버려진다.",
         "이유는 **한 줄**이다. 길게 쓰면 비용이 늘고 화면에서 잘린다.",
         "할 말이 없으면 적게 골라라. 억지로 채우면 지어내게 된다.",
