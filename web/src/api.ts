@@ -5189,6 +5189,8 @@ export interface OwnershipSeries {
   org: { d: string; v: number }[];
   short: { d: string; v: number }[];
   loan: { d: string; v: number }[];
+  /** 일별 순매수(백만원) — 거래량 탭의 급증일 표. 옛 서버는 안 준다 */
+  flow?: { d: string; fgn: number | null; org: number | null; ind: number | null }[];
 }
 
 /** KRX(KIND) 공시 한 줄 — 서버 krxNotices.ts 와 같은 모양 */

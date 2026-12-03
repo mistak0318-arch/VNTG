@@ -24590,3 +24590,30 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 탭을 막 바꿨을 때 — 옛 표는 흐리게, 눌러도 안 열리게 */
 .data-table.scr-switching { opacity: 0.32; pointer-events: none; transition: opacity 0.12s; }
 .scr-switching-tag { margin-left: 8px; font-size: 0.72rem; font-weight: 600; color: #f5c542; }
+
+/* 거래량 탭 (2026-12-03) */
+.vol-panel { display: grid; gap: 6px; }
+.vol-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
+.vol-tile { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 6px 10px; }
+.vt-k { color: var(--muted); font-size: 0.7rem; }
+.vt-v { font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vt-s { font-size: 0.72rem; color: var(--muted); }
+.vt-s.positive, .vt-s.negative { font-weight: 600; }
+.vol-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; line-height: 1.45; }
+.vol-lines li { display: grid; grid-template-columns: 1.1em 1fr; gap: 4px; }
+.vl-dot { color: var(--muted); font-size: 0.7rem; }
+.vl-dot.up { color: var(--up, #ef4444); }
+.vl-dot.down { color: var(--down, #4c8dff); }
+.vol-stairs, .vol-ud { max-width: 640px; }
+.vol-stairs { display: grid; gap: 4px; font-size: 0.78rem; }
+.vs-row { display: grid; grid-template-columns: 2.6em 1fr 5.5em; gap: 8px; align-items: center; }
+.vs-k { color: var(--muted); }
+.vs-bar { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
+.vs-bar i { display: block; height: 100%; background: #f59e0b; border-radius: 5px; }
+.vs-v { text-align: right; font-variant-numeric: tabular-nums; }
+.vu-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.vu-bar .up { background: rgba(239, 68, 68, 0.7); }
+.vu-bar .down { background: rgba(76, 141, 255, 0.7); }
+.vu-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; margin-top: 3px; }
+.vol-spikes td, .vol-spikes th { text-align: right; white-space: nowrap; }
+.vol-spikes td:first-child, .vol-spikes th:first-child { text-align: left; }

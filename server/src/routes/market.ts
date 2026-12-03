@@ -664,6 +664,8 @@ export function createMarketRouter(client: KiwoomClient): Router {
         org: (led.flow ?? []).filter((r) => Number.isFinite(r.org)).map((r) => ({ d: r.d, v: r.org })),
         short: (led.short ?? []).filter((r) => r.ratio !== null).map((r) => ({ d: r.d, v: r.ratio })),
         loan: (led.loan ?? []).filter((r) => r.rmnd !== null).map((r) => ({ d: r.d, v: r.rmnd })),
+        /* 거래량 탭(2026-12-03) — 급증한 날 누가 샀나. 원장 그대로라 TR 0. 단위 백만원 */
+        flow: (led.flow ?? []).slice(-130).map((r) => ({ d: r.d, fgn: r.fgn, org: r.org, ind: r.ind })),
       });
     } catch (err) {
       next(err);

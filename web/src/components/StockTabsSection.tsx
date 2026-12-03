@@ -18,6 +18,7 @@ import { SectorMoodPanel } from "./SectorMoodPanel";
 import { SignalPanel } from "./SignalLight";
 import { StockNotes } from "./StockNotes";
 import { SupplyDetailPanel, SupplyMiniCharts, VolumeFlowChart } from "./SupplyDetailPanel";
+import { VolumePanel } from "./VolumePanel";
 import { TabScroller } from "./TabScroller";
 import { TradeSizePanel } from "./TradeSizePanel";
 import { OrderBookPanel } from "./OrderBookPanel";
@@ -55,6 +56,8 @@ export type StockTab =
   | "credit"
   | "strength"
   | "tradeSize"
+  /** 거래량 (2026-12-03) — 관심도·급증일·OBV */
+  | "volume"
   | "daily"
   | "opinion"
   | "supply"
@@ -88,6 +91,7 @@ export const STOCK_TABS: { key: StockTab; label: string }[] = [
   { key: "credit", label: "신용" },
   { key: "strength", label: "체결강도" },
   { key: "tradeSize", label: "체결금액대" },
+  { key: "volume", label: "거래량" },
   { key: "daily", label: "일별상세" },
   { key: "opinion", label: "목표주가·리포트" },
   { key: "supply", label: "외국인·공매도·대차" },
@@ -561,6 +565,7 @@ export function StockTabsSection({
         {tab === "credit" && <CreditPanel code={code} />}
         {tab === "strength" && <StrengthPanel code={code} />}
         {tab === "tradeSize" && <TradeSizePanel code={code} />}
+        {tab === "volume" && <VolumePanel code={code} />}
         {tab === "daily" && <DailyDetailPanel code={code} />}
         {tab === "opinion" && (
           <>
