@@ -493,6 +493,15 @@ async function loadGroups(): Promise<string[]> {
   } catch {
     groupCache = [DEFAULT_GROUP];
   }
+  /*
+   * **점수대 이름도 걷는다** (2026-12-03 — 벤티지: "관심종목에 이것도 안 보이게 해줘야지").
+   * 종목에서는 점수대를 뗐는데(`load`), 빈 그룹도 남기려고 따로 적어 두는 **이름 목록**에 넷이 남아
+   * 「90점대 (0)」으로 계속 떴다. 읽을 때 빼고, 들어 있었으면 한 번 다시 적는다.
+   */
+  if (groupCache.some((g) => RETIRED_BANDS.includes(g))) {
+    groupCache = groupCache.filter((g) => !RETIRED_BANDS.includes(g));
+    await persistGroups(groupCache).catch(() => undefined);
+  }
   return groupCache;
 }
 
