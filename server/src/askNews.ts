@@ -415,6 +415,61 @@ async function build(): Promise<Record<string, unknown>> {
     홍보성: g.홍보 ? true : undefined,
   }));
 
+  /*
+   * **꼭 볼 것** (2026-12-03 — 벤티지: "어제 미니pc랑 작업해서 뉴스 품질이 좋아졌는지 체크해봐").
+   *
+   * 걔의 첫 채점(12-03 16:39)은 **고른 것 평균 3.9/5** 로 괜찮았는데, 낮에 크게 번진 넷을
+   * 한 번도 안 골랐다 — SK그룹 인사 51건 · DL이앤씨 회장 논란 46건 · 현대차 울산 신공장 35건 ·
+   * 서울 아파트값 하락 전환 31건. **SK·현대차는 내것이었다.**
+   *
+   * 내 탓이 크다: 12-02 에 「여러 곳이 쓴 건 보도자료일 수 있으니 `묶인수` 를 중요도로 읽지
+   * 마라」를 넣었다. 성금·수상을 거르려던 말이 **진짜 큰 사건까지** 밀어냈다.
+   *
+   * 그래서 **고르진 않아도 반드시 보고 지나가야 할 줄**을 서버가 집어 준다. 셋 중 하나면 든다:
+   *   · 홍보성이 아닌데 네 곳 이상이 썼다
+   *   · 내것(보유·대기·신호등)에 닿는다
+   *   · 이 창의 뉴스에서 **다섯 곳 이상**이 쓴 말이 제목에 있다 — 인사·준공처럼 제목이 제각각이라
+   *     한 묶음으로 안 묶이는 사건을 이걸로 잡는다(말마다 가장 많이 쓴 줄 하나만)
+   * 그리고 안 골랐으면 **까닭을 한 줄** 적게 한다. 채점 때 「봤는데 버렸나 / 아예 안 올라왔나」가 갈린다.
+   */
+  const pressOf = new Map<string, Set<string>>();
+  for (const it of feed.items) {
+    if (it.fromId) continue;
+    for (const w of tokensOf(it.title)) {
+      if (/^\d+$/.test(w)) continue;
+      const set = pressOf.get(w) ?? new Set<string>();
+      set.add(it.from);
+      pressOf.set(w, set);
+    }
+  }
+  const 뉴스화제 = [...pressOf.entries()]
+    .filter(([, v]) => v.size >= 5)
+    .sort((a, b) => b[1].size - a[1].size)
+    .slice(0, 15)
+    .map(([w, v]) => ({ 말: w, 곳: v.size }));
+  const 꼭볼것: { 번호: number; 왜: string }[] = [];
+  const whyOf = new Map<number, string[]>();
+  const add = (no: number, why: string) => {
+    const l = whyOf.get(no) ?? [];
+    if (!l.includes(why)) l.push(why);
+    whyOf.set(no, l);
+  };
+  picked.forEach((g, i) => {
+    if (!g.홍보 && g.출처들.size >= 4) add(i + 1, `${g.출처들.size}곳이 씀`);
+    const k = g.내것.find((e) => e.갈래 === "보유" || e.갈래 === "대기" || e.갈래 === "신호등");
+    if (k) add(i + 1, `내것 ${k.이름}(${k.갈래})`);
+  });
+  for (const { 말, 곳 } of 뉴스화제) {
+    let best = -1;
+    picked.forEach((g, i) => {
+      if (g.홍보 || g.rep.fromId) return;
+      if (!tokensOf(g.rep.title).has(말)) return;
+      if (best < 0 || g.출처들.size > picked[best].출처들.size) best = i;
+    });
+    if (best >= 0) add(best + 1, `뉴스 ${곳}곳이 쓴 말 「${말}」`);
+  }
+  for (const [no, why] of [...whyOf.entries()].sort((a, b) => a[0] - b[0])) 꼭볼것.push({ 번호: no, 왜: why.join(" · ") });
+
   const today = kstToday();
   const 기준 = kstIso(new Date().toISOString());
   /* 이 번호가 무엇을 가리켰는지 들고 있는다 — 되찾는 쪽이 같은 것을 봐야 한다 */
@@ -475,6 +530,15 @@ async function build(): Promise<Record<string, unknown>> {
         "원장을 뒤지지 않아도 되도록 서버가 미리 쟀습니다 — 배수가 큰 말이 제목에 있으면 그 줄을 눈여겨보세요.",
       말들: 버즈,
     },
+    꼭볼것: {
+      설명:
+        "**고르든 안 고르든 하나씩 보고 지나가야 할 줄**입니다. 여러 곳이 썼거나(홍보성 제외), " +
+        "내것에 닿거나, 이 창의 뉴스에서 다섯 곳 이상이 쓴 말이 제목에 있는 줄입니다. " +
+        "**안 골랐으면 `안고른꼭볼것` 에 까닭을 한 줄** 적으세요. 12-03 에 SK그룹 인사(51건)·" +
+        "DL이앤씨 논란(46건)·현대차 울산 신공장(35건)·아파트값 하락 전환(31건)을 한 번도 안 골랐습니다.",
+      뉴스화제: 뉴스화제,
+      줄: 꼭볼것.slice(0, 40),
+    },
     항목: items,
     원장: {
       설명:
@@ -507,14 +571,18 @@ async function build(): Promise<Record<string, unknown>> {
             확인필요: "true 면 **채널에서만 돌고 뉴스로 확인되지 않은** 건. 이유 줄을 아끼라고 둔 칸이다",
           },
         ],
+        안고른꼭볼것: [{ 번호: "`꼭볼것.줄` 의 번호", 까닭: "한 줄 — 예: 「행사」「어제 이미 고름」「장과 무관한 사회 뉴스」" }],
       },
       규칙: [
         "열 건 안팎으로 골라라. 서른 건을 고르면 안 고른 것과 같다.",
         "**`내것` 에 닿는 건을 먼저 본다.** 시장 일반에 10 인 사건보다 그의 보유 종목에 7 인 " +
           "사건이 그에게는 크다. 보유·대기 > 신호등 > 관찰 순이다.",
         "**행사·의례는 고르지 마라.** 성금·기탁·수상·취임·협약식·캠페인은 열 곳이 써도 " +
-          "장을 움직이지 않는다(`홍보성: true` 가 붙어 있다). 여러 곳이 쓴 것은 중요한 게 " +
-          "아니라 **보도자료**인 경우가 많다 — `묶인수` 를 중요도로 바로 읽지 마라.",
+          "장을 움직이지 않는다(`홍보성: true` 가 붙어 있다). **그러나 홍보성이 아닌데 여러 곳이 " +
+          "썼으면 큰 사건일 가능성이 높다** — 그룹 인사·공장 준공·지배구조 논란·부동산 통계 같은 것. " +
+          "12-03 에 이걸 통째로 놓쳤다.",
+        "**`꼭볼것.줄` 은 하나씩 봐라.** 고르지 않았으면 `안고른꼭볼것` 에 까닭 한 줄. 반도체·지수만 " +
+          "거듭 고르다 다른 큰 사건을 놓치는 게 지금 가장 큰 구멍이다.",
         "**채널(텔레그램) 글을 홀대하지 마라.** 한 곳만 썼다고 작은 일이 아니다 — 빠르고 " +
           "질 좋은 정보가 거기서 먼저 온다. 뉴스에 아직 없는 건이면 그게 값이다(`확인필요` 를 쓴다).",
         "번호는 위 항목에 있는 것만 써라. 없는 번호를 지어내면 그 줄은 버려진다.",
@@ -598,6 +666,7 @@ export async function readTriage(): Promise<TriageResult | null> {
       기준?: string;
       뉴스기준?: string;
       고른것?: TriagePick[];
+      안고른꼭볼것?: { 번호?: unknown; 까닭?: unknown }[];
     };
     const picks = Array.isArray(raw.고른것) ? raw.고른것 : [];
     if (picks.length === 0) return null;
@@ -649,9 +718,18 @@ export async function readTriage(): Promise<TriageResult | null> {
      * 적어 두지 않으면 어제 10시에 걔가 무엇을 중요하다고 했는지 **영원히 알 수 없다.**
      * 같은 판은 `뉴스기준` 으로 걸러지므로 화면을 몇 번 열어도 한 번만 적힌다.
      */
+    const 안고름 = (Array.isArray(raw.안고른꼭볼것) ? raw.안고른꼭볼것 : [])
+      .map((x) => {
+        const no = Number(x?.번호);
+        const it = Number.isInteger(no) && no >= 1 && no <= items.length ? items[no - 1] : null;
+        return it ? { 제목: it.title, 종류: it.fromId ? "채널" : "뉴스", 까닭: String(x?.까닭 ?? "").slice(0, 80) } : null;
+      })
+      .filter((x): x is { 제목: string; 종류: string; 까닭: string } => x !== null)
+      .slice(0, 40);
     void logTriage({
       뉴스기준: key,
       판정시각: raw.기준 ?? new Date(st.mtimeMs).toISOString(),
+      안고름: 안고름.length ? 안고름 : undefined,
       고른것: out.map((p) => ({
         번호: p.번호,
         중요도: p.중요도,

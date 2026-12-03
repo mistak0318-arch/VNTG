@@ -56,6 +56,8 @@ export interface LoggedRound {
   뉴스기준: string;
   판정시각: string;
   고른것: LoggedPick[];
+  /** 꼭볼것인데 안 고른 줄과 그 까닭 (2026-12-03) */
+  안고름?: { 제목: string; 종류: string; 까닭: string }[];
 }
 
 export const triageLogState = {
@@ -181,12 +183,19 @@ function fold(rounds: LoggedRound[], sinceMs: number): ReviewRow[] {
 }
 
 /** 지난 24시간의 판정 — 어제 파일까지 두 개만 읽는다 */
-async function recentRows(): Promise<{ rows: ReviewRow[]; 판수: number }> {
+async function recentRows(): Promise<{ rows: ReviewRow[]; 판수: number; 안고름: { 제목: string; 종류: string; 까닭: string; 판정: string }[] }> {
   const sinceMs = Date.now() - REVIEW_HOURS * 3600_000;
   const today = kstToday();
   const yday = kstDateOf(Date.now() - 24 * 3600_000);
   const rounds = [...(yday !== today ? await readDay(yday) : []), ...(await readDay(today))];
-  return { rows: fold(rounds, sinceMs), 판수: rounds.length };
+  /* 안 고른 꼭볼것 — 같은 제목은 마지막 까닭만 */
+  const skip = new Map<string, { 제목: string; 종류: string; 까닭: string; 판정: string }>();
+  for (const r of rounds) {
+    const t = Date.parse(r.판정시각);
+    if (Number.isFinite(t) && t < sinceMs) continue;
+    for (const x of r.안고름 ?? []) skip.set(x.제목, { ...x, 판정: r.판정시각 });
+  }
+  return { rows: fold(rounds, sinceMs), 판수: rounds.length, 안고름: [...skip.values()].slice(-120) };
 }
 
 /**
@@ -198,7 +207,7 @@ async function recentRows(): Promise<{ rows: ReviewRow[]; 판수: number }> {
 export async function writeAskReview(): Promise<void> {
   const base = await deployOutDir();
   if (!base) return; // 배포 폴더가 없는 기계(개발 PC)에서는 아무 일도 안 한다
-  const { rows, 판수 } = await recentRows();
+  const { rows, 판수, 안고름 } = await recentRows();
   if (rows.length === 0) return;
   const today = kstToday();
   const body = {
@@ -217,7 +226,10 @@ export async function writeAskReview(): Promise<void> {
       "**놓친 게 있나.** 그 24시간에 컸던 사건인데 네가 한 번도 안 고른 것 — 원장에서 " +
         "급증한 낱말과 네 목록을 맞대 보면 보인다. 이게 가장 값진 칸이다.",
       "모르면 비워라. **지어내면 채점판이 쓰레기가 된다** — 틀린 채점은 없는 것보다 나쁘다.",
+      "**놓친것마다 갈래를 붙여라** (12-03~): 아래 `안고른꼭볼것` 에 그 제목이 있으면 「봤는데 버림 — 까닭이 틀렸다/맞았다」, " +
+        "없으면 「안 올라옴」. 앞은 네 판단을, 뒤는 서버 눈금을 고칠 일이다.",
     ],
+    안고른꼭볼것: 안고름,
     원장: {
       폴더: "C:\\vntg-hts\\server\\data\\newsKeywords",
       오늘: `${today}.json`,
