@@ -70,7 +70,21 @@ export interface ColumnWidthsApi {
 const NAME_KEYS = new Set(["name", "stk_nm"]);
 const MIN_PX = 40;
 const NAME_MIN_PX = 96;
-const minOf = (key: string): number => (NAME_KEYS.has(key) ? NAME_MIN_PX : MIN_PX);
+/*
+ * **현재가·등락률에도 바닥** (2026-12-03 — 벤티지 폰: "등락률이 짤려보인다 관심종목 그룹의 etf 에서").
+ *
+ * 이름 칸과 같은 병이다. 한 번 좁게 끌린 값이 저장돼 등락률 칸이 70px 남짓으로 남았고,
+ * 「+10.96%」가 「+10.…」로 잘렸다. 둘은 두 줄(등락률 + 대비 / NXT)이 들어가야 하는 칸이라
+ * 84px 아래로는 안 내려가게 한다 — 「+10.96%」·「1,291,000」이 들어가는 폭이다.
+ */
+const NUM_MIN: Record<string, number> = { cur_prc: 84, flu_rt: 84 };
+/*
+ * 글자 크기 배수 — **잰 값이다** (2026-12-03, 폰 폭 미리보기에서 canvas 로 실측). 굵은 「+10.96%」·
+ * 「+29.99%」가 글자 크기의 4.17배, 「1,291,000」이 4.58배(굵게)였다. 여기에 칸 좌우 여백 16px.
+ * 처음엔 7.4배로 잡았다가 등락률이 화면 밖으로 밀려나 줄였다 — 넓히는 게 아니라 **안 잘리게만**.
+ */
+const NUM_EM: Record<string, number> = { cur_prc: 4.8, flu_rt: 4.4 };
+const minOf = (key: string): number => (NAME_KEYS.has(key) ? NAME_MIN_PX : NUM_MIN[key] ?? MIN_PX);
 
 export function useColumnWidths(scope: string): ColumnWidthsApi {
   const [all, setAll] = useState<Record<string, Record<string, number>>>({});
@@ -184,14 +198,24 @@ export function useColumnWidths(scope: string): ColumnWidthsApi {
     [write],
   );
 
+  /*
+   * 숫자 칸 바닥은 **글자 크기도 따라간다** (2026-12-03). px 로만 박으면 앱 글자 크기(가+)나
+   * 기기 글꼴 배율이 커진 폰에서 다시 모자란다 — 미리보기(기본 글자)에선 70px 에도 안 잘렸는데
+   * 벤티지 폰에선 잘렸다. 표에는 전용 글자 크기(`--tbl-font`, 표 머리의 가−/가+)가 따로 있어서
+   * rem 만으로도 모자란다 — **표 글자 크기 × 배수 + 여백**과 저장값(84px 바닥) 중 큰 쪽.
+   */
+  const widthOf = (key: string, px: number): string =>
+    NUM_EM[key]
+      ? `max(${Math.max(minOf(key), px)}px, calc(var(--tbl-font, 0.78rem) * ${NUM_EM[key]} + 16px))`
+      : `${Math.max(minOf(key), px)}px`;
   return {
     styleOf: (key: string, fallbackPx?: number) =>
       mine[key]
         ? /* 예전에 저장된 너무 좁은 값도 여기서 올려 준다 */
-          { width: `${Math.max(minOf(key), mine[key])}px` }
+          { width: widthOf(key, mine[key]) }
         : Object.keys(mine).length > 0
           ? /* 이름 칸은 어느 표든 넓어야 한다 — 부르는 쪽이 안 정했을 때의 기본 */
-            { width: `${fallbackPx ?? (key === "name" || key === "stk_nm" ? 170 : 84)}px` }
+            { width: widthOf(key, fallbackPx ?? (key === "name" || key === "stk_nm" ? 170 : 84)) }
           : {},
     begin,
     clear,
