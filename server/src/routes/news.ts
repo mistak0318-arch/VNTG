@@ -1,5 +1,5 @@
 import { newsFeed } from "../newsFeed.js";
-import { readTriage } from "../askNews.js";
+import { readTriage, serverPicks } from "../askNews.js";
 import { Router } from "express";
 import { listThemes } from "../customThemes.js";
 import { getFinance } from "../dartFinance.js";
@@ -188,7 +188,9 @@ export function createNewsRouter(client: KiwoomClient): Router {
    */
   router.get("/news/triage", async (_req, res, next) => {
     try {
-      res.json({ triage: await readTriage() });
+      /* AI 판정이 살아 있으면 그것, 아니면 서버가 고른 것 (2026-12-03 미니PC AI 뺌) */
+      const ai = process.env.VNTG_ASK_AI === "1" ? await readTriage() : null;
+      res.json({ triage: ai ?? (await serverPicks()) });
     } catch (err) {
       next(err);
     }

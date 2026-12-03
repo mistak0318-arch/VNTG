@@ -483,20 +483,28 @@ function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: str
   }, [tabActive]);
 
   if (!t || t.고른것.length === 0) return null;
+  /*
+   * **서버가 고른 띠** (2026-12-03 — 미니PC AI 를 뺐다, 벤티지 "제값못하면 빼는게 나을거 같다서").
+   * 숫자 칸은 AI 의 1~10 중요도였다 — 서버 점수는 그 눈금이 아니라 안 보인다. 「이유」 자리에는
+   * 왜 올라왔는지(몇 곳이 썼나·내 종목·많이 나온 말)만 적힌다.
+   */
+  const bySrv = t.방식 === "서버";
 
   return (
     <section className="card tri">
       <div className="tri-h">
-        <span className="tri-t">AI 가 고른 {t.고른것.length}건</span>
+        <span className="tri-t">{bySrv ? `지금 많이 쓰이는 ${t.고른것.length}건` : `AI 가 고른 ${t.고른것.length}건`}</span>
         <span className="tri-sub">
-          미니PC 클로드 · 두 달치 뉴스 원장과 맞대어 · {t.낡음분 < 1 ? "방금" : `${t.낡음분}분 전`} 판정
+          {bySrv
+            ? "최근 3시간 · 여러 곳이 쓴 것 · 내 종목 · 많이 나온 말 순 · 행사·홍보 뺌"
+            : `미니PC 클로드 · 두 달치 뉴스 원장과 맞대어 · ${t.낡음분 < 1 ? "방금" : `${t.낡음분}분 전`} 판정`}
         </span>
       </div>
       <div className="tri-list">
         {t.고른것.map((p) => (
           <div key={p.번호} className="tri-row">
             {/* 중요도는 색이 아니라 숫자다 — 이 화면에서 색은 등락이 쓰는 자리다 */}
-            <span className={`tri-n${p.중요도 >= 8 ? " hot" : ""}`}>{p.중요도}</span>
+            {!bySrv && <span className={`tri-n${p.중요도 >= 8 ? " hot" : ""}`}>{p.중요도}</span>}
             <div className="tri-body">
               <a className="tri-title" href={p.링크} target="_blank" rel="noreferrer">
                 {p.제목}

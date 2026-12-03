@@ -7311,6 +7311,8 @@ export interface TriageResult {
   기준: string;
   /** 몇 분 전 판정인가 — 낡음을 숨기지 않는다 */
   낡음분: number;
+  /** "서버" 면 AI 가 아니라 서버 점수로 고른 것 (2026-12-03 미니PC AI 뺌) */
+  방식?: "AI" | "서버";
   고른것: TriagePick[];
 }
 

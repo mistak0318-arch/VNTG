@@ -339,19 +339,21 @@ const CHANNEL_SLOTS = 90;
 
 interface Pickable { rep: FeedItem; n: number; 주요: boolean; 내것: MineEntry[]; 홍보: boolean }
 
+function scoreOf(g: Pickable, buzz: string[], now: number): number {
+  const t = Date.parse(g.rep.at);
+  const fresh = Number.isFinite(t) && now - t < 30 * 60_000 ? 2 : 0;
+  const k = g.내것[0]?.갈래;
+  const mineBonus = k === "보유" || k === "대기" ? 9 : k === "신호등" ? 7 : k === "관찰" ? 5 : 0;
+  const dup = g.홍보 ? 0 : Math.min(g.n, 4) * 2;
+  const hot = buzz.some((w) => g.rep.title.includes(w)) ? 2 : 0;
+  return mineBonus + dup + (g.주요 ? 3 : 0) + fresh + hot - (g.홍보 ? 5 : 0);
+}
+
 function pickTop<T extends Pickable>(all: T[], max: number, buzzWords: string[]): T[] {
   if (all.length <= max) return all;
   const now = Date.now();
   const buzz = buzzWords.filter((w) => w.length >= 2);
-  const score = (g: T) => {
-    const t = Date.parse(g.rep.at);
-    const fresh = Number.isFinite(t) && now - t < 30 * 60_000 ? 2 : 0;
-    const k = g.내것[0]?.갈래;
-    const mineBonus = k === "보유" || k === "대기" ? 9 : k === "신호등" ? 7 : k === "관찰" ? 5 : 0;
-    const dup = g.홍보 ? 0 : Math.min(g.n, 4) * 2;
-    const hot = buzz.some((w) => g.rep.title.includes(w)) ? 2 : 0;
-    return mineBonus + dup + (g.주요 ? 3 : 0) + fresh + hot - (g.홍보 ? 5 : 0);
-  };
+  const score = (g: T) => scoreOf(g, buzz, now);
   const byScore = (xs: T[]) => [...xs].sort((a, b) => score(b) - score(a));
   const ch = byScore(all.filter((g) => g.rep.fromId));
   const nw = byScore(all.filter((g) => !g.rep.fromId));
@@ -638,6 +640,8 @@ export interface TriageResult {
   기준: string;
   /** 몇 분 전 판정인가 — 화면이 낡음을 숨기지 않는다 */
   낡음분: number;
+  /** "서버" 면 AI 가 아니라 서버 점수로 고른 것 (2026-12-03~) */
+  방식?: "AI" | "서버";
   고른것: TriagePick[];
 }
 
@@ -753,6 +757,105 @@ export async function readTriage(): Promise<TriageResult | null> {
   }
 }
 
+/* ── 서버가 고른다 (2026-12-03) ─────────────────────────────────────────── */
+
+/**
+ * **미니PC 클로드를 뺐다** (2026-12-03 — 벤티지: "미니pc가 토큰만 먹는거고 제값못하면
+ * 빼는게 나을거 같다서" → 「지금 뺀다」).
+ *
+ * 걔의 첫 채점은 고른 것 3.9/5 였지만 **서버 점수보다 낫다는 증거는 없었다**(비교한 적이
+ * 없다). 그리고 크게 번진 넷을 놓쳤는데, 그건 서버 점수가 이미 위로 올리는 종류였다.
+ * 하루 25판 × 3만 토큰을 Pro 한도에서 나눠 쓸 까닭이 없다.
+ *
+ * 띠는 남긴다 — 대신 **서버가 같은 재료로 고른다**. 점수는 `scoreOf`(내것·여러 곳·주요·
+ * 버즈·최신) 그대로에 **「이 창 뉴스에서 다섯 곳 이상이 쓴 말」** +3(12-03 에 놓친 넷을
+ * 잡으려고 만든 기준). 홍보성은 뺀다. 같은 사건이 셋으로 갈라져 있으면(신한은행장 ×3)
+ * 띠가 한 사건으로 차니 **화제 말이 겹치는 줄은 하나만**. 채널은 최대 3칸을 먼저 준다.
+ *
+ * 「이유」는 지어내지 않는다 — 왜 올라왔는지(몇 곳이 썼나·내것·많이 나온 말)만 적는다.
+ * AI 코드는 지우지 않았다: `VNTG_ASK_AI=1` 이면 예전처럼 미니PC 에 떨구고 읽는다.
+ */
+let serverCache: { at: number; v: TriageResult } | null = null;
+
+export async function serverPicks(): Promise<TriageResult | null> {
+  if (serverCache && Date.now() - serverCache.at < 5 * 60_000) return serverCache.v;
+  const feed = await newsFeed(windowMinutes());
+  let buzz: string[] = [];
+  try {
+    buzz = (await evaluateBuzz(12)).hits.slice(0, 25).map((h) => h.term).filter((w) => w.length >= 2);
+  } catch {
+    /* 버즈 없이도 고른다 */
+  }
+  const my = await mine();
+  const all = grouped(feed.items)
+    .map((g) => ({ ...g, 내것: my.match(`${g.rep.title} ${g.rep.body.slice(0, 80)}`), 홍보: prLike(g.rep.title) }))
+    .filter((g) => !g.홍보);
+
+  const pressOf = new Map<string, Set<string>>();
+  for (const it of feed.items) {
+    if (it.fromId) continue;
+    for (const w of tokensOf(it.title)) {
+      if (/^\d+$/.test(w)) continue;
+      const set = pressOf.get(w) ?? new Set<string>();
+      set.add(it.from);
+      pressOf.set(w, set);
+    }
+  }
+  const topicWords = new Map([...pressOf.entries()].filter(([, v]) => v.size >= 5).map(([w, v]) => [w, v.size]));
+
+  const now = Date.now();
+  const rated = all.map((g) => {
+    const tok = tokensOf(g.rep.title);
+    const words = [...tok].filter((w) => topicWords.has(w)).sort((a, b) => (topicWords.get(b) ?? 0) - (topicWords.get(a) ?? 0));
+    const why: string[] = [];
+    if (g.출처들.size >= 2) why.push(`${g.출처들.size}곳이 씀`);
+    const k = g.내것[0];
+    if (k) why.push(`내것 ${k.이름}(${k.갈래})`);
+    if (words.length) why.push(`많이 나온 말 「${words[0]}」(${topicWords.get(words[0])}곳)`);
+    if (g.주요) why.push("주요 뉴스");
+    if (buzz.some((w) => g.rep.title.includes(w))) why.push("채널에서 평소보다 시끄러움");
+    return { g, words: new Set(words), score: scoreOf(g, buzz, now) + (words.length ? 3 : 0), why };
+  });
+  rated.sort((a, b) => b.score - a.score || Date.parse(b.g.rep.at) - Date.parse(a.g.rep.at));
+
+  const out: typeof rated = [];
+  const usedWords = new Set<string>();
+  const take = (r: (typeof rated)[number]) => {
+    if (out.includes(r)) return false;
+    if ([...r.words].some((w) => usedWords.has(w))) return false;
+    out.push(r);
+    r.words.forEach((w) => usedWords.add(w));
+    return true;
+  };
+  /* 채널 먼저 최대 3칸 — 여러 곳·주요 가중이 뉴스 편이라 점수만으로는 채널이 안 오른다 */
+  let ch = 0;
+  for (const r of rated) if (ch < 3 && r.g.rep.fromId && r.score >= 4 && take(r)) ch += 1;
+  for (const r of rated) {
+    if (out.length >= 10) break;
+    if (r.score < 4) break;
+    take(r);
+  }
+  out.sort((a, b) => b.score - a.score);
+  const v: TriageResult = {
+    기준: new Date().toISOString(),
+    낡음분: 0,
+    방식: "서버",
+    고른것: out.map((r, i) => ({
+      번호: i + 1,
+      중요도: Math.round(r.score),
+      이유: r.why.join(" · ") || "최신",
+      종목: r.g.내것.length ? r.g.내것.slice(0, 3).map((e) => e.코드).filter(Boolean) : undefined,
+      제목: r.g.rep.title,
+      출처: r.g.rep.from,
+      링크: r.g.rep.link,
+      시각: r.g.rep.at,
+      종류: r.g.rep.fromId ? "채널" : "뉴스",
+    })),
+  };
+  serverCache = { at: Date.now(), v };
+  return v;
+}
+
 /* ── 기동 ─────────────────────────────────────────────────────────────── */
 
 /** KST 지금 — `sessionOf` 가 날짜와 분을 따로 받는다 */
@@ -767,6 +870,11 @@ function kstNow(): { date: string; minute: number } {
  * 「이미 흘러간 기사」를 고르는 일이 줄어든다.
  */
 export function startAskNews(): void {
+  /* 미니PC 클로드를 뺐다 (2026-12-03) — 다시 켜려면 VNTG_ASK_AI=1 */
+  if (process.env.VNTG_ASK_AI !== "1") {
+    console.log("[물어보기] 화제 솎기는 서버 점수로 (미니PC AI 꺼짐 · VNTG_ASK_AI=1 이면 켬)");
+    return;
+  }
   let tick = 0;
   const run = () => {
     const now = kstNow();
