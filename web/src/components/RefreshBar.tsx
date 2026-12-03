@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Freshness } from "./Freshness";
 
 /**
  * 페이지 공통 새로고침 바.
@@ -12,6 +12,8 @@ export function RefreshBar({
   updatedAt,
   children,
   auto,
+  everyMs,
+  failedAt,
 }: {
   onRefresh: () => void;
   loading?: boolean;
@@ -26,21 +28,22 @@ export function RefreshBar({
    * 거기이기 때문이다. 자동이 도는 중이면 버튼을 굳이 누를 이유도 없어진다.
    */
   auto?: { on: boolean; toggle: () => void; marketOpen: boolean };
+  /** 원래 몇 ms 마다 새로 오나 — 주면 늦을 때 노랑·빨강 (2026-12-03) */
+  everyMs?: number;
+  /** 마지막 갱신이 실패한 시각 */
+  failedAt?: number | null;
 }) {
-  // 상대 시간을 살아있게 보여주기 위해 주기적으로 다시 그린다
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((v) => v + 1), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
   const at = updatedAt instanceof Date ? updatedAt.getTime() : updatedAt ?? null;
-  const label = at ? new Date(at).toLocaleTimeString("ko-KR", { hour12: false }) : null;
 
   return (
     <div className="refresh-bar">
       <div className="refresh-bar-left">{children}</div>
-      {label && <span className="refresh-at">{label} 기준</span>}
+      {/* 「12:24:31 기준」만 적던 자리 — 「n초 전」과 늦음·실패를 같이 (2026-12-03) */}
+      {(at || failedAt) && (
+        <span className="refresh-at">
+          <Freshness at={at} everyMs={auto?.on ? everyMs : undefined} failedAt={failedAt} loading={loading} />
+        </span>
+      )}
       {auto && (
         <button
           className={`refresh-auto${auto.on ? " on" : ""}`}

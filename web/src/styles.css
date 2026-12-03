@@ -24575,3 +24575,18 @@ tr.gv-strong td:first-child { color: var(--text); }
 
 /* 관심종목 머리의 업종 비율 줄도 한 줄로 (2026-12-02) */
 .my-sectors, .wl-sector-line { font-size: 0.72rem; }
+
+/* ── 신선도 (2026-12-03) — 「이 값이 언제 것인가」 ──────────────────────
+ * 벤티지: "갱신 느려가지고 오해할 수 있는 포인트가 생기거든 … 갱신이 안 됐을 때 화면에 보여줄 방법".
+ * 늘 붙어 있는 것이라 평소엔 흐리게(muted), 늦으면 노랑, 크게 늦으면 빨강 — 눈에 띄는 건 늦을 때뿐. */
+.fresh { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fresh.warn { color: #f5c542; }
+.fresh.bad { color: #ff6b6b; font-weight: 700; }
+.fresh.loading .fresh-ago { opacity: 0.6; }
+.fresh-fail { color: #ff6b6b; font-weight: 700; }
+.fresh-src { color: var(--muted); }
+.fresh-src.warn { color: #f5c542; }
+.scr-fresh { margin-left: 8px; font-size: 0.72rem; font-weight: 400; }
+/* 탭을 막 바꿨을 때 — 옛 표는 흐리게, 눌러도 안 열리게 */
+.data-table.scr-switching { opacity: 0.32; pointer-events: none; transition: opacity 0.12s; }
+.scr-switching-tag { margin-left: 8px; font-size: 0.72rem; font-weight: 600; color: #f5c542; }

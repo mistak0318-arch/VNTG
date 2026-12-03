@@ -11,6 +11,7 @@ const RT_OVERLAY_MAX = 120;
 import { useSubscribedCodes } from "../useSubscribedCodes";
 import { useViewingCodes } from "../useViewingCodes";
 import { diffFromRate } from "../krxTick";
+import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { removePref, setPref } from "../prefs";
@@ -677,8 +678,26 @@ export function ScreenerPage({
           .map((i) => i.code)
           .join(",")
       : "";
+  /*
+   * ── 옛 응답이 새 화면에 앉지 않게 (2026-12-03) ──
+   *
+   * 벤티지 폰: ETF 탭을 눌렀는데 제목은 「거래대금 상위」이고 SK하이닉스·삼성전자가 떠 있었다.
+   * 새 조회를 보내면서 **옛 표를 그대로 두고**, 응답이 올 때까지 그 표가 새 탭 이름 아래 앉아
+   * 있었던 것이다. 게다가 세대 번호가 없어 **늦게 온 이전 탭의 응답이 새 탭 값을 덮어쓸** 수도 있었다.
+   *
+   *   · `genRef` — 마지막으로 보낸 조회만 받아들인다. 늦게 온 것은 버린다.
+   *   · `dataKey` — 지금 표가 **어느 조회의 값인지**. 화면의 조회와 다르면 표를 흐리게 하고
+   *     「○○ 불러오는 중」을 띄운다. 지우지는 않는다 — 깜빡이며 빈 화면이 되는 것보다 낫다.
+   *   · `receivedAt`·`failedAt` — 신선도(「n초 전」·갱신 실패).
+   */
+  const queryKey = [rankKey, market, exchange, fetchLimit, JSON.stringify(chosen), candleOn, recentCodes, watchCodes].join("|");
+  const genRef = useRef(0);
+  const [dataKey, setDataKey] = useState<string | null>(null);
+  const [receivedAt, setReceivedAt] = useState<number | null>(null);
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const fetchRank = useCallback(
     (quiet = false) => {
+      const gen = ++genRef.current;
       if (!quiet) setLoading(true);
       setError(null);
       api
@@ -691,12 +710,27 @@ export function ScreenerPage({
           candleOn,
           recentCodes ? recentCodes.split(",") : watchCodes ? watchCodes.split(",") : undefined,
         )
-        .then((r) => setData(r))
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setLoading(false));
+        .then((r) => {
+          if (gen !== genRef.current) return; // 늦게 온 옛 조회 — 버린다
+          setData(r);
+          setDataKey(queryKey);
+          setReceivedAt(Date.now());
+          setFailedAt(null);
+        })
+        .catch((e: Error) => {
+          if (gen !== genRef.current) return;
+          /* 값이 있으면 지우지 않고 「갱신 실패」만 — 처음부터 없으면 오류로 */
+          setFailedAt(Date.now());
+          if (!quiet) setError(e.message);
+        })
+        .finally(() => {
+          if (gen === genRef.current) setLoading(false);
+        });
     },
-    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes, watchCodes],
+    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes, watchCodes, queryKey],
   );
+  /** 표가 지금 화면의 조회 값이 아닌가 — 탭·시장을 막 바꿨을 때 */
+  const switching = data !== null && dataKey !== null && dataKey !== queryKey;
 
   useEffect(() => {
     fetchRank();
@@ -1731,7 +1765,16 @@ export function ScreenerPage({
         {data && (
           <>
             <h3 className="section-heading">
-              {data.spec.label}
+              {/* 탭을 막 바꿨으면 **새 탭 이름** — 옛 표의 이름을 새 탭 아래 두면 그게 거짓말이다 (2026-12-03) */}
+              {switching ? current?.label ?? data.spec.label : data.spec.label}
+              {switching ? (
+                <span className="scr-switching-tag">불러오는 중… 아래는 이전 화면</span>
+              ) : (
+                /* 이 표가 언제 값인가 — 자동이면 10초마다 오므로 30초 넘으면 노랑 */
+                <span className="scr-fresh">
+                  <Freshness at={receivedAt} everyMs={auto.on ? 10_000 : undefined} failedAt={failedAt} loading={loading} />
+                </span>
+              )}
               {/*
                 칸 너비를 건드린 뒤에만 뜬다 — 안 건드렸으면 되돌릴 게 없다.
                 이 버튼이 없으면 잘못 끌었을 때 되돌릴 길이 없어서 아예 못 끌게 된다.
@@ -1741,7 +1784,7 @@ export function ScreenerPage({
                   칸 너비 원래대로
                 </button>
               )}
-              {shown.length > 0 && (
+              {shown.length > 0 && !switching && (
                 <span
                   className="scr-tally"
                   title={
@@ -1897,7 +1940,7 @@ export function ScreenerPage({
                 머리 칸 오른쪽 가장자리를 끌면 바뀌고, 서버에 저장되어 기기가 달라도 같다.
                 조회를 바꾸면 열 구성이 통째로 달라지므로 **조회마다 따로** 기억한다.
               */}
-              <table className={`data-table${cw.customized && !flowCompact ? " col-fixed" : ""}`}>
+              <table className={`data-table${cw.customized && !flowCompact ? " col-fixed" : ""}${switching ? " scr-switching" : ""}`}>
                 <colgroup>
                   {sigOn && <col style={{ width: "2.4rem" }} />}
                   {/* 종목명은 넓게, 순위 칸은 좁게 — 폭을 정한 표에서 안 정한 칸의 기본값 */}

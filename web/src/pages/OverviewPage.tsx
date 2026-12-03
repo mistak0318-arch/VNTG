@@ -479,32 +479,32 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
         )}
         {sub === "radar" && (
           <>
-            <OverviewCard order={cards.orderOf("krFlow")} title="코스피·코스닥 수급" updatedAt={flow.updatedAt} onRefresh={flow.refresh} loading={flow.loading} error={flow.error}>
+            <OverviewCard order={cards.orderOf("krFlow")} title="코스피·코스닥 수급" updatedAt={flow.updatedAt} everyMs={flow.everyMs} failedAt={flow.failedAt} onRefresh={flow.refresh} loading={flow.loading} error={flow.error}>
               <div className="ov-card-b">
                 <RadarKrFlow flow={flow.data} />
               </div>
             </OverviewCard>
-            <OverviewCard order={cards.orderOf("k200fut")} title="코스피200 선물" updatedAt={indices.updatedAt} onRefresh={indices.refresh} loading={indices.loading} error={indices.error}>
+            <OverviewCard order={cards.orderOf("k200fut")} title="코스피200 선물" updatedAt={indices.updatedAt} everyMs={indices.everyMs} failedAt={indices.failedAt} onRefresh={indices.refresh} loading={indices.loading} error={indices.error}>
               <div className="ov-card-b">
                 <RadarFutures indices={indices.data} />
               </div>
             </OverviewCard>
-            <OverviewCard order={cards.orderOf("callput")} title="옵션 심리 (VKOSPI)" updatedAt={global.updatedAt} onRefresh={global.refresh} loading={global.loading} error={global.error}>
+            <OverviewCard order={cards.orderOf("callput")} title="옵션 심리 (VKOSPI)" updatedAt={global.updatedAt} everyMs={global.everyMs} failedAt={global.failedAt} onRefresh={global.refresh} loading={global.loading} error={global.error}>
               <div className="ov-card-b">
                 <RadarCallPut global={global.data} />
               </div>
             </OverviewCard>
-            <OverviewCard order={cards.orderOf("usFut")} title="미국 지수선물" updatedAt={global.updatedAt} onRefresh={global.refresh} loading={global.loading} error={global.error}>
+            <OverviewCard order={cards.orderOf("usFut")} title="미국 지수선물" updatedAt={global.updatedAt} everyMs={global.everyMs} failedAt={global.failedAt} onRefresh={global.refresh} loading={global.loading} error={global.error}>
               <div className="ov-card-b">
                 <RadarUsFutures global={global.data} />
               </div>
             </OverviewCard>
-            <OverviewCard order={cards.orderOf("usRate")} title="미국 금리 (10·20·30년)" updatedAt={usMajor.updatedAt} onRefresh={usMajor.refresh} loading={usMajor.loading} error={usMajor.error}>
+            <OverviewCard order={cards.orderOf("usRate")} title="미국 금리 (10·20·30년)" updatedAt={usMajor.updatedAt} everyMs={usMajor.everyMs} failedAt={usMajor.failedAt} onRefresh={usMajor.refresh} loading={usMajor.loading} error={usMajor.error}>
               <div className="ov-card-b">
                 <RadarRates usMajor={usMajor.data} radar={radar.data} />
               </div>
             </OverviewCard>
-            <OverviewCard order={cards.orderOf("oil")} title="유가·금" updatedAt={usMajor.updatedAt} onRefresh={usMajor.refresh} loading={usMajor.loading} error={usMajor.error}>
+            <OverviewCard order={cards.orderOf("oil")} title="유가·금" updatedAt={usMajor.updatedAt} everyMs={usMajor.everyMs} failedAt={usMajor.failedAt} onRefresh={usMajor.refresh} loading={usMajor.loading} error={usMajor.error}>
               <div className="ov-card-b">
                 <RadarOil usMajor={usMajor.data} />
               </div>
@@ -541,7 +541,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
         )}
 
         {show("summary") && (
-          <OverviewCard title="국내 지수" badge={<SessionBadge kind="kr" />} order={cards.orderOf("indices")} updatedAt={indices.updatedAt} onRefresh={indices.refresh} loading={indices.loading} error={indices.error}>
+          <OverviewCard title="국내 지수" badge={<SessionBadge kind="kr" />} order={cards.orderOf("indices")} updatedAt={indices.updatedAt} everyMs={indices.everyMs} failedAt={indices.failedAt} onRefresh={indices.refresh} loading={indices.loading} error={indices.error}>
             {/* 본문은 보드 지수판과 공용 (DomesticIndexGrid) — 두 번 그리면 갈라진다 */}
             <DomesticIndexGrid
               idx={idx}
@@ -558,7 +558,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
           <OverviewCard
             order={cards.orderOf("updown")}
             title="종목등락현황"
-            updatedAt={indices.updatedAt} onRefresh={indices.refresh}
+            updatedAt={indices.updatedAt} everyMs={indices.everyMs} failedAt={indices.failedAt} onRefresh={indices.refresh}
             loading={indices.loading}
             error={indices.error}
           >
@@ -632,7 +632,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
               </button>
             }
             order={cards.orderOf("global")}
-            updatedAt={global.updatedAt} onRefresh={global.refresh}
+            updatedAt={global.updatedAt} everyMs={global.everyMs} failedAt={global.failedAt} onRefresh={global.refresh}
             loading={global.loading}
             error={global.error}
             /*
@@ -947,7 +947,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
           <OverviewCard
             order={cards.orderOf("topTraders")}
             title="수익률 상위 고객 · 네이버페이 랭킹"
-          updatedAt={topTraders.updatedAt} onRefresh={topTraders.refresh}
+          updatedAt={topTraders.updatedAt} everyMs={topTraders.everyMs} failedAt={topTraders.failedAt} onRefresh={topTraders.refresh}
           loading={topTraders.loading}
           error={topTraders.error}
         >
@@ -1005,7 +1005,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
         {/* ---------------- 순위 ---------------- */}
 
         {show("rank") && (
-          <OverviewCard title="등락률 순위" order={cards.orderOf("movers")} updatedAt={movers.updatedAt} onRefresh={movers.refresh} loading={movers.loading} error={movers.error}>
+          <OverviewCard title="등락률 순위" order={cards.orderOf("movers")} updatedAt={movers.updatedAt} everyMs={movers.everyMs} failedAt={movers.failedAt} onRefresh={movers.refresh} loading={movers.loading} error={movers.error}>
             <SegmentToggle
               options={[
                 { key: "rising" as const, label: "상승" },
@@ -1019,7 +1019,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
         )}
 
         {show("rank") && (
-          <OverviewCard title="테마" order={cards.orderOf("themes")} updatedAt={themes.updatedAt} onRefresh={themes.refresh} loading={themes.loading} error={themes.error}>
+          <OverviewCard title="테마" order={cards.orderOf("themes")} updatedAt={themes.updatedAt} everyMs={themes.everyMs} failedAt={themes.failedAt} onRefresh={themes.refresh} loading={themes.loading} error={themes.error}>
             <SegmentToggle
               options={[
                 { key: "top" as const, label: "상위" },
@@ -1058,7 +1058,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
           <OverviewCard
             order={cards.orderOf("highLow")}
             title="250일 신고가 / 신저가"
-            updatedAt={highLow.updatedAt} onRefresh={highLow.refresh}
+            updatedAt={highLow.updatedAt} everyMs={highLow.everyMs} failedAt={highLow.failedAt} onRefresh={highLow.refresh}
             loading={highLow.loading}
             error={highLow.error}
           >
@@ -1075,7 +1075,7 @@ export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, 
         )}
 
         {show("rank") && (
-          <OverviewCard title="변동성 완화 (VI)" order={cards.orderOf("vi")} updatedAt={vi.updatedAt} onRefresh={vi.refresh} loading={vi.loading} error={vi.error}>
+          <OverviewCard title="변동성 완화 (VI)" order={cards.orderOf("vi")} updatedAt={vi.updatedAt} everyMs={vi.everyMs} failedAt={vi.failedAt} onRefresh={vi.refresh} loading={vi.loading} error={vi.error}>
             <RankList
               items={vi.data ?? []}
               emptyText="발동 종목 없음"

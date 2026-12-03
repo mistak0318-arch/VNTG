@@ -1,4 +1,5 @@
 import { createContext, Fragment, useContext, useState, type ReactNode } from "react";
+import { Freshness } from "../Freshness";
 
 function fmtTime(ts: number | null): string {
   if (!ts) return "";
@@ -36,6 +37,8 @@ export function OverviewCard({
   title,
   badge,
   updatedAt,
+  everyMs,
+  failedAt,
   subtitle,
   loading,
   error,
@@ -50,6 +53,10 @@ export function OverviewCard({
   /** 제목 옆에 붙는 표 — 지금은 장중 여부(SessionBadge) 뿐이다 (2026-09-08) */
   badge?: ReactNode;
   updatedAt?: number | null;
+  /** 원래 몇 ms 마다 새로 오나 — 섹션 훅의 `everyMs`. 주면 늦을 때 머리 시각이 노랑·빨강이 된다 (2026-12-03) */
+  everyMs?: number;
+  /** 마지막 갱신이 실패한 시각 — 섹션 훅의 `failedAt` */
+  failedAt?: number | null;
   subtitle?: string;
   loading?: boolean;
   error?: string | null;
@@ -102,7 +109,13 @@ export function OverviewCard({
           </span>
         ) : (
           <>
-            <span className="ov-card-sub">{subtitle ?? fmtTime(updatedAt ?? null)}</span>
+            {/*
+              「12:24:31」만 적던 자리 (2026-12-03 — 벤티지: "갱신 느려가지고 오해할 수 있는 포인트").
+              시각에 「n초 전」을 붙이고 늦으면 색을 바꾼다. 갱신이 실패하면 「⚠ 갱신 실패」.
+            */}
+            <span className="ov-card-sub">
+              {subtitle ?? (updatedAt || failedAt ? <Freshness at={updatedAt} everyMs={everyMs} failedAt={failedAt} loading={busy || loading} /> : "")}
+            </span>
             <button type="button" className={`ov-refresh${busy ? " busy" : ""}`} onClick={() => void doRefresh()} title="이 카드만 지금 새로 받기" aria-label="새로고침">
               ↻
             </button>

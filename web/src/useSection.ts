@@ -40,6 +40,12 @@ export function useSection<T>(name: string, intervalMs: number) {
   const [serverTtl, setServerTtl] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /*
+   * **값이 있어도 실패는 적는다** (2026-12-03 — 벤티지: "갱신이 안 됐을 때 화면에 보여줄 수 있는 방법").
+   * 아래 `catch` 는 값이 있으면 화면을 안 건드린다 — 옛 값을 지우지 않는 건 맞는데, **실패한 사실까지
+   * 삼켰다.** 그래서 갱신이 몇 분째 안 돼도 화면은 멀쩡해 보였다. 지우지 않고 「갱신 실패」만 단다.
+   */
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const cancelledRef = useRef(false);
   const tabActive = useTabActive();
   /** 요청이 겹치지 않게 — 느린 응답이 쌓이면 순서가 뒤집힌다 */
@@ -92,6 +98,8 @@ export function useSection<T>(name: string, intervalMs: number) {
         if (typeof res.ttlMs === "number" && res.ttlMs > 0) setServerTtl(res.ttlMs);
         hasData.current = res.data !== null;
         setError(res.error);
+        /* 서버가 옛 값과 함께 오류를 실어 보냈으면 그것도 실패다 — 값은 그대로 두고 표시만 */
+        setFailedAt(res.error ? Date.now() : null);
         if (staleTimer.current) {
           clearTimeout(staleTimer.current);
           staleTimer.current = null;
@@ -111,6 +119,8 @@ export function useSection<T>(name: string, intervalMs: number) {
         if (cancelledRef.current) return;
         // 주기 갱신이 한 번 실패했다고 화면의 기존 값을 지우지 않는다
         if (!hasData.current) setError(err instanceof Error ? err.message : "알 수 없는 오류");
+        /* …다만 실패했다는 건 남긴다 — 카드 머리에 「⚠ 갱신 실패」가 뜬다 */
+        setFailedAt(Date.now());
       } finally {
         inFlight.current = false;
         if (!cancelledRef.current) setLoading(false);
@@ -172,6 +182,10 @@ export function useSection<T>(name: string, intervalMs: number) {
     updatedAt: result?.updatedAt ?? null,
     loading,
     error,
+    /** 마지막 갱신이 실패한 시각 — 값이 있어도 (2026-12-03) */
+    failedAt,
+    /** 원래 몇 ms 마다 새로 오나 — 신선도 색의 기준 (화면 주기와 서버 주기 중 느린 쪽) */
+    everyMs: Math.max(intervalMs, serverTtl),
     /** 수동 새로고침 — 카드 ↻. 서버 캐시도 건너뛰고 지금 받는다 (2026-09-17) */
     refresh: () => load(true, true),
   };

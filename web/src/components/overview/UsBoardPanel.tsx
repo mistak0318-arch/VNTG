@@ -1,4 +1,5 @@
 import { GroupTiles } from "../GroupTiles";
+import { Freshness } from "../Freshness";
 import { useCallback, useEffect, useState } from "react";
 import { useTabActive } from "../../tabActive";
 import { removePref, setPref } from "../../prefs";
@@ -184,10 +185,26 @@ export function UsBoardPanel() {
           {/* 지수는 미국 정규장, 원자재는 CME — 둘이 시간표가 달라 나란히 적는다 (2026-09-08) */}
           <SessionBadge kind="us" />
           <SessionBadge kind="commodity" className="sess-sub" />
+          {/*
+            **받은 시각과 야후 체결 시각을 나란히** (2026-12-03 — 벤티지: "해외 값의 경우에는 프리장
+            값을 보려고 했을 때 굉장히 느린 부분이 있어"). 「우리가 늦게 받았나」(앞)와 「야후가 원래
+            늦게 주나」(뒤)는 고치는 법이 다르다 — 섞어 적으면 어느 쪽인지 모른다.
+            체결 시각은 이 카드 줄 중 **가장 최근** 것 — 하나라도 살아 있으면 멈춘 건 아니다.
+          */}
           <span className="ov-card-sub">
-            {usMajor.data?.fetchedAt
-              ? new Date(usMajor.data.fetchedAt).toLocaleTimeString("ko-KR", { hour12: false })
-              : ""}
+            <Freshness
+              at={usMajor.data?.fetchedAt ?? usMajor.updatedAt}
+              everyMs={usMajor.everyMs}
+              failedAt={usMajor.failedAt}
+              loading={usMajor.loading}
+              source={{
+                label: "야후 체결",
+                at: [...boxes, ...commodities].reduce<number | null>(
+                  (a, r) => (typeof r.quotedAt === "number" && r.quotedAt > 0 && (a === null || r.quotedAt > a) ? r.quotedAt : a),
+                  null,
+                ),
+              }}
+            />
           </span>
         </div>
         <div className="ov-card-b">
@@ -330,9 +347,8 @@ export function UsBoardPanel() {
           <span className="ov-card-t">코스피 야간선물</span>
           <SessionBadge kind="krNight" />
           <span className="ov-card-sub">
-            {usMajor.data?.fetchedAt
-              ? new Date(usMajor.data.fetchedAt).toLocaleTimeString("ko-KR", { hour12: false })
-              : ""}
+            {/* 야간선물도 「n초 전」·늦음·실패 (2026-12-03) */}
+            <Freshness at={usMajor.data?.fetchedAt ?? usMajor.updatedAt} everyMs={usMajor.everyMs} failedAt={usMajor.failedAt} loading={usMajor.loading} />
           </span>
         </div>
         <div className="ov-card-b">
