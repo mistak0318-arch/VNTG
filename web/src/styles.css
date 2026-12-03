@@ -24579,7 +24579,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* ── 신선도 (2026-12-03) — 「이 값이 언제 것인가」 ──────────────────────
  * 벤티지: "갱신 느려가지고 오해할 수 있는 포인트가 생기거든 … 갱신이 안 됐을 때 화면에 보여줄 방법".
  * 늘 붙어 있는 것이라 평소엔 흐리게(muted), 늦으면 노랑, 크게 늦으면 빨강 — 눈에 띄는 건 늦을 때뿐. */
-.fresh { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fresh { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 덩어리 안에서는 안 끊고 덩어리 사이에서만 줄바꿈 — 폰에서 「야후 체결 …」이 잘리던 것 (12-03) */
+.fresh > span, .fresh > b { white-space: nowrap; }
 .fresh.warn { color: #f5c542; }
 .fresh.bad { color: #ff6b6b; font-weight: 700; }
 .fresh.loading .fresh-ago { opacity: 0.6; }

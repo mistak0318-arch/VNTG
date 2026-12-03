@@ -113,12 +113,15 @@
 }
 .ov-card-h {
   display: flex;
+  flex-wrap: wrap; /* 머리가 넘치면 시각이 다음 줄로 — 제목을 한 글자씩 세로로 짜부라뜨리지 않게 (12-03) */
   align-items: baseline;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 11px 13px 9px;
   border-bottom: 1px solid var(--ov-line-soft);
 }
 .ov-card-t {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 0.8667rem;
   font-weight: 600;
   letter-spacing: -0.01em;
