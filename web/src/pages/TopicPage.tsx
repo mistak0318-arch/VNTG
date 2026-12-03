@@ -464,6 +464,8 @@ ews.json` 을 읽고, 같은 기계의
  */
 function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
   const [t, setT] = useState<TriageResult | null>(null);
+  /* 못 받았나 — 조용히 사라지면 「고장인가 조용한 건가」를 못 가른다 (12-03 23:04 폰 화면) */
+  const [fail, setFail] = useState<string | null>(null);
   const tabActive = useTabActive();
 
   useEffect(() => {
@@ -472,8 +474,12 @@ function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: str
     const load = () =>
       api
         .newsTriage()
-        .then((r) => alive && setT(r.triage))
-        .catch(() => undefined);
+        .then((r) => {
+          if (!alive) return;
+          setT(r.triage);
+          setFail(null);
+        })
+        .catch((e: unknown) => alive && setFail(e instanceof Error ? e.message : String(e)));
     void load();
     const i = setInterval(load, 5 * 60_000);
     return () => {
@@ -482,7 +488,25 @@ function TriageBand({ onSelectStock }: { onSelectStock: (code: string, name: str
     };
   }, [tabActive]);
 
-  if (!t || t.고른것.length === 0) return null;
+  if (fail && !t)
+    return (
+      <section className="card tri">
+        <div className="tri-h">
+          <span className="tri-t">지금 많이 쓰이는 기사</span>
+          <span className="tri-sub">불러오지 못했습니다 · {fail.slice(0, 60)}</span>
+        </div>
+      </section>
+    );
+  if (!t) return null;
+  if (t.고른것.length === 0)
+    return (
+      <section className="card tri">
+        <div className="tri-h">
+          <span className="tri-t">지금 많이 쓰이는 기사</span>
+          <span className="tri-sub">최근 3시간에 여러 곳이 같이 쓰거나 내 종목에 걸린 기사가 없습니다</span>
+        </div>
+      </section>
+    );
   /*
    * **서버가 고른 띠** (2026-12-03 — 미니PC AI 를 뺐다, 벤티지 "제값못하면 빼는게 나을거 같다서").
    * 숫자 칸은 AI 의 1~10 중요도였다 — 서버 점수는 그 눈금이 아니라 안 보인다. 「이유」 자리에는

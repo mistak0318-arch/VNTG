@@ -777,8 +777,31 @@ export async function readTriage(): Promise<TriageResult | null> {
  */
 let serverCache: { at: number; v: TriageResult } | null = null;
 
+/** health.json 「화제띠」 — 폰에서 띠가 안 보였을 때(12-03 23:04) 밖에서 갈라 볼 길이 없었다 */
+export const serverPicksState = {
+  때: null as string | null,
+  건수: null as number | null,
+  후보: null as number | null,
+  기사: null as number | null,
+  오류: null as string | null,
+  오류때: null as string | null,
+};
+
 export async function serverPicks(): Promise<TriageResult | null> {
   if (serverCache && Date.now() - serverCache.at < 5 * 60_000) return serverCache.v;
+  try {
+    const v = await serverPicksRaw();
+    serverPicksState.때 = new Date().toISOString();
+    serverPicksState.건수 = v.고른것.length;
+    return v;
+  } catch (e) {
+    serverPicksState.오류 = String((e as Error)?.stack ?? e).slice(0, 300);
+    serverPicksState.오류때 = new Date().toISOString();
+    throw e;
+  }
+}
+
+async function serverPicksRaw(): Promise<TriageResult> {
   const feed = await newsFeed(windowMinutes());
   let buzz: string[] = [];
   try {
@@ -803,6 +826,8 @@ export async function serverPicks(): Promise<TriageResult | null> {
   }
   const topicWords = new Map([...pressOf.entries()].filter(([, v]) => v.size >= 5).map(([w, v]) => [w, v.size]));
 
+  serverPicksState.기사 = feed.items.length;
+  serverPicksState.후보 = all.length;
   const now = Date.now();
   const rated = all.map((g) => {
     const tok = tokensOf(g.rep.title);

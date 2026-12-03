@@ -1,5 +1,6 @@
 ﻿import { afterProbeSnapshot } from "./afterProbe.js";
 import { closeBetScanHealth } from "./closeBetScan.js";
+import { serverPicksState } from "./askNews.js";
 import { KiwoomClient } from "./kiwoomClient.js";
 import { flowAfterSnapshot } from "./flowAfterProbe.js";
 import { hantooFutProbeSnapshot } from "./hantooFutProbe.js";
@@ -349,6 +350,8 @@ async function writeOnceInner(): Promise<void> {
      * 안 싣는다(초록 목록 자체는 서버 파일에만 있다).
      */
     종배스캔: await closeBetScanHealth().catch(() => null),
+    /* 화제 띠 (2026-12-03) — 서버가 고른 건수·실패 사유뿐. 제목은 안 싣는다. 폰에서 띠가 안 보일 때 여기부터 */
+    화제띠: serverPicksState,
     /* 수급에 애프터가 들어가나 (2026-09-15) — 회차마다 달라진 종목 **수**만 */
     수급애프터: flowAfterSnapshot(),
     /* 해외선물 키2 시험 (2026-09-15) — 된다/사유 문장뿐. 키·계좌·값은 없다 */

@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { naverNews, type NaverCat } from "./naverMainNews.js";
-import { buzzDictionary, type BuzzTerm } from "./buzzRadar.js";
+import { buzzDictionary, matchTerms, type BuzzTerm } from "./buzzRadar.js";
 import { peekSnapshot } from "./marketSnapshot.js";
 import { buzzPoints, getBuzzConfig } from "./buzzScore.js";
 import { isEnabled, markRun, periodOverrideMs } from "./naverSyncConfig.js";
@@ -318,7 +318,8 @@ export async function collectNewsKeywords(): Promise<{ articles: number; terms: 
 
         const hits = new Set<string>();
         /* ① 사전 매칭 — 테마·종목·이벤트·개체 */
-        for (const [term] of byTerm) if (text.includes(term)) hits.add(term);
+        /* 종목은 긴 이름이 먼저 — 「SK하이닉스」 안의 「이닉스」를 따로 세지 않는다 (12-03) */
+        for (const t of matchTerms(text, dict)) hits.add(t.term);
         /* ② 신규어 — 제목에서만 뽑는다(요약까지 뽑으면 잡음이 너무 는다) */
         for (const w of harvest(it.title)) hits.add(w);
 

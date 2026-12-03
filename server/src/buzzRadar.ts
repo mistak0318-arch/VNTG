@@ -195,6 +195,35 @@ async function buildDict(): Promise<BuzzTerm[]> {
   return out;
 }
 
+/**
+ * **종목 이름은 긴 것이 먼저 자리를 차지한다** (2026-12-03 — 벤티지 화면: 「이닉스 뉴스 NEW」가
+ * 「SK하이닉스, 미·일·대만에 …」 기사로 떠 있었다).
+ *
+ * `이닉스`(452400)는 실제 종목이라 사전에 있다. 그리고 「SK하이닉스」 안에 「이닉스」가
+ * 글자 그대로 들어 있다 — `text.includes` 만 쓰면 하이닉스 기사가 날 때마다 이닉스 버즈가
+ * 같이 뛴다. 「삼성전자우」 안의 「삼성전자」도 같은 꼴이다(텔레그램 정리는 이미 이렇게 막았다).
+ *
+ * 종목끼리만 가린다. 테마·사건 낱말(「AI반도체」 안의 「반도체」)은 둘 다 뜻이 있어 그대로 센다.
+ */
+export function matchTerms(text: string, d: BuzzTerm[]): BuzzTerm[] {
+  const hits: BuzzTerm[] = [];
+  const stocks: BuzzTerm[] = [];
+  for (const t of d) {
+    if (!text.includes(t.term)) continue;
+    if (t.kind === "stock") stocks.push(t);
+    else hits.push(t);
+  }
+  if (stocks.length <= 1) return [...hits, ...stocks];
+  stocks.sort((a, b) => b.term.length - a.term.length);
+  let masked = text;
+  for (const t of stocks) {
+    if (!masked.includes(t.term)) continue;
+    hits.push(t);
+    masked = masked.split(t.term).join("\u0000");
+  }
+  return hits;
+}
+
 // ---------------------------------------------------------------- 서명 걷어내기
 
 /**
@@ -409,8 +438,7 @@ export async function recordBuzz(messages: ChannelMessage[]): Promise<void> {
       if (fileIds.length > IDS_CAP) fileIds.splice(0, fileIds.length - IDS_CAP);
       /* 상투어 판정의 분모 — 낱말이 걸리든 말든 그 방의 글 수는 센다 */
       (file.channelMsgs ??= {})[m.channelName] = (file.channelMsgs?.[m.channelName] ?? 0) + 1;
-      for (const t of d) {
-        if (!text.includes(t.term)) continue;
+      for (const t of matchTerms(text, d)) {
         file.total[t.term] = (file.total[t.term] ?? 0) + 1;
         /* 갈래·코드를 **셀 때** 적어 둔다 — 나중 사전이 홀쭉해져도 살아남게 */
         (file.kinds ??= {})[t.term] = t.kind;
