@@ -24697,15 +24697,17 @@ tr.gv-strong td:first-child { color: var(--text); }
  * 시세분석 폰 컨트롤 접기 (2026-12-04 — 「메뉴가 너무 많아 클릭하기 힘들다」).
  * PC: 그대로(display: contents 라 줄 모양이 안 바뀐다). 폰: 「⚙ 더보기」를 펴야 보이고, 펴면 여러 줄로 꺾는다.
  */
-.scr-more { display: contents; }
-.scr-more-btn, .scr-mobile-only { display: none !important; }
+/* 탭·PC 도 접는다 (2026-12-04 — 벤티지: "탭이랑 PC에서도 … 설정 접기 … 위에가 주렁주렁 너무 많다") */
+.scr-more { display: none; }
+.scr-more-btn { display: inline-flex !important; }
+.ctl-ribbon.more-open .scr-more { display: contents; }
+.scr-mobile-only { display: none !important; }
+/* 첫 줄(탭 줄)의 뉴스 일수·글자 크기·탭 편집도 폰처럼 「더보기」 안으로 */
+.scr-tabs .scr-pc-only { display: none !important; }
+.ctl-ribbon.more-open .scr-mobile-only { display: inline-flex !important; }
+.ctl-ribbon.more-open { flex-wrap: wrap; row-gap: 6px; }
 @media (max-width: 700px) {
-  .scr-more { display: none; }
-  .scr-more-btn { display: inline-flex !important; }
-  .scr-tabs .scr-pc-only { display: none !important; }
-  .ctl-ribbon.more-open { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
-  .ctl-ribbon.more-open .scr-more { display: contents; }
-  .ctl-ribbon.more-open .scr-mobile-only { display: inline-flex !important; }
+  .ctl-ribbon.more-open { overflow-x: visible; }
 }
 
 /* 관심종목 구분선 — 키움처럼 노란 띠, 왼쪽 고정 (2026-12-04 — 벤티지: "이렇게 들어가는데??")

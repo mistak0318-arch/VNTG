@@ -497,7 +497,24 @@ export function ScreenerPage({
    * 싣고 있었다 — 찾으려면 몇 번을 밀어야 했다. 시장·조회 선택·건수만 남기고 나머지는 「⚙ 더보기」
    * 안으로. 펴면 옆으로 넘기지 않고 **여러 줄로 꺾어** 한눈에 보인다. PC 는 그대로.
    */
-  const [moreOpen, setMoreOpen] = useState(false);
+  /* 「⚙ 더보기」 펼침은 기억한다 — 탭·PC 에서도 접게 되면서(2026-12-04) 매번 다시 펴는 게 번거롭다 */
+  const [moreOpen, setMoreOpenRaw] = useState(() => {
+    try {
+      return localStorage.getItem("vntg.scr.moreOpen") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setMoreOpen = (f: (v: boolean) => boolean) =>
+    setMoreOpenRaw((v) => {
+      const n = f(v);
+      try {
+        localStorage.setItem("vntg.scr.moreOpen", n ? "1" : "0");
+      } catch {
+        /* 저장 못 해도 화면은 돈다 */
+      }
+      return n;
+    });
   const [view, setView] = useState<"table" | "list">(() =>
     localStorage.getItem("vntg.screener.view") === "list" ? "list" : "table",
   );
@@ -1474,7 +1491,7 @@ export function ScreenerPage({
             천장에 막혀 못 채운 경우. 500 건까지 뒤졌는데도 조건에 맞는 게 limit 에
             모자라면, 화면이 적은 이유가 필터 탓인지 천장 탓인지 알 길이 없다.
           */}
-          {/* 폰에서만 — 접어 둔 단추를 편다 */}
+          {/* 접어 둔 단추를 편다 — 폰·탭·PC 모두 (2026-12-04) */}
           <button
             className={`filter-btn scr-more-btn${moreOpen ? " active" : ""}`}
             onClick={() => setMoreOpen((v) => !v)}
