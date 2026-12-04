@@ -62,6 +62,18 @@
   display: flex;
   border-bottom: 1px solid var(--ov-line);
   margin-bottom: 10px;
+  /*
+   * 붙박이 (2026-12-04 — 벤티지: "쭉 내리면은 위에 탭이 또 안 보이거든… 다시 이동하려면 좀 위로 쭉 올려야").
+   * 앱 탭바(`--apptabs-h`) 바로 밑. 좁은 화면은 그 위에 맨 윗줄(`--strip-h`)도 붙어 있다.
+   * 배경을 칠해야 밑으로 지나가는 카드가 안 비친다.
+   */
+  position: sticky;
+  top: var(--apptabs-h, 0px);
+  z-index: 14;
+  background: var(--bg);
+}
+@media (max-width: 899px) {
+  .ov-subtabs { top: calc(var(--strip-h, 2.85rem) + var(--apptabs-h, 0px)); }
 }
 .ov-subtab {
   flex: 1;

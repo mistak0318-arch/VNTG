@@ -773,6 +773,25 @@ export default function App() {
     }
   }, [openTabs]);
   /*
+   * **앱 탭바 높이도 잰다** (2026-12-04 — 벤티지 태블릿: "쭉 내리면은 위에 탭이 또 안 보이거든… 언제 어디서든
+   * 다른 탭으로 이동해서 볼 수 있게"). 화면 안의 소분류 탭(시황의 요약·시장·미국…)이 앱 탭바 **바로 밑**에
+   * 붙으려면 그 높이를 알아야 한다. 탭이 하나라 탭바가 없거나 「탭바 고정」을 껐으면 0.
+   */
+  const hasAppTabs = openTabs.length > 1;
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = hasAppTabs ? document.querySelector<HTMLElement>(".main-inner > .tabscroll") : null;
+    const put = () => {
+      const h = el && root.dataset.tabs === "sticky" ? el.getBoundingClientRect().height : 0;
+      root.style.setProperty("--apptabs-h", `${Math.round(h)}px`);
+    };
+    put();
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasAppTabs]);
+  /*
    * 활성 탭은 늘 목록에 있게 — 없으면 뒤에 붙인다. 상한은 없다(2026-08-27 —
    * 「이것저것 누르다 보니 이전 탭이 사라져서 히스토리가 날아가네」). 비활성 탭은
    * 실시간 구독을 놓고(TabActiveContext) 폴링도 서버 캐시 위주라, 자연 상한
