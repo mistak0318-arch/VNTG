@@ -125,9 +125,20 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
        * (벤티지 태블릿: 「키움이 20초 안에 응답하지 않았다 (ka10095)」). 키움 0회로 돌려준다.
        */
       const wantQuotes = String(req.query.quotes ?? "1") !== "0";
+      /*
+       * `etfs=코드,코드` — **이 ETF 들만** (2026-12-04). 관심종목 화면이 쪽을 나눠 한 쪽씩 시세를 받는다.
+       * 그룹 전체(39개)를 한 번에 받으면 ka10095 아홉 번이라 20초를 넘겼다. 쪽 하나는 200종목 안 = 네 번.
+       */
+      const only = new Set(
+        String(req.query.etfs ?? "")
+          .split(",")
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean),
+      );
       const items = await listWatchlist();
       const etfs = items
         .filter((i) => !isDivider(i.code) && (i.groups ?? []).includes(group))
+        .filter((i) => only.size === 0 || only.has(i.code.toUpperCase()))
         .sort((a, b) => (a.order?.[group] ?? 9999) - (b.order?.[group] ?? 9999));
 
       if (etfs.length === 0) {

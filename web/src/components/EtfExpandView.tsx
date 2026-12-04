@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, fmtNum, type EtfExpand } from "../api";
 import { WatchStar } from "../useWatchedCodes";
 import { useFabDrag } from "../useFabDrag";
+import { splitEtfPages } from "../etfPages";
 
 /**
  * **ETF 펼치기** (2026-12-02 — 벤티지: "관심종목에 etf 펼치기 … etf 추가하면 etf 편입
@@ -44,19 +45,65 @@ export function EtfExpandView({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
+  /*
+   * **두 번에 나눠 받는다** (2026-12-04 — ETF 39개에서 「키움이 20초 안에 응답하지 않았다 (ka10095)」).
+   * ① 그룹 전체의 **구성종목만**(키움 0회, 네이버 6시간 캐시) → 쪽을 나눈다(`splitEtfPages`, 200종목씩).
+   * ② **지금 쪽의 ETF 만** 시세까지 → ka10095 네 번 안. 쪽을 넘기면 그 쪽만 다시 받는다.
+   */
+  const [sk, setSk] = useState<EtfExpand | null>(null);
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setSk(null);
+    setD(null);
+    setPage(0);
+    setErr("");
+    api
+      .etfExpand(group, false)
+      .then((r) => alive && setSk(r))
+      .catch((e: Error) => alive && setErr(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [group]);
+  const pages = useMemo(() => (sk ? splitEtfPages(sk.etfs) : null), [sk]);
+  const pageAt = pages ? Math.min(page, Math.max(0, pages.length - 1)) : 0;
+  const pageCodes = pages?.[pageAt]?.map((e) => e.code).join(",") ?? "";
+
   const load = useCallback(() => {
+    if (!pageCodes) return;
     setBusy(true);
     setErr("");
     api
-      .etfExpand(group)
+      .etfExpand(group, true, pageCodes.split(","))
       .then(setD)
       .catch((e: Error) => setErr(e.message))
       .finally(() => setBusy(false));
-  }, [group]);
+  }, [group, pageCodes]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const pager = (bottom: boolean) =>
+    pages && pages.length > 1 ? (
+      <span className={`scr-etf-pages${bottom ? " bottom" : ""}`}>
+        {pages.map((pg, k) => (
+          <button
+            key={k}
+            type="button"
+            className={`filter-btn${k === pageAt ? " active" : ""}`}
+            onClick={() => {
+              setPage(k);
+              if (bottom) window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            title={`${k + 1}쪽 — ${pg.map((e) => e.name).join(" · ")}`}
+          >
+            {k + 1}쪽
+          </button>
+        ))}
+      </span>
+    ) : null;
 
   /*
    * 끌어 옮기기 — **아래 `if` 들보다 위에 있어야 한다.** 훅은 렌더마다 같은 수로 불려야
@@ -70,26 +117,29 @@ export function EtfExpandView({
   });
 
   if (err) return <div className="error-banner">펼치지 못했습니다 — {err}</div>;
-  if (!d) return <div className="empty">ETF 구성종목을 받는 중…</div>;
-  if (d.etfs.length === 0) {
+  if (sk && sk.etfs.length === 0) {
     return (
       <div className="page-note">
-        {d.empty ?? `「${group}」 그룹이 비어 있습니다.`} 종목 검색에서 ETF 를 찾아 이 그룹에 담으면
+        {sk.empty ?? `「${group}」 그룹이 비어 있습니다.`} 종목 검색에서 ETF 를 찾아 이 그룹에 담으면
         여기에 편입 종목이 펼쳐집니다.
       </div>
     );
   }
+  if (!d) return <div className="empty">ETF 구성종목을 받는 중…</div>;
+  const totalEtfs = sk?.etfs.length ?? d.etfs.length;
 
   return (
     <div className="etx">
       <div className="etx-bar">
         <span className="pt-n">
-          {d.etfs.length}개 ETF · 구성종목은 <b>상위 10종목</b>(비중 순)입니다 — 전량이 아닙니다
+          {totalEtfs}개 ETF{pages && pages.length > 1 ? ` · ${pageAt + 1}/${pages.length}쪽` : ""}
+          {busy ? " · 받는 중…" : ""} · 구성종목은 <b>상위 10종목</b>(비중 순)입니다 — 전량이 아닙니다
         </span>
         {/*
           **제자리로** — 꾹 누르기를 끌기 시작에 쓰면서 길게 누르기가 비지 않았다.
           자주 쓰는 것이 아니므로 위쪽에 둔다(단추를 옮겨 둔 동안에만 보인다).
         */}
+        {pager(false)}
         {fab.moved && (
           <button type="button" className="filter-btn etx-reset" onClick={fab.reset}>
             ↻ 단추 제자리로
@@ -228,6 +278,7 @@ export function EtfExpandView({
         </section>
       ))}
 
+      {pager(true)}
       <div className="table-note">{d.note}</div>
     </div>
   );

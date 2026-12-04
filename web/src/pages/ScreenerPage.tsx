@@ -31,6 +31,7 @@ import { BuzzDaysButtons, useBuzz } from "../components/BuzzBadge";
 import { TableFontButtons, useTableFont } from "../components/TableFont";
 import { ColumnGrip, useColumnWidths } from "../components/ColumnWidths";
 import { useCardOrder } from "../useCardOrder";
+import { splitEtfPages } from "../etfPages";
 import { useAutoRefresh } from "../useAutoRefresh";
 import { useRecentStocks } from "../useRecentStocks";
 import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
@@ -788,25 +789,7 @@ export function ScreenerPage({
    * 세 쪽쯤이다. 쪽을 넘기면 그 쪽 종목만 새로 조회한다(키움 부담은 쪽 하나만큼).
    * 예전(같은 날 한 시간)엔 200칸을 ETF 마다 돌아가며 채워 상위 6~7개로 깎았다 — 그건 걷어냈다.
    */
-  const etfPages = (() => {
-    if (!etfRaw) return null;
-    const CAP = 200;
-    const pages: (typeof etfRaw)[] = [];
-    let cur: typeof etfRaw = [];
-    let used = new Set<string>();
-    for (const b of etfRaw) {
-      const add = [b.code, ...b.items.map((it) => it.code)].filter((c) => !used.has(c));
-      if (cur.length > 0 && used.size + new Set(add).size > CAP) {
-        pages.push(cur);
-        cur = [];
-        used = new Set<string>();
-      }
-      cur.push(b);
-      for (const c of [b.code, ...b.items.map((it) => it.code)]) used.add(c);
-    }
-    if (cur.length > 0) pages.push(cur);
-    return pages;
-  })();
+  const etfPages = etfRaw ? splitEtfPages(etfRaw) : null;
   const [etfPageRaw, setEtfPage] = useState(0);
   const etfPage = etfPages ? Math.min(etfPageRaw, Math.max(0, etfPages.length - 1)) : 0;
   /* 그룹을 바꾸면 첫 쪽부터 */
