@@ -1215,7 +1215,11 @@ export function CandleChart({
       // 세로 조작을 막았으므로 이게 없으면 봉이 화면 밖으로 나가도 되돌릴 방법이 없다
       rightPriceScale: { borderColor: c.border, autoScale: true },
       // 분봉은 시:분까지 보여야 한다
-      timeScale: { borderColor: c.border, timeVisible: intraday, secondsVisible: false },
+      /*
+       * **칸 밖으로 못 나가게** (2026-12-04 — 벤티지: "자꾸 이렇게 칸을 나가버리네"). 오른쪽은 마지막 봉,
+       * 왼쪽은 첫 봉에서 멈춘다. 둘 다 묶으면 「다 보이는 것보다 더 축소」도 막혀 봉이 왼쪽 반에 쪼그라들지 않는다.
+       */
+      timeScale: { borderColor: c.border, timeVisible: intraday, secondsVisible: false, fixLeftEdge: true, fixRightEdge: true },
       /*
        * **세로 조작을 잠근다.**
        *
@@ -2491,8 +2495,11 @@ export function CandleChart({
         el.textContent = text;
         el.style.color = color;
         el.style.display = "block";
+        /* 가격 칸 밖(시간축 글씨 위)으로 내려가지 않게 — 봉에 살짝 겹치더라도 칸 안에 둔다 */
+        const paneH = (containerRef.current?.clientHeight ?? 0) - chart.timeScale().height();
+        const ty = above ? Math.max(y - 3, 16) : paneH > 0 ? Math.min(y + 3, paneH - 17) : y + 3;
         el.style.left = `${Math.round(x)}px`;
-        el.style.top = `${Math.round(above ? y - 3 : y + 3)}px`;
+        el.style.top = `${Math.round(ty)}px`;
         el.style.transform = `translate(${x > w / 2 ? "-100%" : "0"}, ${above ? "-100%" : "0"})`;
       };
       const place = () => {
@@ -2556,9 +2563,21 @@ export function CandleChart({
       if (!(ratio > 0)) return;
       const span0 = pinch.to - pinch.from;
       const n = dataRef.current.length;
-      const span = Math.min(Math.max(span0 / Math.pow(ratio, PINCH_GAIN), 8), n + 40);
+      const span = Math.min(Math.max(span0 / Math.pow(ratio, PINCH_GAIN), 8), n);
       const anchor = pinch.from + span0 * pinch.ax;
-      next = { from: anchor - span * pinch.ax, to: anchor + span * (1 - pinch.ax) };
+      let from = anchor - span * pinch.ax;
+      let to = anchor + span * (1 - pinch.ax);
+      /* 마지막 봉이 보이던 채로 시작했으면 오른쪽 끝을 마지막 봉에 붙여 둔다(키움처럼). 아니면 칸 안으로 밀어 넣는다 */
+      const maxTo = n - 0.5;
+      if (pinch.to >= n - 2 || to > maxTo) {
+        to = maxTo;
+        from = to - span;
+      }
+      if (from < -0.5) {
+        from = -0.5;
+        to = Math.min(maxTo, from + span);
+      }
+      next = { from, to };
       if (!raf)
         raf = requestAnimationFrame(() => {
           raf = 0;
