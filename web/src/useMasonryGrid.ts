@@ -31,9 +31,20 @@ export function useMasonryGrid(ref: RefObject<HTMLElement | null>, minWidth = 70
           continue;
         }
         /* 안쪽 높이 — 자식 자체가 span 으로 늘어난 높이를 다시 재면 계속 커진다. 첫 자식(카드 본체)으로 잰다 */
+        /*
+         * 카드 묶음(미국 전광판 `.usb` 처럼 카드 여러 장을 든 칸)은 **맨 아래 자식의 바닥까지** 잰다 (2026-12-04).
+         * 첫 자식만 재던 때는 미국 칸이 첫 카드 높이만 받고 나머지가 격자 밖으로 넘쳤다 — 격자가 짧아져
+         * 그 안의 붙박이(소분류 탭)와 앱 탭바가 중간에서 떨어져 나갔다(벤티지 태블릿 캡처).
+         */
         const box = child.getBoundingClientRect();
-        const inner = child.firstElementChild ? (child.firstElementChild as HTMLElement).getBoundingClientRect() : null;
-        const h = child.classList.contains("ov-card") ? child.scrollHeight : (inner ? inner.height : box.height);
+        let h = box.height;
+        if (child.classList.contains("ov-card")) h = child.scrollHeight;
+        else if (child.firstElementChild) {
+          let bottom = 0;
+          for (const k of Array.from(child.children)) bottom = Math.max(bottom, k.getBoundingClientRect().bottom);
+          /* 자식이 display:contents 등으로 상자가 없으면 0 이 나온다 — 그땐 제 높이 */
+          if (bottom - box.top > 0) h = bottom - box.top;
+        }
         const span = Math.max(1, Math.ceil((h + gap) / row));
         child.style.gridRowEnd = `span ${span}`;
       }
@@ -49,7 +60,7 @@ export function useMasonryGrid(ref: RefObject<HTMLElement | null>, minWidth = 70
       ro.observe(el);
       for (const child of Array.from(el.children)) {
         ro.observe(child);
-        if (child.firstElementChild) ro.observe(child.firstElementChild);
+        for (const k of Array.from(child.children)) ro.observe(k);
       }
     };
     observeAll();
