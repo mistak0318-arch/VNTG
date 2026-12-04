@@ -100,7 +100,12 @@ function scrollOptions(locked: boolean) {
       mouseWheel: true,
     },
     handleScale: {
-      pinch: true, // 두 손가락 확대·축소
+      /*
+       * 두 손가락 확대·축소는 **우리가 직접** 한다 (2026-12-04 — 벤티지: "축소 확대할때가 속도가 좀
+       * 답답한데"). 라이브러리 것은 손가락 벌린 만큼만(1:1) 줄고 늘어서 한 화면을 석 달 → 1년으로 바꾸려면
+       * 서너 번 오므려야 했다. 아래 `PINCH_GAIN` 제곱으로 키운다. 잠그면 우리 것도 쉰다.
+       */
+      pinch: false,
       mouseWheel: true,
       axisDoubleClickReset: true, // 축을 두 번 누르면 처음 배율로
       // 가격축을 끌어 세로로 늘이는 것도 막는다. 시간축 배율은 남긴다
@@ -1079,9 +1084,7 @@ export function CandleChart({
    * **보이는 구간 기준**이라 확대·이동하면 그 구간의 고·저로 다시 계산된다 — 점선과
    * 화살표가 이미 그 규칙이므로 셋이 늘 같은 말을 한다.
    */
-  const [, setGap] = useState<{ hi: number; lo: number; hiPct: number; loPct: number } | null>(
-    null,
-  );
+  /* 고·저 괴리는 이제 봉 옆 글씨(`.chart-xlbl`)가 DOM 으로 직접 쓴다 — React 상태로 안 둔다 (2026-12-04, 확대·축소 버벅임) */
 
   /* 자물쇠 — 전역 기억. ref 는 차트 생성 시점(위 effect)에서 최신값을 읽기 위한 것 */
   const [locked, setLocked] = useState(() => lockedPref(lockScope));
@@ -2414,17 +2417,41 @@ export function CandleChart({
      * 전체 기간이 아니라 "지금 화면에 보이는 구간" 기준이라, 확대·이동하면 그 구간의
      * 고점/저점으로 다시 계산된다.
      */
+    /*
+     * **확대·축소가 답답하다** (2026-12-04 — 벤티지: "축소 확대할때가 속도가 좀 답답한데").
+     *
+     * 범위가 바뀔 때마다(손가락이 움직이는 매 프레임) 여기서 ① 내 매매 마커를 다시 만들어 `setMarkers`
+     * ② 눈금 여백 `applyOptions` ③ React 상태(`setGap`)까지 바꿨다 — ③은 이 큰 컴포넌트를 통째로
+     * 다시 그리게 했다. 마커·여백은 범위와 무관하니 **한 번만**, 상태는 없앴고, 고·저 계산은
+     * **한 프레임에 한 번**으로 묶는다.
+     */
+    {
+      const c0 = chartColors(theme);
+      const tm = trades && trades.length > 0 ? tradeMarkers(candles, trades, intraday, c0) : { markers: [], byTime: new Map<number, TradeAtBar>() };
+      tradeInfoRef.current = tm.byTime;
+      candleSeries.setMarkers([...tm.markers].sort((a, b) => timeValue(a.time) - timeValue(b.time)));
+      /* 내 매매 마커(S/B)가 있으면 위 여백을 예전 12% 로 — 마커가 잘리지 않게 */
+      candleSeries.priceScale().applyOptions({ scaleMargins: { top: tm.markers.length > 0 ? 0.12 : 0.07, bottom: 0.06 } });
+    }
+
     if (hiLblRef.current) hiLblRef.current.style.display = "none";
     if (loLblRef.current) loLblRef.current.style.display = "none";
     if (!showExtremes || candles.length < 2) {
-      setGap(null); // 껐거나 봉이 모자라면 판독 줄도 지운다 — 옛 값이 남으면 거짓말이다
       return;
     }
 
     /* 괴리의 기준은 **지금 값**이다 — 보이는 구간이 어디든 「현재가가 얼마나 왔나」다 */
     const last = candles[candles.length - 1].close;
 
+    let rafId = 0;
     const refresh = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        refreshNow();
+      });
+    };
+    const refreshNow = () => {
       const range = chart.timeScale().getVisibleLogicalRange();
       if (!range) return;
       // 논리 범위는 소수·범위 밖 값이 올 수 있어 배열 인덱스로 잘라 쓴다
@@ -2472,28 +2499,10 @@ export function CandleChart({
         put(hiLblRef.current, hi.time, hi.high, true, `최고 ${gapPx(hi.high)} (${pctTxt(hiPct)})`, c.up);
         put(loLblRef.current, lo.time, lo.low, false, `최저 ${gapPx(lo.low)} (${pctTxt(loPct)})`, c.down);
       };
-      /* 눈금은 범위가 바뀐 **뒤**에 다시 맞춰진다 — 한 박자 뒤에 좌표를 읽는다 */
-      requestAnimationFrame(place);
+      /* 이미 한 프레임 뒤(rAF)라 눈금이 맞춰진 다음이다 — 바로 읽는다 */
+      place();
       placeRef.current = place;
 
-      /* 복기 — 내 체결 화살표를 고·저와 같이 (setMarkers 는 시간 오름차순) */
-      const tm = trades && trades.length > 0 ? tradeMarkers(candles, trades, intraday, c) : { markers: [], byTime: new Map<number, TradeAtBar>() };
-      tradeInfoRef.current = tm.byTime;
-      candleSeries.setMarkers([...tm.markers].sort((a, b) => timeValue(a.time) - timeValue(b.time)));
-      /* 내 매매 마커(S/B)가 있으면 위 여백을 예전 12% 로 — 마커가 잘리지 않게 */
-      candleSeries.priceScale().applyOptions({ scaleMargins: { top: tm.markers.length > 0 ? 0.12 : 0.07, bottom: 0.06 } });
-
-      /* 판독 줄에 쓸 값 — 점선·화살표와 **같은 구간, 같은 고저**에서 낸다 */
-      setGap(
-        hi.high > 0 && lo.low > 0
-          ? {
-              hi: hi.high,
-              lo: lo.low,
-              hiPct,
-              loPct,
-            }
-          : null,
-      );
     };
 
     /* 폭·높이가 바뀌면 좌표도 바뀐다 — 범위는 그대로여도 글씨를 옮긴다 */
@@ -2502,6 +2511,7 @@ export function CandleChart({
     chart.timeScale().subscribeSizeChange(onSize);
     refresh();
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(refresh);
       chart.timeScale().unsubscribeSizeChange(onSize);
     };
@@ -2511,6 +2521,65 @@ export function CandleChart({
      * 그래서 차트를 다시 만드는 조건을 여기에도 그대로 적는다.
      */
   }, [candles, fitKey, showExtremes, maKey, prefs.bbOn, prefs.bbPeriod, prefs.bbStdDev, trades, intraday]);
+
+  /*
+   * **두 손가락 확대·축소 — 더 빠르게** (2026-12-04).
+   * 손가락 사이 거리 비율의 `PINCH_GAIN` 제곱만큼 보이는 봉 수를 바꾼다(1.8 → 두 배 벌리면 3.5배 확대).
+   * 기준점은 두 손가락 가운데 — 짚은 자리가 그대로 손가락 밑에 남는다. 그리기는 한 프레임에 한 번.
+   * 캡처 단계에서 가로채 라이브러리의 한 손가락 끌기와 다투지 않게 한다.
+   */
+  useEffect(() => {
+    const chart = chartRef.current;
+    const el = containerRef.current;
+    if (!chart || !el) return;
+    const PINCH_GAIN = 1.8;
+    let pinch: { d0: number; from: number; to: number; ax: number } | null = null;
+    let raf = 0;
+    let next: { from: number; to: number } | null = null;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const onStart = (e: TouchEvent) => {
+      if (lockRef.current || e.touches.length !== 2) return;
+      const r = chart.timeScale().getVisibleLogicalRange();
+      const d0 = dist(e.touches);
+      if (!r || d0 < 10) return;
+      const rect = el.getBoundingClientRect();
+      const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+      const w = chart.timeScale().width() || rect.width;
+      pinch = { d0, from: r.from, to: r.to, ax: Math.min(1, Math.max(0, cx / w)) };
+      e.stopPropagation();
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const ratio = dist(e.touches) / pinch.d0;
+      if (!(ratio > 0)) return;
+      const span0 = pinch.to - pinch.from;
+      const n = dataRef.current.length;
+      const span = Math.min(Math.max(span0 / Math.pow(ratio, PINCH_GAIN), 8), n + 40);
+      const anchor = pinch.from + span0 * pinch.ax;
+      next = { from: anchor - span * pinch.ax, to: anchor + span * (1 - pinch.ax) };
+      if (!raf)
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (next) chart.timeScale().setVisibleLogicalRange(next);
+        });
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    el.addEventListener("touchstart", onStart, { capture: true, passive: true });
+    el.addEventListener("touchmove", onMove, { capture: true, passive: false });
+    el.addEventListener("touchend", onEnd, { capture: true });
+    el.addEventListener("touchcancel", onEnd, { capture: true });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      el.removeEventListener("touchstart", onStart, { capture: true });
+      el.removeEventListener("touchmove", onMove, { capture: true });
+      el.removeEventListener("touchend", onEnd, { capture: true });
+      el.removeEventListener("touchcancel", onEnd, { capture: true });
+    };
+  }, [chartEpoch]);
 
   /* 전일 종가·자릿수가 봉보다 늦게 오면 띠만 다시 그린다 (2026-09-24) */
   useEffect(() => {
