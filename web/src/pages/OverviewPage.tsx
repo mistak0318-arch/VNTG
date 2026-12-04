@@ -1,4 +1,3 @@
-import { KwDashboard } from "../components/overview/KwDashboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MoneyFlowPanel } from "../components/overview/MoneyFlowPanel";
 import { useTabActive } from "../tabActive";
@@ -151,10 +150,12 @@ function fmtSigned(v: number): string {
 }
 
 /**
- * **시황 대시보드 = 키움식 새 화면** (2026-12-04 — `KwDashboard`). 옛 화면은 「더보기」 탭 안에 통째로 산다.
+ * **시황 대시보드 = 옛 화면으로 되돌림** (2026-12-04 — 벤티지: "시황대시보드는 이전으로 되돌리자 이건 나중에 쓰자 별로다").
+ * 키움식 새 화면(`components/overview/KwDashboard.tsx`)은 지우지 않고 남겨 둔다 — 다시 쓸 때
+ * `return <KwDashboard onSelectStock={onSelectStock} legacy={<LegacyOverview .../>} />` 한 줄이면 된다.
  */
 export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
-  return <KwDashboard onSelectStock={onSelectStock} legacy={<LegacyOverview onSelectStock={onSelectStock} />} />;
+  return <LegacyOverview onSelectStock={onSelectStock} />;
 }
 
 function LegacyOverview({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
