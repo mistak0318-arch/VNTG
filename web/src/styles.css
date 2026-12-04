@@ -24701,6 +24701,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-li-div-rt.up { color: #b3121f; }
 .scr-li-div-rt.down { color: #0b4fb3; }
 .scr-li-div-sub { font-weight: 500; opacity: 0.7; font-size: 0.9em; }
+/* ETF 펼치기 쪽 단추 — 위(그룹 줄)와 목록 맨 밑 */
+.scr-etf-pages { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.scr-etf-pages.bottom { display: flex; justify-content: center; margin: 10px 0 4px; }
 
 /*
  * 시세분석 폰 컨트롤 접기 (2026-12-04 — 「메뉴가 너무 많아 클릭하기 힘들다」).
