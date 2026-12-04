@@ -770,7 +770,7 @@ export function ScreenerPage({
     let alive = true;
     setEtfErr(null);
     void api
-      .etfExpand(wGroupEff)
+      .etfExpand(wGroupEff, false)
       .then((r) => alive && setEtfX(r))
       .catch((e: Error) => alive && setEtfErr(e.message));
     return () => {
@@ -778,9 +778,38 @@ export function ScreenerPage({
     };
   }, [etfOn, wGroupEff]);
   /* 받은 것이 지금 그룹의 것일 때만 쓴다 — 그룹을 막 바꿨으면 옛 그룹 띠가 앉지 않게 */
-  const etfBlocks = etfOn && etfX && etfX.group === wGroupEff ? etfX.etfs : null;
+  const etfRaw = etfOn && etfX && etfX.group === wGroupEff ? etfX.etfs : null;
+  /*
+   * **조회는 200종목까지** — 서버 /rank 의 천장(ka10095 50개씩 네 번). ETF 39개면 구성종목이 400 가까이라
+   * 그냥 자르면 뒤쪽 ETF 가 통째로 빈다. 그래서 **비중 1등부터 돌아가며** 채운다: 모든 ETF 의 1등 → 2등 → …
+   * ETF 가 적으면 열 개씩 다 들어가고, 많으면 ETF 마다 상위 몇 개씩 고르게 남는다. 같은 종목은 한 칸만 쓴다.
+   */
+  const etfBlocks = (() => {
+    if (!etfRaw) return null;
+    const CAP = 200;
+    const used = new Set<string>(etfRaw.map((b) => b.code));
+    const take = etfRaw.map(() => 0);
+    /* 한 번 못 담은 ETF 는 거기서 멈춘다 — 「상위 n」이 정말 1~n 등이어야 한다 */
+    const stop = etfRaw.map(() => false);
+    const maxN = Math.max(0, ...etfRaw.map((b) => b.items.length));
+    for (let k = 0; k < maxN; k += 1) {
+      for (let j = 0; j < etfRaw.length; j += 1) {
+        const it = etfRaw[j].items[k];
+        if (!it || stop[j]) continue;
+        if (!used.has(it.code)) {
+          if (used.size >= CAP) {
+            stop[j] = true;
+            continue;
+          }
+          used.add(it.code);
+        }
+        take[j] = k + 1;
+      }
+    }
+    return etfRaw.map((b, j) => ({ ...b, items: b.items.slice(0, take[j]), total: b.items.length }));
+  })();
   const watchCodes = etfBlocks
-    ? [...new Set(etfBlocks.flatMap((b) => [b.code, ...b.items.map((it) => it.code)]))].slice(0, 200).join(",")
+    ? [...new Set(etfBlocks.flatMap((b) => [b.code, ...b.items.map((it) => it.code)]))].join(",")
     : wOrdered
         .filter((i) => !i.divider)
         .map((i) => i.code)
@@ -2044,7 +2073,7 @@ export function ScreenerPage({
                     const er = byCode.get(b.code);
                     seq.push({
                       band: b.name,
-                      sub: b.error ?? (b.items.length > 0 ? `상위 ${b.items.length}` : undefined),
+                      sub: b.error ?? (b.items.length > 0 ? `상위 ${b.items.length}${b.total > b.items.length ? `/${b.total}` : ""}` : undefined),
                       rate: er ? rateOf(er) : b.rate,
                       key: `etf-${b.code}`,
                     });

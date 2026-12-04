@@ -2014,8 +2014,9 @@ export const api = {
       codes,
     }),
   /** ETF 펼치기 — 관심종목 그룹의 ETF 와 그 편입종목 (2026-12-02) */
-  etfExpand: (group = "ETF") =>
-    getJson<EtfExpand>(`/api/watchlist/etf-expand?group=${encodeURIComponent(group)}`),
+  /** `quotes: false` — 구성종목만(키움 0회). 시세를 따로 받는 화면용 (시세분석 펼치기) */
+  etfExpand: (group = "ETF", quotes = true) =>
+    getJson<EtfExpand>(`/api/watchlist/etf-expand?group=${encodeURIComponent(group)}${quotes ? "" : "&quotes=0"}`),
   usEtfBrief: (symbol: string) =>
     getJson<UsEtfBrief>(`/api/market/us-etf-brief?symbol=${encodeURIComponent(symbol)}`),
   /** 주도섹터 띠의 뉴스 — 여러 심볼을 한 번에. 구성종목까지 받지 않는다 */

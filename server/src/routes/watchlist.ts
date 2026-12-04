@@ -119,6 +119,12 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
   router.get("/etf-expand", async (req, res, next) => {
     try {
       const group = String(req.query.group ?? "").trim() || ETF_GROUP;
+      /*
+       * `quotes=0` — **구성종목만** (2026-12-04). 시세분석의 펼치기는 시세를 제 조회(/rank)로 따로 받는다.
+       * 여기서 또 받으면 ETF 39개 = 구성종목 400여 개 = ka10095 아홉 번이라 20초를 넘겨 통째로 실패했다
+       * (벤티지 태블릿: 「키움이 20초 안에 응답하지 않았다 (ka10095)」). 키움 0회로 돌려준다.
+       */
+      const wantQuotes = String(req.query.quotes ?? "1") !== "0";
       const items = await listWatchlist();
       const etfs = items
         .filter((i) => !isDivider(i.code) && (i.groups ?? []).includes(group))
@@ -152,7 +158,7 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
         return Number.isFinite(n) ? n : 0;
       };
       const quote = new Map<string, { price: number; rate: number; tv: number }>();
-      for (let i = 0; i < codes.length; i += 50) {
+      for (let i = 0; wantQuotes && i < codes.length; i += 50) {
         const part = codes.slice(i, i + 50);
         const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10095", {
           /*
@@ -177,7 +183,7 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
        * 개장 전엔 등락률이 0 으로 온다 — 위 `/quotes` 와 **같은 처방**(스냅샷으로 메운다).
        * 두 화면이 같은 종목에 다른 등락률을 적으면 안 된다.
        */
-      const snap = await getMarketSnapshot(client).catch(() => null);
+      const snap = wantQuotes ? await getMarketSnapshot(client).catch(() => null) : null;
       if (snap) {
         for (const [code, q] of quote) {
           const sv = snap.byCode.get(code);
