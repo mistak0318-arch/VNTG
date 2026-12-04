@@ -15,7 +15,7 @@ import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { removePref, setPref } from "../prefs";
-import { api, fmtNum, type FlowSum, type RankResult, type RankSpecGroup } from "../api";
+import { api, fmtNum, type EtfExpand, type FlowSum, type RankResult, type RankSpecGroup } from "../api";
 import { SuperMark } from "../useSuperMarks";
 import { SameNetTradeRankingPage } from "./SameNetTradeRankingPage";
 import { ContinuousTradePage } from "./ContinuousTradePage";
@@ -742,10 +742,49 @@ export function ScreenerPage({
           .filter((i) => i.groups.includes(wGroupEff))
           .sort((a, b) => (a.order?.[wGroupEff] ?? 9999) - (b.order?.[wGroupEff] ?? 9999))
       : [];
-  const watchCodes = wOrdered
-    .filter((i) => !i.divider)
-    .map((i) => i.code)
-    .join(",");
+  /*
+   * **ETF 펼치기** (2026-12-04 — 벤티지: "시세 분석 메뉴에서 관심 종목에 ETF 선택했을 때 펼치기 메뉴 보여줘.
+   * 노란띠가 이제 ETF 이름이 되는 거고 그 아래가 이제 구성 종목 … ETF 자체가 섹터를 나타내는 거니까
+   * 전체 섹터를 그 화면에서 볼 수 있도록").
+   *
+   * 관심종목 화면의 펼치기(`EtfExpandView`, 12-02)와 **같은 재료**를 쓴다 — 구성종목은 서버
+   * `/watchlist/etf-expand`(네이버 상위 10, 6시간 캐시, 키움 0회). 시세는 **이 화면의 조회를 그대로** 탄다:
+   * ETF 와 구성종목 코드를 한 자루에 담아 넘기면 봉·흐름·시간외·실시간이 다른 탭과 똑같이 붙는다.
+   * 이름에 ETF 가 든 그룹에서만 단추가 나온다. 켠 상태는 이 기기에 남는다.
+   */
+  const etfGroup = rankKey === "watch" && /etf/i.test(wGroupEff);
+  const [etfOpen, setEtfOpenRaw] = useState<boolean>(() => localStorage.getItem("vntg.scr.etfOpen") === "1");
+  const setEtfOpen = (v: boolean) => {
+    setEtfOpenRaw(v);
+    try {
+      localStorage.setItem("vntg.scr.etfOpen", v ? "1" : "0");
+    } catch {
+      /* 저장 못 해도 이번엔 바뀐다 */
+    }
+  };
+  const etfOn = etfGroup && etfOpen;
+  const [etfX, setEtfX] = useState<EtfExpand | null>(null);
+  const [etfErr, setEtfErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!etfOn) return;
+    let alive = true;
+    setEtfErr(null);
+    void api
+      .etfExpand(wGroupEff)
+      .then((r) => alive && setEtfX(r))
+      .catch((e: Error) => alive && setEtfErr(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [etfOn, wGroupEff]);
+  /* 받은 것이 지금 그룹의 것일 때만 쓴다 — 그룹을 막 바꿨으면 옛 그룹 띠가 앉지 않게 */
+  const etfBlocks = etfOn && etfX && etfX.group === wGroupEff ? etfX.etfs : null;
+  const watchCodes = etfBlocks
+    ? [...new Set(etfBlocks.flatMap((b) => [b.code, ...b.items.map((it) => it.code)]))].slice(0, 200).join(",")
+    : wOrdered
+        .filter((i) => !i.divider)
+        .map((i) => i.code)
+        .join(",");
   /*
    * **구분선은 「그 다음 종목 앞」에 선다** (2026-12-04 — 벤티지: "관심종목에는 띠 삽입 이런거 넣어서
    * 키움처럼 각 섹터 구분할 수 있게"). 구분선은 관심종목 화면에서 이미 넣고 옮길 수 있었다 — 시세분석만
@@ -1435,7 +1474,19 @@ export function ScreenerPage({
               **비어 있으면 그렇다고 말한다.** 「매수직전 0」 같은 그룹을 고르면 표가 통째로
               비는데, 그냥 비워 두면 「고장인가」를 묻게 된다.
             */}
-            {wGroups.length > 0 && watchCodes === "" && (
+            {etfGroup && (
+              <button
+                className={`filter-btn${etfOpen ? " active" : ""}`}
+                onClick={() => setEtfOpen(!etfOpen)}
+                title="ETF 마다 노란 띠를 긋고 그 밑에 구성종목(비중 상위 10)을 펼칩니다 — ETF 하나가 섹터 하나"
+              >
+                {etfOpen ? "⌃ 접기" : "⌄ 펼치기"}
+              </button>
+            )}
+            {etfOn && etfErr && <span className="pt-n">구성종목을 못 받았습니다 — {etfErr}</span>}
+            {etfOn && !etfBlocks && !etfErr && <span className="pt-n">구성종목 불러오는 중…</span>}
+            {etfOn && etfX?.empty && <span className="pt-n">{etfX.empty}</span>}
+            {wGroups.length > 0 && watchCodes === "" && !etfOn && (
               <span className="pt-n">이 그룹엔 담긴 종목이 없습니다 — 다른 그룹을 골라 보세요.</span>
             )}
           </div>
@@ -1961,7 +2012,7 @@ export function ScreenerPage({
                * 도로 한 단으로 쌓는다(폰은 예전 그대로).
                * ⚠️ 클래스는 scr-two — scr-split 은 NXT 서브줄이 선점(grep 확인).
                */
-              if (view === "list") {
+              if (view === "list" || etfBlocks) {
                 /*
                  * **목록 보기** — 증권사 관심 화면의 문법: 왼쪽 이름(위 크게)·코드(아래 작게),
                  * 가운데 지금 흐름(있으면), 오른쪽 현재가(위)·대비(아래), 맨 끝 등락률(위)·거래대금(아래).
@@ -1979,9 +2030,57 @@ export function ScreenerPage({
                   !(sigOn && sigSort) &&
                   drawn.every((r, i) => i === 0 || (watchIdx.get(r.code) ?? -1) > (watchIdx.get(drawn[i - 1].code) ?? -1));
                 const hasChart = hasCandle || hasSpark;
+                /*
+                 * 그릴 차례 — 띠와 줄을 한 줄로 늘어놓는다. 보통은 관심종목 구분선 띠(손 순서일 때만).
+                 * **ETF 펼치기**면 ETF 마다 노란 띠(이름·지금 등락률) → 그 밑에 구성종목(비중 순). 같은 종목이
+                 * 두 ETF 에 들어 있으면 두 번 나온다 — 키움 화면도 그렇고, 섹터마다 따로 읽는 게 뜻이다.
+                 * 펼치기는 쪽을 나누지 않는다(띠가 쪽 경계에서 잘리면 섹터가 끊긴다).
+                 */
+                type Seq = { band: string; sub?: string; rate?: number | null; key: string } | { r: (typeof drawn)[number]; label?: string; key: string };
+                const seq: Seq[] = [];
+                if (etfBlocks) {
+                  const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
+                  for (const b of etfBlocks) {
+                    const er = byCode.get(b.code);
+                    seq.push({
+                      band: b.name,
+                      sub: b.error ?? (b.items.length > 0 ? `상위 ${b.items.length}` : undefined),
+                      rate: er ? rateOf(er) : b.rate,
+                      key: `etf-${b.code}`,
+                    });
+                    for (const it of b.items) {
+                      const rr = byCode.get(it.code);
+                      if (rr) seq.push({ r: rr, label: it.weight != null ? `${it.weight.toFixed(1)}%` : undefined, key: `${b.code}-${it.code}` });
+                    }
+                  }
+                } else {
+                  drawn.forEach((r, i) => {
+                    const div = natural ? divBefore.get(r.code) : undefined;
+                    if (div !== undefined) seq.push({ band: div || " ", key: `div-${r.code}-${i}` });
+                    seq.push({ r, key: `${r.code}-${i}` });
+                  });
+                }
+                let rowI = -1;
                 return (
                   <div className={`scr-list${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
-                    {drawn.map((r, i) => {
+                    {seq.map((q) => {
+                      if ("band" in q) {
+                        return (
+                          <div key={q.key} className={`scr-li-div${q.rate !== undefined ? " etf" : ""}`} role="separator">
+                            {q.band}
+                            {q.rate != null && (
+                              <span className={`scr-li-div-rt ${q.rate > 0 ? "up" : q.rate < 0 ? "down" : ""}`}>
+                                {" "}
+                                {q.rate > 0 ? "+" : ""}
+                                {q.rate.toFixed(2)}%
+                              </span>
+                            )}
+                            {q.sub && <span className="scr-li-div-sub"> · {q.sub}</span>}
+                          </div>
+                        );
+                      }
+                      const r = q.r;
+                      const i = ++rowI;
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
                       const rankNo = Number.isFinite(now) && now > 0 ? now : base + i + 1;
@@ -1997,14 +2096,8 @@ export function ScreenerPage({
                         r.cd && lv && lv.price > 0
                           ? { ...r.cd, c: lv.price, h: Math.max(r.cd.h, lv.price), l: Math.min(r.cd.l, lv.price) }
                           : r.cd;
-                      const div = natural ? divBefore.get(r.code) : undefined;
                       return (
-                        <Fragment key={`${r.code}-${i}`}>
-                          {div !== undefined && (
-                            <div className="scr-li-div" role="separator">
-                              {div || " "}
-                            </div>
-                          )}
+                        <Fragment key={q.key}>
                           <div
                             ref={viewRef(r.code)}
                             className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
@@ -2022,7 +2115,8 @@ export function ScreenerPage({
                                 {r.name}
                               </b>
                               <div className="scr-li-n2">
-                                <span className="num">{rankNo}</span>
+                                {/* 펼치기에선 순위 대신 ETF 안의 비중 */}
+                                <span className="num" title={q.label ? "ETF 안에서의 비중" : undefined}>{q.label ?? rankNo}</span>
                                 <span>{r.code}</span>
                                 {/* 표식은 작게, 이름 아래로 */}
                                 <span className="scr-li-marks">
@@ -2788,7 +2882,7 @@ export function ScreenerPage({
                     {n}
                   </button>
                 ))}
-                {pageCount > 1 && (
+                {pageCount > 1 && !etfBlocks && (
                   <>
                     <span className="news-scope-sep" />
                     <button

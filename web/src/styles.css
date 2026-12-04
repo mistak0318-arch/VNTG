@@ -24692,6 +24692,15 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-list { columns: auto 340px; column-gap: 16px; }
 .scr-li { break-inside: avoid; }
 .scr-li-div { break-inside: avoid; break-after: avoid; }
+/*
+ * ETF 펼치기 띠 (2026-12-04) — 띠가 곧 섹터. 이름 옆에 그 ETF 의 지금 등락률, 뒤에 「상위 10」.
+ * 노란 바탕이라 등락색은 진하게(관심종목 화면의 펼치기 띠와 같은 처방).
+ */
+.scr-li-div.etf { text-align: left; padding: 6px 12px; }
+.scr-li-div-rt { font-variant-numeric: tabular-nums; }
+.scr-li-div-rt.up { color: #b3121f; }
+.scr-li-div-rt.down { color: #0b4fb3; }
+.scr-li-div-sub { font-weight: 500; opacity: 0.7; font-size: 0.9em; }
 
 /*
  * 시세분석 폰 컨트롤 접기 (2026-12-04 — 「메뉴가 너무 많아 클릭하기 힘들다」).
