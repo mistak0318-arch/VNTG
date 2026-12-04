@@ -799,6 +799,7 @@ export function CandleChart({
   const [toolsOpen, setToolsOpen] = useState(false);
   const loLineRef = useRef<IPriceLine | null>(null);
   const placeRef = useRef<(() => void) | null>(null);
+  const ownChipsRef = useRef<HTMLDivElement | null>(null);
   /*
    * 축 꼬리표에 「현재가 대비 %」를 붙이려고 들고 있는 값 (2026-08-31).
    * `priceFormatter` 는 차트를 만들 때 한 번 넘기므로 **ref 여야** 최신 값을 본다 —
@@ -1780,9 +1781,11 @@ export function CandleChart({
       const splitH = SPLIT_H * (1 + (prefs.rsiOn ? 1 : 0) + (ownShown ? 1 : 0));
       /* 범례 줄 — 이평·RSI 를 켜면 두 줄이 되기도 한다. 재서 뺀다 */
       const legH = legendRef.current?.offsetHeight ?? 0;
+      /* 지분 칸 이름표 줄 — 선 위에 얹지 않고 칸 위 한 줄로 뺐다(2026-12-04). 그만큼 봉 차트에서 뺀다 */
+      const chipsH = ownChipsRef.current?.offsetHeight ?? 0;
       chart.applyOptions({
         width: w,
-        height: Math.max(120, heightRef.current - barH - legH - p.vol - p.rsi - p.own - splitH),
+        height: Math.max(120, heightRef.current - barH - legH - p.vol - p.rsi - p.own - splitH - chipsH),
       });
       volChartRef.current?.applyOptions({ width: w, height: p.vol });
       rsiChartRef.current?.applyOptions({ width: w, height: p.rsi });
@@ -2695,9 +2698,8 @@ export function CandleChart({
           <>
             <div className="chart-split" onPointerDown={(e) => dragPane(e, "own")} title="끌어서 지분·공매도 칸 높이 조절 · 두 번 누르면 기본값" onDoubleClick={() => resetPane("own")} />
             <div className="own-pane">
-              <div ref={ownElRef} style={{ width: "100%" }} />
-              {/* 칩 = 범례 + 켜고 끄기. 칸 위에 떠 있어 높이를 안 먹는다 */}
-              <div className="own-chips">
+              {/* 칩 = 범례 + 켜고 끄기. **칸 위 한 줄** (2026-12-04 — 벤티지: "글자들 때문에 그래프 추이가 안보인다"). 예전엔 선 위에 떠서 위쪽 선을 덮었다 */}
+              <div className="own-chips" ref={ownChipsRef}>
                 {OWN_LINES.map((ln) => {
                   const on = prefs[ln.pref];
                   return (
@@ -2715,6 +2717,7 @@ export function CandleChart({
                 })}
                 {!ownership && <span className="own-wait">받는 중…</span>}
               </div>
+              <div ref={ownElRef} style={{ width: "100%" }} />
             </div>
           </>
         )}

@@ -1887,15 +1887,16 @@ body {
  * 리사이저가 그만큼 빼야 하고, 하나라도 빠뜨리면 맨 아래 칸이 잘린다(10/12 에 겪었다). */
 .own-pane { position: relative; width: 100%; }
 .own-chips {
-  position: absolute; top: 3px; left: 3px; right: 70px; z-index: 3;
-  display: flex; flex-wrap: wrap; gap: 2px; pointer-events: none;
+  /* 칸 위 한 줄 (2026-12-04) — 선을 덮지 않는다. 넘치면 옆으로 밀어 본다(줄바꿈하면 봉 차트가 매번 줄어든다) */
+  display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  padding: 2px 2px 1px;
 }
+.own-chips::-webkit-scrollbar { display: none; }
 .own-chip {
   pointer-events: auto;
   display: inline-flex; align-items: center; gap: 3px;
   /* 폰에서 넷이 한 줄에 들게 — 2026-12-03 2차 (세 줄로 접혀 칸의 3분의 1을 덮었다) */
-  padding: 0 4px; border-radius: 4px; border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  padding: 0; border: 0; background: none;
   color: var(--muted); font-size: 0.63rem; line-height: 1.55; cursor: pointer; white-space: nowrap;
 }
 .own-chip i { width: 9px; height: 2px; border-radius: 1px; display: inline-block; }
