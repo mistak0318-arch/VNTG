@@ -474,6 +474,13 @@ export function ScreenerPage({
    * 증권사 목록이 낫다. 같은 줄(`drawn` — 거르기·정렬·쪽·실시간이 다 먹은 뒤)을 모양만 바꿔 그린다.
    * 새 조회는 없다. 기기마다 다를 수 있는 취향이라 이 브라우저에만 기억한다.
    */
+  /*
+   * **폰에서는 자주 안 만지는 단추를 접는다** (2026-12-04 — 벤티지: "상단에 메뉴들 이제 너무 많아서
+   * 클릭하기도 힘드네 모바일에서는 개선 좀 해보자고"). 둘째 줄이 옆으로 넘기는 한 줄에 단추 스물다섯을
+   * 싣고 있었다 — 찾으려면 몇 번을 밀어야 했다. 시장·조회 선택·건수만 남기고 나머지는 「⚙ 더보기」
+   * 안으로. 펴면 옆으로 넘기지 않고 **여러 줄로 꺾어** 한눈에 보인다. PC 는 그대로.
+   */
+  const [moreOpen, setMoreOpen] = useState(false);
   const [view, setView] = useState<"table" | "list">(() =>
     localStorage.getItem("vntg.screener.view") === "list" ? "list" : "table",
   );
@@ -669,7 +676,9 @@ export function ScreenerPage({
    * 고른 그룹은 이 기기에 남는다.
    */
   const [wGroups, setWGroups] = useState<string[]>([]);
-  const [wItems, setWItems] = useState<{ code: string; groups: string[]; order?: Record<string, number> }[]>([]);
+  const [wItems, setWItems] = useState<
+    { code: string; name: string; divider?: boolean; groups: string[]; order?: Record<string, number> }[]
+  >([]);
   const [wGroup, setWGroup] = useState<string>(() => localStorage.getItem("vntg.screener.watchGroup") ?? "현미경");
   useEffect(() => {
     if (rankKey !== "watch") return;
@@ -680,7 +689,11 @@ export function ScreenerPage({
       .catch(() => undefined);
     void api
       .watchlist()
-      .then((r) => alive && setWItems(r.items.filter((i) => !i.divider).map((i) => ({ code: i.code, groups: i.groups, order: i.order }))))
+      /* 구분선도 받는다 (2026-12-04) — 목록 보기에서 키움처럼 띠로 그린다. 종목 수·조회에는 안 넣는다 */
+      .then((r) =>
+        alive &&
+        setWItems(r.items.map((i) => ({ code: i.code, name: i.name, divider: i.divider, groups: i.groups, order: i.order }))),
+      )
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -688,15 +701,34 @@ export function ScreenerPage({
   }, [rankKey]);
   /* 고른 그룹이 사라졌으면(이름 바꿈·삭제) 첫 그룹으로 — 빈 표를 띄워 놓고 이유를 안 말하면 고장으로 보인다 */
   const wGroupEff = wGroups.length > 0 && !wGroups.includes(wGroup) ? wGroups[0] : wGroup;
-  const watchCodes =
+  /* 그룹 안의 차례를 그대로 — 거기서 손으로 세워 둔 순서가 곧 뜻이다. 구분선도 그 차례 안에 있다 */
+  const wOrdered =
     rankKey === "watch"
       ? wItems
           .filter((i) => i.groups.includes(wGroupEff))
-          /* 그룹 안의 차례를 그대로 — 거기서 손으로 세워 둔 순서가 곧 뜻이다 */
           .sort((a, b) => (a.order?.[wGroupEff] ?? 9999) - (b.order?.[wGroupEff] ?? 9999))
-          .map((i) => i.code)
-          .join(",")
-      : "";
+      : [];
+  const watchCodes = wOrdered
+    .filter((i) => !i.divider)
+    .map((i) => i.code)
+    .join(",");
+  /*
+   * **구분선은 「그 다음 종목 앞」에 선다** (2026-12-04 — 벤티지: "관심종목에는 띠 삽입 이런거 넣어서
+   * 키움처럼 각 섹터 구분할 수 있게"). 구분선은 관심종목 화면에서 이미 넣고 옮길 수 있었다 — 시세분석만
+   * 그걸 버리고 있었다. 종목 코드 → 그 앞에 그을 띠 이름. 맨 끝에 홀로 남은 구분선은 그을 자리가 없다.
+   */
+  const divBefore = new Map<string, string>();
+  {
+    let pending: string | null = null;
+    for (const i of wOrdered) {
+      if (i.divider) pending = i.name ?? "";
+      else if (pending !== null) {
+        divBefore.set(i.code, pending);
+        pending = null;
+      }
+    }
+  }
+  const watchIdx = new Map(wOrdered.filter((i) => !i.divider).map((i, k) => [i.code, k] as const));
   /*
    * ── 옛 응답이 새 화면에 앉지 않게 (2026-12-03) ──
    *
@@ -1253,15 +1285,15 @@ export function ScreenerPage({
           );
         })}
         {/* 뉴스·텔레 며칠 안 — 시세분석·현미경의 모든 표에 한 값 (2026-09-10) */}
-        <span style={{ order: 997, display: "inline-flex" }}>
+        <span className="scr-pc-only" style={{ order: 997, display: "inline-flex" }}>
           <BuzzDaysButtons />
         </span>
         {/* 글자 크기 — 시세분석의 모든 표에 한 값 */}
-        <span style={{ order: 998, display: "inline-flex" }}>
+        <span className="scr-pc-only" style={{ order: 998, display: "inline-flex" }}>
           <TableFontButtons font={font} />
         </span>
         <button
-          className={`filter-btn dt-edit${editTabs ? " active" : ""}`}
+          className={`filter-btn dt-edit scr-pc-only${editTabs ? " active" : ""}`}
           style={{ order: 999 }}
           onClick={() => setEditTabs((v) => !v)}
           title="자주 보는 조회를 앞으로 옮기고, 안 쓰는 것은 숨깁니다"
@@ -1350,7 +1382,7 @@ export function ScreenerPage({
               >
                 {wGroups.map((g) => (
                   <option key={g} value={g}>
-                    {g} ({wItems.filter((i) => i.groups.includes(g)).length})
+                    {g} ({wItems.filter((i) => !i.divider && i.groups.includes(g)).length})
                   </option>
                 ))}
               </select>
@@ -1364,7 +1396,7 @@ export function ScreenerPage({
             )}
           </div>
         )}
-        <div className="filter-row ctl-ribbon">
+        <div className={`filter-row ctl-ribbon${moreOpen ? " more-open" : ""}`}>
           {MARKETS.map((m) => (
             <button
               key={m.key}
@@ -1375,7 +1407,7 @@ export function ScreenerPage({
             </button>
           ))}
           {data?.spec.exchange && (
-            <>
+            <span className="scr-more">
               <span className="news-scope-sep" />
               {EXCHANGES.map((e) => (
                 <button
@@ -1387,7 +1419,7 @@ export function ScreenerPage({
                   {e.label}
                 </button>
               ))}
-            </>
+            </span>
           )}
           {/*
             **명세가 열어 둔 선택** (2026-09-01) — 조회마다 다르다.
@@ -1425,6 +1457,15 @@ export function ScreenerPage({
             천장에 막혀 못 채운 경우. 500 건까지 뒤졌는데도 조건에 맞는 게 limit 에
             모자라면, 화면이 적은 이유가 필터 탓인지 천장 탓인지 알 길이 없다.
           */}
+          {/* 폰에서만 — 접어 둔 단추를 편다 */}
+          <button
+            className={`filter-btn scr-more-btn${moreOpen ? " active" : ""}`}
+            onClick={() => setMoreOpen((v) => !v)}
+            title="거래소·자동·신호등·봉·흐름·조회 건수·수급·필터·글자 크기…"
+          >
+            {moreOpen ? "⚙ 접기" : "⚙ 더보기"}
+            {!moreOpen && (on || sigOn) ? " ●" : ""}
+          </button>
           {short && (
             <span className="scr-idle" title="서버가 한 번에 주는 상한이 500건입니다">
               {all.length}건까지 뒤져 {capped.length}건
@@ -1450,6 +1491,20 @@ export function ScreenerPage({
             스스로 갱신 스위치. 순위는 장중에 계속 뒤집히는 값이라 새로고침을 누르러
             오게 하면 안 된다. 장이 닫혀 있으면 켜져 있어도 쉰다.
           */}
+          <span className="scr-more">
+          {/* 폰에서는 첫 줄의 뉴스 일수·글자 크기·탭 순서가 여기로 온다 */}
+          <span className="scr-mobile-only">
+            <BuzzDaysButtons />
+          </span>
+          <span className="scr-mobile-only">
+            <TableFontButtons font={font} />
+          </span>
+          <button
+            className={`filter-btn dt-edit scr-mobile-only${editTabs ? " active" : ""}`}
+            onClick={() => setEditTabs((v) => !v)}
+          >
+            {editTabs ? "탭 편집 끝" : "탭 순서·구성"}
+          </button>
           <button
             className={`refresh-auto${auto.on ? " on" : ""}`}
             onClick={auto.toggle}
@@ -1607,6 +1662,7 @@ export function ScreenerPage({
           >
             {editCols ? "칸 순서 끝" : "칸 순서"}
           </button>
+          </span>
         </div>
         {editCols && (
           <div className="table-note">
@@ -1870,8 +1926,17 @@ export function ScreenerPage({
                  * 정렬은 표에서 건 그대로 따라온다(머리 칸이 없으니 여기서 새로 걸 수는 없다).
                  */
                 const base = pageAt * pageSize;
+                /*
+                 * 구분선 띠는 **관심종목의 손 순서 그대로 볼 때만** 긋는다. 머리를 눌러 등락률순으로 세웠으면
+                 * 「반도체」 띠 밑에 바이오가 올 수 있다 — 그때 띠는 거짓말이다.
+                 */
+                const natural =
+                  rankKey === "watch" &&
+                  !(sigOn && sigSort) &&
+                  drawn.every((r, i) => i === 0 || (watchIdx.get(r.code) ?? -1) > (watchIdx.get(drawn[i - 1].code) ?? -1));
+                const hasChart = hasCandle || hasSpark;
                 return (
-                  <div className={`scr-list${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                  <div className={`scr-list${hasChart ? " has-chart" : ""}`} ref={wrapRef}>
                     {drawn.map((r, i) => {
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
@@ -1883,60 +1948,79 @@ export function ScreenerPage({
                       const diff = diffFromRate(px, rate, { etf: !!r.etf });
                       const line = sparks[r.code];
                       const sBase = rate != null && rate > -100 && px > 0 ? px / (1 + rate / 100) : null;
-                      const qty = Number(rec.trde_qty);
+                      /* 봉의 종가도 실시간으로 — 표의 봉 칸과 같은 손질 */
+                      const cd =
+                        r.cd && lv && lv.price > 0
+                          ? { ...r.cd, c: lv.price, h: Math.max(r.cd.h, lv.price), l: Math.min(r.cd.l, lv.price) }
+                          : r.cd;
+                      const div = natural ? divBefore.get(r.code) : undefined;
                       return (
-                        <div
-                          key={`${r.code}-${i}`}
-                          ref={viewRef(r.code)}
-                          className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
-                          data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
-                          onClick={() => onSelectStock?.(r.code, r.name)}
-                        >
-                          {sigOn && (
-                            <span className="scr-li-sig" onClick={(e) => e.stopPropagation()}>
-                              <SignalCell code={r.code} name={r.name} signal={signals[r.code]} onSelectStock={onSelectStock} />
-                            </span>
-                          )}
-                          <div className="scr-li-name">
-                            <div className="scr-li-n1">
-                              <b title={r.name}>{r.name}</b>
-                              <SuperMark code={r.code} />
-                              {viNow.get(r.code) && <ViMark vi={viNow.get(r.code)!} compact />}
-                              {!viNow.get(r.code) && viToday.get(r.code) && <ViTodayMark v={viToday.get(r.code)!} />}
-                              {isFgn3(r) && <i className={`scr-fgn3${isTwin(r) ? " twin" : ""}`}>{isTwin(r) ? "🧲🧲" : "🧲"}</i>}
-                              {r.enteredAt && <i className="scr-new">NEW</i>}
-                              {buzz.badge(r.code, r.name)}
-                            </div>
-                            <div className="scr-li-n2">
-                              <span className="num">{rankNo}</span>
-                              <span>{r.code}</span>
-                              {r.mkt && <span>{r.mkt}</span>}
-                              {Number.isFinite(qty) && qty > 0 && <span>{shortQty(qty)}주</span>}
-                            </div>
-                          </div>
-                          {hasSpark && (
-                            <div className="scr-li-spark">
-                              {line && line.length >= 2 && <MiniSpark line={line} base={sBase} />}
+                        <Fragment key={`${r.code}-${i}`}>
+                          {div !== undefined && (
+                            <div className="scr-li-div" role="separator">
+                              {div || " "}
                             </div>
                           )}
-                          <div className="scr-li-px num">
-                            <div className={`scr-li-p1 ${rc}`}>
-                              {lv && <span className="uw-live-dot" title="키움 실시간" />}
-                              {px > 0 ? fmtNum(px) : "-"}
+                          <div
+                            ref={viewRef(r.code)}
+                            className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
+                            data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
+                            onClick={() => onSelectStock?.(r.code, r.name)}
+                          >
+                            {sigOn && (
+                              <span className="scr-li-sig" onClick={(e) => e.stopPropagation()}>
+                                <SignalCell code={r.code} name={r.name} signal={signals[r.code]} onSelectStock={onSelectStock} />
+                              </span>
+                            )}
+                            <div className="scr-li-name">
+                              {/* 이름은 **혼자 한 줄** — 표식이 이름을 밀어내 「셀트…」가 되던 것 (12-04 벤티지 폰) */}
+                              <b className="scr-li-n1" title={r.name}>
+                                {r.name}
+                              </b>
+                              <div className="scr-li-n2">
+                                <span className="num">{rankNo}</span>
+                                <span>{r.code}</span>
+                                {/* 표식은 작게, 이름 아래로 */}
+                                <span className="scr-li-marks">
+                                  <SuperMark code={r.code} />
+                                  {viNow.get(r.code) && <ViMark vi={viNow.get(r.code)!} compact />}
+                                  {!viNow.get(r.code) && viToday.get(r.code) && <ViTodayMark v={viToday.get(r.code)!} />}
+                                  {isFgn3(r) && <i className={`scr-fgn3${isTwin(r) ? " twin" : ""}`}>{isTwin(r) ? "🧲🧲" : "🧲"}</i>}
+                                  {r.enteredAt && <i className="scr-new">NEW</i>}
+                                  {buzz.badge(r.code, r.name)}
+                                </span>
+                              </div>
                             </div>
-                            <div className={`scr-li-p2 ${rc}`}>
-                              {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
+                            {hasChart && (
+                              <div className="scr-li-chart">
+                                {/* 흐름 선이 있으면 선, 없어도 봉은 — 「오늘 어떻게 온 등락률인가」 */}
+                                {hasCandle && <MiniCandle d={cd} />}
+                                {hasSpark && (
+                                  <span className="scr-li-spark">
+                                    {line && line.length >= 2 && <MiniSpark line={line} base={sBase} />}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            <div className="scr-li-px num">
+                              <div className={`scr-li-p1 ${rc}`}>
+                                {lv && <span className="uw-live-dot" title="키움 실시간" />}
+                                {px > 0 ? fmtNum(px) : "-"}
+                              </div>
+                              <div className={`scr-li-p2 ${rc}`}>
+                                {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
+                              </div>
+                            </div>
+                            <div className="scr-li-rt num">
+                              <div className={`scr-li-r1 ${rc}`}>
+                                {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                              </div>
+                              <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
+                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
+                              </div>
                             </div>
                           </div>
-                          <div className="scr-li-rt num">
-                            <div className={`scr-li-r1 ${rc}`}>
-                              {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
-                            </div>
-                            <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
-                              {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
-                            </div>
-                          </div>
-                        </div>
+                        </Fragment>
                       );
                     })}
                   </div>
