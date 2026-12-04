@@ -24678,9 +24678,15 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 380px) {
   .scr-li-spark { display: none; }
 }
-@media (min-width: 900px) {
-  .scr-list { max-width: 760px; }
-}
+/*
+ * **넓으면 여러 단** (2026-12-04 — 벤티지: "탭이나 pc에서는 … 2줄 3줄로도 표현가능하지 않을까?").
+ * 한 단이 340px 이상 되게 저절로 나눈다 — 폰 1단 · 태블릿 2단 · PC 3단. 순서는 **신문식**(왼단 위→아래,
+ * 그다음 오른단) — 순위·손 순서가 1·2·3… 으로 한 단을 내려가야 읽힌다. 줄은 단 사이에서 안 쪼개고,
+ * 구분선 띠는 제 첫 종목과 떨어지지 않게 붙여 둔다.
+ */
+.scr-list { columns: auto 340px; column-gap: 16px; }
+.scr-li { break-inside: avoid; }
+.scr-li-div { break-inside: avoid; break-after: avoid; }
 
 /*
  * 시세분석 폰 컨트롤 접기 (2026-12-04 — 「메뉴가 너무 많아 클릭하기 힘들다」).
