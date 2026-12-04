@@ -2018,6 +2018,17 @@ export function ScreenerPage({
                               <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
                                 {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
                               </div>
+                              {/* 전일比 거래량 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지
+                                  보여줘야지?"). 키움 앱과 같은 「지금까지 ÷ 어제 하루」라 장중엔 마이너스가 보통이다 */}
+                              {typeof r.pvr === "number" && (
+                                <div
+                                  className={`scr-li-r3 ${r.pvr > 0 ? "up" : r.pvr < 0 ? "down" : ""}`}
+                                  title="전일比 거래량 — 오늘 지금까지 거래량이 어제 하루보다 몇 % 많고 적은가"
+                                >
+                                  전일 {r.pvr > 0 ? "+" : ""}
+                                  {Math.round(r.pvr)}%
+                                </div>
+                              )}
                             </div>
                           </div>
                         </Fragment>

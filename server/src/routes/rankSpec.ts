@@ -713,6 +713,16 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    * 값은 **ka10095** 로 받는다(50종목씩 묶음). 시황 스냅샷을 안 쓰는 까닭은 그게 업종
    * 구성종목으로 만들어져 **ETF·리츠가 빠지기** 때문이다 — 여기 셋 다 ETF 가 섞이는 자리다.
    */
+  /** 전일比 거래량(%) 후보 — 처음 찾은 수치. 없으면 null */
+  function pvrOf(q: Record<string, unknown>): number | null {
+    for (const k of ["pred_trde_qty_pre", "trde_pre", "pred_trde_qty_rt", "pred_trde_qty_pre_rt"]) {
+      if (q[k] === undefined || q[k] === null || String(q[k]).trim() === "") continue;
+      const v = toNum(q[k]);
+      if (v !== null && Number.isFinite(v)) return v;
+    }
+    return null;
+  }
+
   async function codeTable(
     req: Parameters<Parameters<Router["get"]>[1]>[0],
     res: Parameters<Parameters<Router["get"]>[1]>[1],
@@ -784,6 +794,9 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
             flu_rt: q ? toNum(q.flu_rt) : null,
             trde_prica: q ? toNum(q.trde_prica) : null,
             now_trde_qty: q ? toNum(q.trde_qty) : null,
+            /* 전일比 거래량(%) — 키움 앱의 「전일거래량대비」. ka10095 가 주는 이름을 실측 전이라
+               후보를 차례로 본다 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지") */
+            pvr: q ? pvrOf(q) : null,
             ...ex,
           };
         })
@@ -796,7 +809,9 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
         if (cd) for (const r of outRows) r.cd = cd.get(String(r.code ?? "")) ?? null;
       }
 
-      res.json({ spec, market, exchange: "3", rows: outRows });
+      /* 실측용 — ka10095 가 실제로 주는 칸 이름 (pvr 후보가 맞는지 배포 뒤 확인) */
+      const firstQ = quoteOf.values().next().value as Record<string, unknown> | undefined;
+      res.json({ spec, market, exchange: "3", rows: outRows, rawKeys: firstQ ? Object.keys(firstQ) : [] });
   }
 
   /**

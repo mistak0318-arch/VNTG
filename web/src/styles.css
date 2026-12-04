@@ -24665,6 +24665,10 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-li-p2, .scr-li-r2 { font-size: calc(var(--li-font) - 0.26rem); margin-top: 2px; }
 .scr-li-r1 { font-size: var(--li-font); font-weight: 700; line-height: 1.2; }
 .scr-li-r2 { color: var(--muted); }
+/* 전일比 거래량 — 거래대금 밑에 작게 (2026-12-04) */
+.scr-li-r3 { font-size: calc(var(--li-font) - 0.34rem); margin-top: 1px; color: var(--muted); white-space: nowrap; }
+.scr-li-r3.up { color: var(--red); }
+.scr-li-r3.down { color: var(--blue); }
 .scr-li .positive { color: var(--red); }
 .scr-li .negative { color: var(--blue); }
 .scr-li.clickable-row { cursor: pointer; }
