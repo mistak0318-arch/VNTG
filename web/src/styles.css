@@ -2996,7 +2996,7 @@ body.col-resizing { cursor: row-resize; }
  * 그 **밑에 깔려** 새로고침이 안 보였다(2026-08-26) — 헤더 높이만큼 내려 준다.
  */
 @media (max-width: 899px) {
-  .bf-top { top: 2.85rem; }
+  .bf-top { top: var(--strip-h, 2.85rem); }
 }
 .bf-top-slim .refresh-bar { margin: 0; padding: 2px 0; min-height: 0; }
 .bf-top-slim .refresh-btn { font-size: 0.7rem; padding: 3px 10px; }
@@ -5288,7 +5288,7 @@ html[data-tabs="sticky"] .main-inner > .tabscroll {
 }
 /* 모바일은 상단 헤더(sticky z-20)가 있다 — 그 아래에 붙는다 (bf-top-slim 과 같은 값) */
 @media (max-width: 899px) {
-  html[data-tabs="sticky"] .main-inner > .tabscroll { top: 2.85rem; }
+  html[data-tabs="sticky"] .main-inner > .tabscroll { top: var(--strip-h, 2.85rem); }
 }
 /* 인앱 탭바의 좌우 버튼 — 탭바 배경은 --bg 라 그라데이션도 --bg 로 (종목상세는 --panel) */
 .main-inner > .tabscroll > .tabscroll-btn.left {
@@ -21469,7 +21469,7 @@ html[data-widestock="1"] .sdw .sd-spark-wrap {
 .main:has(.overlay) .sys-fab { display: none; }
 @media (max-width: 899px) {
   /* 맨 윗줄(sticky, z20) 밑에 깔리던 머리줄들 — 윗줄 높이만큼 내림 */
-  .analysis-title, .sbt-panel { top: 2.85rem; }
+  .analysis-title, .sbt-panel { top: var(--strip-h, 2.85rem); }
 }
 @media (max-width: 640px) {
   /* 폰에서 2열 고정 격자는 1열 */

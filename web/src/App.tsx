@@ -447,6 +447,25 @@ export const VALID_TABS: ReadonlySet<string> = new Set<string>(
 const READING_TABS = new Set<Tab>(["topic", "news", "telegram", "report", "journal", "guide"]);
 
 export default function App() {
+  /*
+   * **맨 윗줄 높이를 재서 CSS 에 준다** (2026-12-04 — 벤티지 태블릿: "위에 탭이랑 뒷부분 공간이 좀 벌어져서
+   * 뒤에가 보인다"). 그 밑에 붙는 탭바·표 머리가 `top: 2.85rem` 고정이었는데 윗줄은 아이콘 줄(28px)+여백이라
+   * 글자 크기·기기마다 높이가 달라 몇 px 틈이 났다. 잰 값을 `--strip-h` 로 — 없으면 예전 2.85rem.
+   */
+  /* 콜백 ref — 윗줄이 로그인 뒤 늦게 붙어도 그때 잰다 */
+  const stripRo = useRef<ResizeObserver | null>(null);
+  const stripRef = useCallback((el: HTMLDivElement | null) => {
+    stripRo.current?.disconnect();
+    stripRo.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const put = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) document.documentElement.style.setProperty("--strip-h", `${Math.round(h)}px`);
+    };
+    put();
+    stripRo.current = new ResizeObserver(put);
+    stripRo.current.observe(el);
+  }, []);
   /* 홈 = 브리핑. 앱을 열면 「오늘 시장이 어떤가」부터 — 파고들기는 대시보드로 */
   const { route, navigate } = useHashRoute(homeTab());
   /* 새 번들이 올라왔는데 이 탭이 옛것인지 — 폰 PWA 탭이 아침에 연 채 남는다 (2026-09-03) */
@@ -1559,7 +1578,7 @@ export default function App() {
           PC 도 같은 줄이다(머리글은 원래 안 보였고, 시계만 오른쪽 끝에 작게 얹힌다).
           어느 화면에서든 종목으로 바로 — 접혀 있으면 한 줄이다. 우측엔 탭 모두 닫기(탭이 쌓였을 때만).
         */}
-        <div className="top-strip">
+        <div className="top-strip" ref={stripRef}>
           <div className="qss-row">
             <QuickStockSearch onPick={onSelectStock} />
             {/*
