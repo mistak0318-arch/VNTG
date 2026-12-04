@@ -65,7 +65,29 @@ export function orderMap(known: string[], saved: string[]): Map<string, number> 
  */
 const ORDER_EVENT = "vntg:card-order";
 
-export function useCardOrder(scope: string, known: string[], onDrop?: (from: string, target: string) => void) {
+/**
+ * **이 화면에 없는 칸은 저장분 제자리에 둔 채로** 이 화면 칸만 새 순서로 갈아 끼운다 (2026-12-04).
+ * 여러 조회가 한 순서를 같이 쓸 때(`merge`) — 거래대금 상위에서 옮겨도 다른 조회에만 있는 칸의 자리는 안 지운다.
+ */
+function mergeOrder(saved: string[], known: string[], next: string[]): string[] {
+  const mine = new Set(known);
+  const out: string[] = [];
+  let k = 0;
+  for (const key of saved) {
+    if (mine.has(key)) {
+      if (k < next.length) out.push(next[k++]);
+    } else out.push(key);
+  }
+  while (k < next.length) out.push(next[k++]);
+  return out;
+}
+
+export function useCardOrder(
+  scope: string,
+  known: string[],
+  onDrop?: (from: string, target: string) => void,
+  opts?: { merge?: boolean },
+) {
   const [saved, setSaved] = useState<string[]>([]);
   const [all, setAll] = useState<Record<string, string[]>>({});
 
@@ -103,7 +125,9 @@ export function useCardOrder(scope: string, known: string[], onDrop?: (from: str
   const current = [...known].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
 
   const write = useCallback(
-    (next: string[]) => {
+    (nextRaw: string[]) => {
+      /* 같이 쓰는 순서면 남의 칸 자리는 지킨다. 되돌리기(빈 배열)는 그대로 비운다 */
+      const next = opts?.merge && nextRaw.length > 0 ? mergeOrder(saved, known, nextRaw) : nextRaw;
       setSaved(next);
       const merged = { ...all, [scope]: next };
       setAll(merged);
@@ -114,7 +138,8 @@ export function useCardOrder(scope: string, known: string[], onDrop?: (from: str
         /* 서버에 못 올려도 이번 화면에는 적용돼 있다 */
       });
     },
-    [all, scope],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, scope, saved, known.join("|"), opts?.merge],
   );
 
   /** 한 칸 앞뒤로 */

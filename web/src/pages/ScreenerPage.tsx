@@ -849,10 +849,20 @@ export function ScreenerPage({
    * 종목명은 sticky 첫 칸이라 못 옮긴다. 표는 CSS order 로는 못 세우므로
    * (머리와 몸이 같은 순서여야 한다) 배열을 실제로 다시 세운다.
    */
-  const colOrder = useCardOrder(
-    `rank.cols.${rankKey}`,
-    cols.filter((c) => c.key !== "stk_nm").map((c) => c.key),
-  );
+  /*
+   * **칸 순서는 모든 조회가 하나로** (2026-12-04 — 벤티지: "이 순서를 기본값으로 세팅해줘. 다른 데도 계속
+   * 초기화 돼버리네 … 내가 바꿔놓으면 그게 전역 설정으로 다른 데 다 설정되도록").
+   * 예전엔 `rank.cols.<조회>` 로 조회마다 따로라 다른 탭에 가면 코드 순서로 보였다. 이제 `rank.cols` 하나 —
+   * 한 조회에서 옮기면 그 칸들이 있는 모든 조회가 따른다(없는 칸 자리는 `merge` 가 지킨다).
+   * 기본값은 벤티지가 맞춰 둔 「등락률 → 현재가 → 거래대금 → 거래량」. 봉·흐름은 늘 등락률 옆에 붙는다.
+   * 이 넷이 차지하던 자리 안에서만 바꿔 끼워, 다른 칸의 자리는 코드 그대로다.
+   */
+  const colKeys = cols.filter((c) => c.key !== "stk_nm").map((c) => c.key);
+  const PREF_COLS = ["flu_rt", "cur_prc", "trde_prica", "trde_qty"];
+  const prefIn = PREF_COLS.filter((k) => colKeys.includes(k));
+  let prefI = 0;
+  const colKnown = colKeys.map((k) => (PREF_COLS.includes(k) ? prefIn[prefI++] : k));
+  const colOrder = useCardOrder("rank.cols", colKnown, undefined, { merge: true });
   const orderedCols = [...cols.filter((c) => c.key !== "stk_nm")].sort(
     (a, b) => colOrder.orderOf(a.key) - colOrder.orderOf(b.key),
   );
