@@ -976,7 +976,12 @@ export function ScreenerPage({
    * 잘라야 「보통주 중 거래대금 상위 100」이 된다 — 정렬한 뒤에 자르면 열 이름을
    * 누를 때마다 표에 담기는 종목 자체가 바뀐다.
    */
-  const capped = rows.length > limit ? rows.slice(0, limit) : rows;
+  /*
+   * ⚠️ **관심종목은 자르지 않는다** (2026-12-04 — 벤티지 태블릿: ETF 펼치기에서 방산·화장품·현대차그룹 띠
+   * 밑이 비었다). 관심종목은 순위가 아니라 **내가 고른 목록**이고, 펼치기 한 쪽은 200종목까지인데
+   * 「조회 100」에 걸려 뒤쪽 ETF 의 종목이 조용히 잘려 나갔다. 천장은 서버(/rank 200)가 이미 진다.
+   */
+  const capped = rows.length > limit && rankKey !== "watch" ? rows.slice(0, limit) : rows;
   /* 필터가 천장(500)에 막혀 limit 을 못 채웠나 — 표 아래에 사정을 적는다 */
   const short = filterOn && capped.length < limit && (data?.rows?.length ?? 0) >= fetchLimit;
 
@@ -2076,16 +2081,31 @@ export function ScreenerPage({
                   const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
                   for (const b of etfBlocks) {
                     const er = byCode.get(b.code);
-                    seq.push({
+                    const band: { band: string; sub?: string; rate?: number | null; key: string } = {
                       band: b.name,
-                      sub: b.error ?? (b.items.length > 0 ? `상위 ${b.items.length}${b.total > b.items.length ? `/${b.total}` : ""}` : undefined),
                       rate: er ? rateOf(er) : b.rate,
                       key: `etf-${b.code}`,
-                    });
+                    };
+                    seq.push(band);
+                    let shownN = 0;
                     for (const it of b.items) {
                       const rr = byCode.get(it.code);
-                      if (rr) seq.push({ r: rr, label: it.weight != null ? `${it.weight.toFixed(1)}%` : undefined, key: `${b.code}-${it.code}` });
+                      if (rr) {
+                        shownN += 1;
+                        seq.push({ r: rr, label: it.weight != null ? `${it.weight.toFixed(1)}%` : undefined, key: `${b.code}-${it.code}` });
+                      }
                     }
+                    /*
+                     * 띠의 「상위 n」은 **실제로 그린 줄 수** (2026-12-04 — 벤티지: "열 종목도 안 되는 애들").
+                     * 해외주식·채권·현금처럼 국내 시세 조회에 안 잡히는 구성종목, 시장 단추(코스피/코스닥)에
+                     * 걸러진 종목은 빠진다 — 몇 개가 왜 빠졌는지 적는다. 조용히 「상위 10」이라 적고 7줄만 그리지 않는다.
+                     */
+                    const missing = b.items.length - shownN;
+                    band.sub =
+                      b.error ??
+                      (b.items.length === 0
+                        ? "구성종목 없음"
+                        : `상위 ${shownN}${missing > 0 ? ` · ${missing}개는 국내 시세 없음(해외·채권 등)${market !== "000" ? "·시장 단추" : ""}` : ""}`);
                   }
                 } else {
                   drawn.forEach((r, i) => {
