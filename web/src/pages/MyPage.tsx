@@ -13,7 +13,6 @@ import {
 import { RefreshBar } from "../components/RefreshBar";
 import { StockSearchBox } from "../components/StockSearchBox";
 import { ScenarioCard } from "../components/ScenarioCard";
-import { WatchSummaryCard, type SummaryRow } from "../components/WatchSummaryCard";
 import { useAutoRefresh } from "../useAutoRefresh";
 import { SortableTh, useSortableTable } from "../useSortableTable";
 import { useDragOrder } from "../useDragOrder";
@@ -776,24 +775,6 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
     }
   }
 
-  /*
-   * 요약 카드에 줄 행 — **지금 보고 있는 그룹·상태 안에서**, 구분선은 빼고, 당일·수익률은
-   * 표와 똑같이 실시간이 있으면 그것. 카드 자체는 `WatchSummaryCard` (접힘·묶음·클릭 나열).
-   */
-  const summaryRows: SummaryRow[] = visible
-    .filter((r) => !r.divider)
-    .map((r) => {
-      const lv = liveOf(r.code);
-      const ret =
-        lv && r.addedPrice > 0 ? ((lv.price - r.addedPrice) / r.addedPrice) * 100 : r.returnRate;
-      return { r, rate: lv?.rate ?? r.changeRate, ret, held: heldDays(r.addedAt) };
-    });
-  const summaryScope =
-    (activeGroup === ALL ? "전체" : activeGroup) +
-    /* ETF 만 보는 중이면 「전체」가 아니다 — 요약 숫자가 무엇을 센 것인지 밝힌다 */
-    (activeGroup === ALL && etfOnly ? " · ETF" : "") +
-    (statusFilter ? ` · ${statuses.find((s) => s.key === statusFilter)?.label ?? statusFilter}` : "");
-
   return (
     <div>
       <RefreshBar onRefresh={() => load()} loading={loading} updatedAt={updatedAt} auto={auto} />
@@ -946,6 +927,13 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           {pasteBtn}
           {pickBtn}
           {arrangeBtn}
+          {/* 구분선 넣기도 폰에 (2026-12-04 — 벤티지: "관심종목에 구분선 넣은 기능이 안보이는 걸?").
+              아래 도구 줄에만 있어서 폰에선 「⇅ 자리」를 켜도 안 나왔다 — 여섯 번째. */}
+          {arranging && (
+            <button className="filter-btn" onClick={() => void addDivider()} title="종목 사이를 가르는 띠">
+              ― 구분선
+            </button>
+          )}
         </div>
       )}
 
@@ -1200,7 +1188,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
         </div>
       )}
 
-      <WatchSummaryCard rows={summaryRows} scopeLabel={summaryScope} statuses={statuses} onSelectStock={onSelectStock} />
+      {/* 관심종목 요약 카드는 뺌 (2026-12-04 — 벤티지: "관심종목에 요약 저 부분 없애도 될듯") */}
 
       {loading && items.length === 0 && <div className="empty">불러오는 중...</div>}
 
