@@ -24701,7 +24701,9 @@ tr.gv-strong td:first-child { color: var(--text); }
  * 그다음 오른단) — 순위·손 순서가 1·2·3… 으로 한 단을 내려가야 읽힌다. 줄은 단 사이에서 안 쪼개고,
  * 구분선 띠는 제 첫 종목과 떨어지지 않게 붙여 둔다.
  */
-.scr-list { columns: auto 340px; column-gap: 16px; }
+.scr-list { columns: 3 440px; column-gap: 16px; }
+/* ↑ 최대 3단 · 한 단 440px 이상 (2026-12-05 — 벤티지 PC: "4줄은 좀 오바네? 최고 3줄까지 하고 종목명 좀 잘 보이게").
+   340px 였을 때 넓은 화면이 4단으로 갈려 이름 칸이 두 글자(「SK하 이…」)로 줄었다. 태블릿은 아래에서 2단으로 따로 정한다. */
 .scr-li { break-inside: avoid; }
 .scr-li-div { break-inside: avoid; break-after: avoid; }
 /*
