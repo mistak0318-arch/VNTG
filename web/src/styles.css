@@ -24649,6 +24649,16 @@ tr.gv-strong td:first-child { color: var(--text); }
   display: block; font-size: var(--li-font); font-weight: 700; line-height: 1.25; color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/*
+ * **이름은 두 줄까지** (2026-12-05 — 벤티지 폰: "모바일에서도 종목명이 잘린다" — 「TIGER 코…」「LS ELECT…」「삼성에스디…」).
+ * 오른쪽 숫자 칸이 이미 세 줄(등락률·시간외·거래대금)이라 이름이 두 줄이 돼도 줄 높이는 거의 안 는다.
+ * 짧은 이름은 예전 그대로 한 줄. 두 줄로도 넘치면 그때 「…」.
+ */
+.scr-li-n1 {
+  white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  line-height: 1.2;
+}
 .scr-li-n2 {
   display: flex; align-items: center; gap: 6px; margin-top: 2px;
   font-size: calc(var(--li-font) - 0.26rem); color: var(--muted); white-space: nowrap; overflow: hidden;
