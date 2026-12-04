@@ -24619,3 +24619,52 @@ tr.gv-strong td:first-child { color: var(--text); }
 .vu-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; margin-top: 3px; }
 .vol-spikes td, .vol-spikes th { text-align: right; white-space: nowrap; }
 .vol-spikes td:first-child, .vol-spikes th:first-child { text-align: left; }
+
+/*
+ * 시세분석 「목록」 보기 (2026-12-04 — 벤티지: 증권플러스·키움 관심 화면처럼).
+ * 이름·가격·등락을 크게 위 줄에, 코드·대비·거래대금을 작게 아래 줄에. 표 글자 크기 단추(--tbl-font)를 따른다.
+ */
+.scr-view { display: inline-flex; gap: 2px; }
+.scr-view .filter-btn { padding-left: 8px; padding-right: 8px; }
+.scr-list { --li-font: calc(var(--tbl-font, 0.78rem) + 0.18rem); border-top: 1px solid var(--border); }
+.scr-li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(78px, auto) minmax(64px, auto);
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 10px 8px 9px;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+}
+.scr-li[data-dir="up"] { border-left-color: color-mix(in srgb, var(--red) 70%, transparent); }
+.scr-li[data-dir="down"] { border-left-color: color-mix(in srgb, var(--blue) 70%, transparent); }
+.scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) minmax(78px, auto) minmax(64px, auto); }
+.has-spark .scr-li { grid-template-columns: minmax(0, 1fr) 56px minmax(78px, auto) minmax(64px, auto); }
+.has-spark .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) 56px minmax(78px, auto) minmax(64px, auto); }
+.scr-li-sig { display: flex; align-items: center; }
+.scr-li-name { min-width: 0; }
+.scr-li-n1 { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--li-font); line-height: 1.25; }
+.scr-li-n1 > b { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.scr-li-n1 > :not(b) { flex-shrink: 0; }
+.scr-li-n2 { display: flex; gap: 6px; margin-top: 2px; font-size: calc(var(--li-font) - 0.24rem); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.scr-li-n2 > span:first-child { min-width: 1.4em; }
+.scr-li-spark { display: flex; justify-content: center; }
+.scr-li-px, .scr-li-rt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scr-li-p1 { font-size: calc(var(--li-font) + 0.08rem); font-weight: 700; line-height: 1.2; }
+.scr-li-p2, .scr-li-r2 { font-size: calc(var(--li-font) - 0.24rem); margin-top: 2px; }
+.scr-li-r1 { font-size: var(--li-font); font-weight: 700; line-height: 1.2; }
+.scr-li-r2 { color: var(--muted); }
+.scr-li .positive { color: var(--red); }
+.scr-li .negative { color: var(--blue); }
+.scr-li.clickable-row { cursor: pointer; }
+.scr-li.clickable-row:hover { background: color-mix(in srgb, var(--text, #fff) 4%, transparent); }
+@media (max-width: 380px) {
+  .scr-li { grid-template-columns: minmax(0, 1fr) minmax(72px, auto) minmax(58px, auto); column-gap: 8px; }
+  .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) minmax(72px, auto) minmax(58px, auto); }
+  .has-spark .scr-li { grid-template-columns: minmax(0, 1fr) minmax(72px, auto) minmax(58px, auto); }
+  .has-spark .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) minmax(72px, auto) minmax(58px, auto); }
+  .scr-li-spark { display: none; }
+}
+@media (min-width: 900px) {
+  .scr-list { max-width: 760px; }
+}

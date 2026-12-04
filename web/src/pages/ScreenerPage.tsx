@@ -466,6 +466,25 @@ export function ScreenerPage({
     return PAGE_SIZES.includes(n) ? n : PAGE_SIZE_DEFAULT;
   });
   const [page, setPage] = useState(0);
+  /*
+   * **보기: 표 / 목록** (2026-12-04 — 벤티지: 증권플러스·키움 관심 화면을 찍어 보내며 "이런 화면들이
+   * 눈에 더 잘 들어오는데 … 모드 추가해볼 수 있겠어?").
+   *
+   * 표는 칸이 열댓 개라 많이 보지만, 폰에서 **한눈에 훑기**엔 이름·가격·등락이 크게 두 줄로 선
+   * 증권사 목록이 낫다. 같은 줄(`drawn` — 거르기·정렬·쪽·실시간이 다 먹은 뒤)을 모양만 바꿔 그린다.
+   * 새 조회는 없다. 기기마다 다를 수 있는 취향이라 이 브라우저에만 기억한다.
+   */
+  const [view, setView] = useState<"table" | "list">(() =>
+    localStorage.getItem("vntg.screener.view") === "list" ? "list" : "table",
+  );
+  const pickView = (v: "table" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem("vntg.screener.view", v);
+    } catch {
+      /* 저장 못 해도 이번엔 바뀐다 */
+    }
+  };
   /**
    * **줄마다 얹는 수급의 기간들** (2026-09-09 — 벤티지 "수급 5일, 10일, 20일 외국인 기관
    * 주포 이런 애들 수급" → 저녁에 "외국인 주포 10일 20일도 추가하자").
@@ -1779,7 +1798,23 @@ export function ScreenerPage({
                 칸 너비를 건드린 뒤에만 뜬다 — 안 건드렸으면 되돌릴 게 없다.
                 이 버튼이 없으면 잘못 끌었을 때 되돌릴 길이 없어서 아예 못 끌게 된다.
               */}
-              {cw.customized && (
+              <span className="scr-view" role="group" aria-label="보기">
+                <button
+                  className={`filter-btn${view === "table" ? " active" : ""}`}
+                  onClick={() => pickView("table")}
+                  title="표 — 칸을 많이 봅니다(수급·회전율·시총…)"
+                >
+                  표
+                </button>
+                <button
+                  className={`filter-btn${view === "list" ? " active" : ""}`}
+                  onClick={() => pickView("list")}
+                  title="목록 — 이름·가격·등락을 크게 두 줄로(증권사 관심 화면처럼)"
+                >
+                  목록
+                </button>
+              </span>
+              {view === "table" && cw.customized && (
                 <button className="filter-btn dt-reset" onClick={cw.reset} title="칸 너비를 기본으로">
                   칸 너비 원래대로
                 </button>
@@ -1826,6 +1861,87 @@ export function ScreenerPage({
                * 도로 한 단으로 쌓는다(폰은 예전 그대로).
                * ⚠️ 클래스는 scr-two — scr-split 은 NXT 서브줄이 선점(grep 확인).
                */
+              if (view === "list") {
+                /*
+                 * **목록 보기** — 증권사 관심 화면의 문법: 왼쪽 이름(위 크게)·코드(아래 작게),
+                 * 가운데 지금 흐름(있으면), 오른쪽 현재가(위)·대비(아래), 맨 끝 등락률(위)·거래대금(아래).
+                 * 값은 표와 **같은 자리**에서 꺼낸다 — `liveOf`·`rateOf`·`diffFromRate`. 표엔 +2% 인데
+                 * 목록은 다른 값이면 그 자리에서 틀린 게 보인다.
+                 * 정렬은 표에서 건 그대로 따라온다(머리 칸이 없으니 여기서 새로 걸 수는 없다).
+                 */
+                const base = pageAt * pageSize;
+                return (
+                  <div className={`scr-list${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                    {drawn.map((r, i) => {
+                      const rec = r as Record<string, unknown>;
+                      const now = Number(rec.now_rank ?? rec.rank);
+                      const rankNo = Number.isFinite(now) && now > 0 ? now : base + i + 1;
+                      const lv = liveOf(r.code);
+                      const rate = rateOf(r);
+                      const rc = rate === null ? "" : rate > 0 ? "positive" : rate < 0 ? "negative" : "";
+                      const px = lv?.price ?? Math.abs(Number(r.cur_prc));
+                      const diff = diffFromRate(px, rate, { etf: !!r.etf });
+                      const line = sparks[r.code];
+                      const sBase = rate != null && rate > -100 && px > 0 ? px / (1 + rate / 100) : null;
+                      const qty = Number(rec.trde_qty);
+                      return (
+                        <div
+                          key={`${r.code}-${i}`}
+                          ref={viewRef(r.code)}
+                          className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
+                          data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
+                          onClick={() => onSelectStock?.(r.code, r.name)}
+                        >
+                          {sigOn && (
+                            <span className="scr-li-sig" onClick={(e) => e.stopPropagation()}>
+                              <SignalCell code={r.code} name={r.name} signal={signals[r.code]} onSelectStock={onSelectStock} />
+                            </span>
+                          )}
+                          <div className="scr-li-name">
+                            <div className="scr-li-n1">
+                              <b title={r.name}>{r.name}</b>
+                              <SuperMark code={r.code} />
+                              {viNow.get(r.code) && <ViMark vi={viNow.get(r.code)!} compact />}
+                              {!viNow.get(r.code) && viToday.get(r.code) && <ViTodayMark v={viToday.get(r.code)!} />}
+                              {isFgn3(r) && <i className={`scr-fgn3${isTwin(r) ? " twin" : ""}`}>{isTwin(r) ? "🧲🧲" : "🧲"}</i>}
+                              {r.enteredAt && <i className="scr-new">NEW</i>}
+                              {buzz.badge(r.code, r.name)}
+                            </div>
+                            <div className="scr-li-n2">
+                              <span className="num">{rankNo}</span>
+                              <span>{r.code}</span>
+                              {r.mkt && <span>{r.mkt}</span>}
+                              {Number.isFinite(qty) && qty > 0 && <span>{shortQty(qty)}주</span>}
+                            </div>
+                          </div>
+                          {hasSpark && (
+                            <div className="scr-li-spark">
+                              {line && line.length >= 2 && <MiniSpark line={line} base={sBase} />}
+                            </div>
+                          )}
+                          <div className="scr-li-px num">
+                            <div className={`scr-li-p1 ${rc}`}>
+                              {lv && <span className="uw-live-dot" title="키움 실시간" />}
+                              {px > 0 ? fmtNum(px) : "-"}
+                            </div>
+                            <div className={`scr-li-p2 ${rc}`}>
+                              {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
+                            </div>
+                          </div>
+                          <div className="scr-li-rt num">
+                            <div className={`scr-li-r1 ${rc}`}>
+                              {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                            </div>
+                            <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
+                              {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
               const splitTwo = tab === "market-cap" && drawn.length > 10;
               const half = Math.ceil(drawn.length / 2);
               const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [drawn];
