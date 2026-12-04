@@ -1,3 +1,4 @@
+import { bigChartH } from "../../chartSize";
 import { useEffect, useState } from "react";
 import { TopScrollTable } from "../TopScrollTable";
 import { useSheetBack } from "../../useSheetBack";
@@ -290,7 +291,7 @@ export function FuturesDetailSheet({
           <CandleChart
             name="코스피200 선물"
             showExtremes
-            height={fs.full ? fs.chartHeight(320) : undefined}
+            height={fs.full ? fs.chartHeight(320) : bigChartH()}
             candles={candles.map((c) => ({
               time: {
                 year: Number(c.t.slice(0, 4)),

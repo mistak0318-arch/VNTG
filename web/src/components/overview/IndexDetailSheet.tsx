@@ -1,3 +1,4 @@
+import { bigChartH } from "../../chartSize";
 import { useEffect, useState } from "react";
 import { useSheetBack } from "../../useSheetBack";
 import { api, fmtNum, type IndexDetailData, type IndexRange, type MarketFlow } from "../../api";
@@ -295,7 +296,7 @@ export function IndexDetailSheet({ code, onClose }: { code: string; onClose: () 
           <CandleChart
             name={data?.name}
             showExtremes
-            height={fs.full ? fs.chartHeight(320) : undefined}
+            height={fs.full ? fs.chartHeight(320) : bigChartH()}
             candles={candles.map((c) => ({
               time: {
                 year: Number(c.dt.slice(0, 4)),

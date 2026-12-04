@@ -1,3 +1,4 @@
+import { bigChartH } from "../chartSize";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "../useLive";
 import type { RawRecord } from "../api";
@@ -493,7 +494,7 @@ export function ChartPanel({
 
   const showInsights = insights && prefs.insightsOn && (!full || fullInsights);
 
-  const chartHeight = fullHeight(height ?? 320);
+  const chartHeight = fullHeight(height ?? bigChartH());
 
   const toolbar = (
     <div className="period-toggle">

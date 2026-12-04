@@ -1,3 +1,4 @@
+import { bigChartH } from "../../chartSize";
 import { useEffect, useMemo, useState } from "react";
 import { OhlcStrip } from "./OhlcStrip";
 import { useSheetBack } from "../../useSheetBack";
@@ -1016,7 +1017,7 @@ export function YahooChartSheet({
                  * 이면 분봉이다. 기간 이름(1d·5d)으로 재면 서버가 간격을 바꿨을 때 어긋난다.
                  */
                 intraday={String(candles[0]?.t ?? "").length > 10}
-                height={fs.chartHeight(340)}
+                height={fs.chartHeight(bigChartH())}
                 fitKey={`${target.symbol}:${range}:${longRange ? "L" : "S"}:${futSpanDays ?? ""}`}
                 name={target.label}
                 code={target.symbol}

@@ -1,3 +1,4 @@
+import { KwDashboard } from "../components/overview/KwDashboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MoneyFlowPanel } from "../components/overview/MoneyFlowPanel";
 import { useTabActive } from "../tabActive";
@@ -149,7 +150,14 @@ function fmtSigned(v: number): string {
   return `${v > 0 ? "▲ " : v < 0 ? "▼ " : ""}${fmtNum(Math.abs(v))}`;
 }
 
+/**
+ * **시황 대시보드 = 키움식 새 화면** (2026-12-04 — `KwDashboard`). 옛 화면은 「더보기」 탭 안에 통째로 산다.
+ */
 export function OverviewPage({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
+  return <KwDashboard onSelectStock={onSelectStock} legacy={<LegacyOverview onSelectStock={onSelectStock} />} />;
+}
+
+function LegacyOverview({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
   const [sub, setSub] = useState<SubTab>("summary");
   const [status, setStatus] = useState<MarketStatus | null>(null);
   const [now, setNow] = useState(new Date());

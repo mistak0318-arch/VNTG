@@ -1900,6 +1900,11 @@ export const api = {
         hits: number;
       }[];
     }>("/api/signal/screen/active"),
+  /** 해외·환율·선물·코인 줄의 당일 선 — 야후 spark 배치 3분 캐시 (2026-12-04 시황 개편) */
+  globalSparks: (symbols: string[]) =>
+    getJson<{ sparks: Record<string, { pts: number[]; prev: number | null }> }>(
+      `/api/market/global-sparks?symbols=${encodeURIComponent(symbols.join(","))}`,
+    ),
   yahooChart: (symbol: string, range: string) =>
     getJson<YahooChart>(
       `/api/market/yahoo-chart?symbol=${encodeURIComponent(symbol)}&range=${range}`,

@@ -1,3 +1,4 @@
+import { getGlobalSparks } from "../globalSparks.js";
 import { Router } from "express";
 import { getStockIndex } from "../stockListCache.js";
 import { depositTrend, discussionRanking, marketCalendar, naverBriefings, npayRanking, researchBoard, type NpayAge } from "../naverMarket.js";
@@ -1214,6 +1215,16 @@ export function createMarketRouter(client: KiwoomClient): Router {
    * 야후 심볼 차트 — 전광판의 미국 지수·원자재를 눌렀을 때.
    * 숫자 한 줄만 보면 「어디쯤인가」를 모른다.
    */
+  /** 해외·환율·선물·코인 줄의 당일 선 — 야후 spark 배치, 3분 캐시 (2026-12-04 시황 개편, globalSparks.ts) */
+  router.get("/global-sparks", async (req, res, next) => {
+    try {
+      const symbols = String(req.query.symbols ?? "").split(",").filter(Boolean);
+      res.json({ sparks: await getGlobalSparks(symbols) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/yahoo-chart", async (req, res, next) => {
     try {
       const symbol = String(req.query.symbol ?? "").trim();
