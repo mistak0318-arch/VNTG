@@ -65,6 +65,10 @@ export function AboutPanel() {
 
   return (
     <div className="about">
+      {/* 차트 안 「17」 로고를 뺀 대신 출처를 여기 적는다 (2026-12-04, lightweight-charts 의 attributionLogo 안내) */}
+      <p className="about-credit" style={{ fontSize: "0.72rem", color: "var(--muted)", margin: "0 0 8px" }}>
+        차트: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a> Lightweight Charts™
+      </p>
       <div className="about-now">
         <div className="about-cell">
           <span>이 기기가 보는 판</span>

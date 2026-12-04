@@ -787,7 +787,13 @@ export function CandleChart({
    * 컴포넌트 수명 동안 유지되는 ref 에 담아 항상 직전 것을 지우고 다시 그린다.
    */
   const hiLineRef = useRef<IPriceLine | null>(null);
+  /** 보이는 구간 최고·최저 글씨 — 봉 옆에 직접 쓴다 (2026-12-04, 점선·축 상자·화살표 대신) */
+  const hiLblRef = useRef<HTMLDivElement | null>(null);
+  const loLblRef = useRef<HTMLDivElement | null>(null);
+  /** 그리기 도구 — 평소엔 ✎ 하나로 접어 둔다 (2026-12-04) */
+  const [toolsOpen, setToolsOpen] = useState(false);
   const loLineRef = useRef<IPriceLine | null>(null);
+  const placeRef = useRef<(() => void) | null>(null);
   /*
    * 축 꼬리표에 「현재가 대비 %」를 붙이려고 들고 있는 값 (2026-08-31).
    * `priceFormatter` 는 차트를 만들 때 한 번 넘기므로 **ref 여야** 최신 값을 본다 —
@@ -1073,7 +1079,7 @@ export function CandleChart({
    * **보이는 구간 기준**이라 확대·이동하면 그 구간의 고·저로 다시 계산된다 — 점선과
    * 화살표가 이미 그 규칙이므로 셋이 늘 같은 말을 한다.
    */
-  const [gap, setGap] = useState<{ hi: number; lo: number; hiPct: number; loPct: number } | null>(
+  const [, setGap] = useState<{ hi: number; lo: number; hiPct: number; loPct: number } | null>(
     null,
   );
 
@@ -1173,6 +1179,8 @@ export function CandleChart({
       layout: {
         background: { type: ColorType.Solid, color: theme === "excel" ? "#ffffff" : "transparent" }, // reading 은 투명 — 카드의 종이색이 비친다
         textColor: c.text,
+        /* 「17」 로고 뺌 (2026-12-04 — 증권플러스와 견줘 차트 위 잡동사니 정리). 출처는 정보 탭에 적는다 */
+        attributionLogo: false,
       },
       /*
        * 축 가격 표기 (2026-08-26) — 기본값은 「3002000.00」처럼 콤마 없이 소수점까지
@@ -1245,8 +1253,12 @@ export function CandleChart({
      * 그래도 바닥을 조금 남긴다. 봉이 축 선에 딱 붙으면 마지막 봉의 꼬리가 잘려 보인다.
      */
     const band = { candle: 0.06 };
-    /* 위 여백 5→12% (2026-09-10 — 「고」·S 마커가 위에서 잘렸다). 마커 두 단(고 + S)이 들어갈 자리 */
-    candleSeries.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: band.candle } });
+    /*
+     * 위 여백 12→7% (2026-12-04 — 벤티지: 증권플러스는 "시원시원하게 눈에 딱 들어오거든").
+     * 12% 는 「고」 화살표 + S 마커 두 단 자리였다. 고·저는 이제 화살표가 아니라 글씨 한 줄(`.chart-xlbl`)이라
+     * 그만큼 봉이 위아래를 채운다. 내 매매(S/B 마커)가 있을 때만 아래 effect 가 12% 로 되돌린다.
+     */
+    candleSeries.priceScale().applyOptions({ scaleMargins: { top: 0.07, bottom: band.candle } });
     candleRef.current = candleSeries;
 
     maRefs.current = maLines.map(({ color }) =>
@@ -1288,6 +1300,8 @@ export function CandleChart({
         layout: {
           background: { type: ColorType.Solid, color: theme === "excel" ? "#ffffff" : "transparent" },
           textColor: c.text,
+          /* 「17」 로고 뺌 (2026-12-04 — 증권플러스와 견줘 차트 위 잡동사니 정리). 출처는 정보 탭에 적는다 */
+          attributionLogo: false,
         },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         rightPriceScale: { borderColor: c.border, autoScale: true, minimumWidth: PANE_SCALE_W },
@@ -1595,6 +1609,7 @@ export function CandleChart({
        */
       if (!param.time || rows.length === 0) {
         tip.style.display = "none";
+        barRef.current?.classList.remove("show");
         /* 십자선이 없으면 띠는 **마지막 봉**으로 — 자리만 먹는 빈 띠를 만들지 않는다 */
         if (narrowRef.current) fillBar(rows.length - 1, intraday);
         return;
@@ -1612,6 +1627,12 @@ export function CandleChart({
       if (narrowRef.current) {
         tip.style.display = "none";
         fillBar(i);
+        const b = barRef.current;
+        if (b) {
+          const top = param.point ? param.point.y > el.clientHeight * 0.45 : true;
+          b.classList.toggle("at-bottom", !top);
+          b.classList.add("show");
+        }
         return;
       }
       const cur = rows[i];
@@ -1738,7 +1759,8 @@ export function CandleChart({
         if (narrow && !bar.innerHTML) fillBarRef.current?.(dataRef.current.length - 1, intraday);
         if (!narrow) bar.innerHTML = "";
       }
-      const barH = narrow && bar ? bar.offsetHeight : 0;
+      /* 띠는 이제 차트 **위에** 뜬다(짚을 때만) — 높이를 안 먹는다 (2026-12-04) */
+      const barH = 0;
       /* 아래 칸 몫을 빼고 남는 것이 봉 차트 — 전체 높이는 예전 그대로다 */
       const p = paneHeights(heightRef.current, prefs.rsiOn, ownShown);
       /*
@@ -2392,6 +2414,8 @@ export function CandleChart({
      * 전체 기간이 아니라 "지금 화면에 보이는 구간" 기준이라, 확대·이동하면 그 구간의
      * 고점/저점으로 다시 계산된다.
      */
+    if (hiLblRef.current) hiLblRef.current.style.display = "none";
+    if (loLblRef.current) loLblRef.current.style.display = "none";
     if (!showExtremes || candles.length < 2) {
       setGap(null); // 껐거나 봉이 모자라면 판독 줄도 지운다 — 옛 값이 남으면 거짓말이다
       return;
@@ -2409,48 +2433,55 @@ export function CandleChart({
       if (to <= from) return;
 
       const { hi, lo } = extremes(candles.slice(from, to + 1));
-      /* 고·저 선과 화살표도 봉과 같은 색이라야 한다 — 엑셀 모드에서는 회색조다 */
       const c = chartColors(theme);
       if (hiLineRef.current) candleSeries.removePriceLine(hiLineRef.current);
       if (loLineRef.current) candleSeries.removePriceLine(loLineRef.current);
+      hiLineRef.current = null;
+      loLineRef.current = null;
 
       /*
-       * ⚠️ **제목을 안 붙인다.**
+       * **고·저는 봉 옆 글씨 한 줄** (2026-12-04 — 벤티지가 증권플러스·키움과 나란히 보여 줌:
+       * "증권플러스 쪽이 시원시원하게 눈에 딱 들어오거든?").
        *
-       * 예전엔 가격선에 「최고 1,412,000 (-3.26%, 08/20)」을 통째로 달았다. 그 상자가
-       * 차트 한복판에 떠서 **캔들을 가렸다** — 정작 보려던 것을 덮은 것이다.
-       * 게다가 화살표에도 같은 값을 또 적어서 한 정보가 두 겹이었다.
-       *
-       * 값은 **오른쪽 축**에 뜬다(`axisLabelVisible`). 어느 봉인지는 화살표가 알려 준다.
-       * 괴리율은 **범례 줄 오른쪽 끝**(`.chart-gap`)에 있다 — 차트 위에 겹쳐 쓸 값이 아니다.
+       * 예전엔 점선 두 줄 + 축 상자 둘 + 「고」「저」 화살표였다. 화살표는 그 자리만큼 **눈금을 위아래로
+       * 늘려서** 봉이 가격 칸 가운데 절반에만 그려졌다(하이닉스 실측: 눈금 2,000,000 까지, 봉은 57%).
+       * 키움처럼 「최고 1,759,000 (−28.4%)」를 그 봉 옆에 적으면 눈금은 봉에 딱 맞고, 괄호의 「현재가가
+       * 거기서 얼마나 왔나」도 범례 줄 대신 여기에 붙는다 — 범례가 한 줄로 줄어든다.
+       * 화면 오른쪽 반에 있는 봉이면 글씨를 왼쪽으로 뻗는다(잘리지 않게).
        */
-      hiLineRef.current = candleSeries.createPriceLine({
-        price: hi.high,
-        color: c.up,
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: "",
-      });
-      loLineRef.current = candleSeries.createPriceLine({
-        price: lo.low,
-        color: c.down,
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: "",
-      });
+      const pctTxt = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+      const hiPct = hi.high > 0 ? ((last - hi.high) / hi.high) * 100 : 0;
+      const loPct = lo.low > 0 ? ((last - lo.low) / lo.low) * 100 : 0;
+      const put = (el: HTMLDivElement | null, time: Time, price: number, above: boolean, text: string, color: string) => {
+        if (!el) return;
+        const x = chart.timeScale().timeToCoordinate(time);
+        const y = candleSeries.priceToCoordinate(price);
+        if (x === null || y === null) {
+          el.style.display = "none";
+          return;
+        }
+        const w = chart.timeScale().width();
+        el.textContent = text;
+        el.style.color = color;
+        el.style.display = "block";
+        el.style.left = `${Math.round(x)}px`;
+        el.style.top = `${Math.round(above ? y - 3 : y + 3)}px`;
+        el.style.transform = `translate(${x > w / 2 ? "-100%" : "0"}, ${above ? "-100%" : "0"})`;
+      };
+      const place = () => {
+        put(hiLblRef.current, hi.time, hi.high, true, `최고 ${gapPx(hi.high)} (${pctTxt(hiPct)})`, c.up);
+        put(loLblRef.current, lo.time, lo.low, false, `최저 ${gapPx(lo.low)} (${pctTxt(loPct)})`, c.down);
+      };
+      /* 눈금은 범위가 바뀐 **뒤**에 다시 맞춰진다 — 한 박자 뒤에 좌표를 읽는다 */
+      requestAnimationFrame(place);
+      placeRef.current = place;
 
-      /* 화살표에도 값을 안 적는다 — 값은 축에 있고 여기선 「어느 봉인가」만 필요하다 */
-      const markers: SeriesMarker<Time>[] = [
-        { time: hi.time, position: "aboveBar", color: c.up, shape: "arrowDown", text: "고" },
-        { time: lo.time, position: "belowBar", color: c.down, shape: "arrowUp", text: "저" },
-      ];
-      const hiLo = timeValue(hi.time) === timeValue(lo.time) ? [markers[0]] : markers;
       /* 복기 — 내 체결 화살표를 고·저와 같이 (setMarkers 는 시간 오름차순) */
       const tm = trades && trades.length > 0 ? tradeMarkers(candles, trades, intraday, c) : { markers: [], byTime: new Map<number, TradeAtBar>() };
       tradeInfoRef.current = tm.byTime;
-      candleSeries.setMarkers([...hiLo, ...tm.markers].sort((a, b) => timeValue(a.time) - timeValue(b.time)));
+      candleSeries.setMarkers([...tm.markers].sort((a, b) => timeValue(a.time) - timeValue(b.time)));
+      /* 내 매매 마커(S/B)가 있으면 위 여백을 예전 12% 로 — 마커가 잘리지 않게 */
+      candleSeries.priceScale().applyOptions({ scaleMargins: { top: tm.markers.length > 0 ? 0.12 : 0.07, bottom: 0.06 } });
 
       /* 판독 줄에 쓸 값 — 점선·화살표와 **같은 구간, 같은 고저**에서 낸다 */
       setGap(
@@ -2458,17 +2489,21 @@ export function CandleChart({
           ? {
               hi: hi.high,
               lo: lo.low,
-              hiPct: ((last - hi.high) / hi.high) * 100,
-              loPct: ((last - lo.low) / lo.low) * 100,
+              hiPct,
+              loPct,
             }
           : null,
       );
     };
 
+    /* 폭·높이가 바뀌면 좌표도 바뀐다 — 범위는 그대로여도 글씨를 옮긴다 */
+    const onSize = () => requestAnimationFrame(() => placeRef.current?.());
     chart.timeScale().subscribeVisibleLogicalRangeChange(refresh);
+    chart.timeScale().subscribeSizeChange(onSize);
     refresh();
     return () => {
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(refresh);
+      chart.timeScale().unsubscribeSizeChange(onSize);
     };
     /*
      * 설정이 바뀌면 위 effect 가 차트를 **새로 만든다.** 그때 이 effect 가 다시 돌지 않으면
@@ -2514,24 +2549,6 @@ export function CandleChart({
           있고, 그때 양수가 `+` 없이 파란 글씨로 떴다. 기준(`last`)은 보이는 구간과 무관하게 늘
           마지막 봉 종가라 실제로 일어난다.
         */}
-        {gap && (
-          <span className="chart-gap">
-            <b title="보이는 구간의 최고가 · 괄호는 현재가가 거기서 얼마나 왔나">
-              고점 <em>{gapPx(gap.hi)}</em>{" "}
-              <i className={gap.hiPct > 0 ? "positive" : gap.hiPct < 0 ? "negative" : ""}>
-                ({gap.hiPct > 0 ? "+" : ""}
-                {gap.hiPct.toFixed(1)}%)
-              </i>
-            </b>
-            <b title="보이는 구간의 최저가 · 괄호는 현재가가 거기서 얼마나 왔나">
-              저점 <em>{gapPx(gap.lo)}</em>{" "}
-              <i className={gap.loPct > 0 ? "positive" : gap.loPct < 0 ? "negative" : ""}>
-                ({gap.loPct > 0 ? "+" : ""}
-                {gap.loPct.toFixed(1)}%)
-              </i>
-            </b>
-          </span>
-        )}
         {maLines.map((m) => (
           <span className="legend-item" key={m.period}>
             <i style={{ background: m.color }} />
@@ -2567,8 +2584,15 @@ export function CandleChart({
         **값 띠** — 좁은 화면에서만 켜진다(`on` 클래스는 리사이저가 붙인다).
         차트 **밖**이라 봉을 덮을 수가 없다. 2026-09-22 벤티지: "뒤에 봉이 안보여".
       */}
-      <div ref={barRef} className="candle-bar" />
       <div className="candle-host">
+        {/*
+          **값 띠는 짚을 때만, 차트 위에** (2026-12-04 — 증권플러스와 견줌). 예전엔 차트 밖에 늘 떠서
+          두세 줄(100px 남짓)을 먹었다. 이제 손가락이 봉을 짚을 때만 뜨고, 손가락이 위쪽이면 아래에,
+          아래쪽이면 위에 붙어 짚은 봉을 안 가린다(2026-09-22 「뒤에 봉이 안보여」의 답을 지킨다).
+        */}
+        <div ref={barRef} className="candle-bar" />
+        <div ref={hiLblRef} className="chart-xlbl" />
+        <div ref={loLblRef} className="chart-xlbl" />
         <div ref={containerRef} style={{ width: "100%" }} />
         {/* 지표 칸 — 차트 밖의 형제라야 제 축을 갖는다 (2026-10-12) */}
         <div className="chart-split" onPointerDown={(e) => dragPane(e, "vol")} title="끌어서 거래량 칸 높이 조절 · 두 번 누르면 기본값" onDoubleClick={() => resetPane("vol")} />
@@ -2614,6 +2638,22 @@ export function CandleChart({
         */}
         {code && (
           <div className="chart-tools">
+            {/* 평소엔 ✎ 하나 (2026-12-04 — 세 개가 늘 봉을 가렸다). 그리는 중이면 펼친 채로 둔다 */}
+            <button
+              className={`ct-tool${toolsOpen || tool !== "none" ? " on" : ""}`}
+              onClick={() => {
+                if (toolsOpen) {
+                  pendingRef.current = null;
+                  setTool("none");
+                }
+                setToolsOpen(!toolsOpen);
+              }}
+              title="그리기 도구 — 수평선·추세선·측정"
+            >
+              ✎
+            </button>
+            {(toolsOpen || tool !== "none" || selectedIdx !== null) && (
+            <>
             <button
               className={`ct-tool${tool === "hline" ? " on" : ""}`}
               onClick={() => {
@@ -2685,6 +2725,8 @@ export function CandleChart({
                   🗑
                 </button>
               </>
+            )}
+            </>
             )}
           </div>
         )}

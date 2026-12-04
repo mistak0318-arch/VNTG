@@ -735,7 +735,7 @@ export function ChartPanel({
       {loading && <div className="empty">차트 불러오는 중...</div>}
       {error && <div className="error-banner">{error}</div>}
       {!loading && !error && (
-        <div className="chart-wrap" ref={wrapRef}>
+        <div className="chart-wrap cp-wrap" ref={wrapRef}>
           {/* 「크게」 버튼은 도구줄(전체 옆)로 이사했다 — 모서리 붙박이는 보드 자물쇠를 가렸다 */}
           <CandleChart
             fitKey={`${period}:${span}:${curVenue}`}

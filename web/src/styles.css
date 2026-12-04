@@ -24822,3 +24822,43 @@ tr.gv-strong td:first-child { color: var(--text); }
   .kw-line:nth-last-child(2):nth-child(odd) { border-bottom: none; }
 }
 .kw-legacy { margin-top: 4px; }
+
+/* ==================================================================
+   차트 시원하게 (2026-12-04 — 벤티지: 증권플러스는 "시원시원하게 눈에 딱 들어오거든?")
+   ① 값 띠는 짚을 때만 차트 위에 ② 고·저는 봉 옆 글씨 ③ 폰에선 카드 틀 없이 끝까지
+   ================================================================== */
+.candle-bar.on {
+  display: none;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  right: 64px;
+  z-index: 7;
+  margin: 0;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  pointer-events: none;
+}
+.candle-bar.on.show { display: flex; }
+.candle-bar.on.at-bottom { top: auto; bottom: 2px; }
+.chart-xlbl {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0 3px;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+}
+@media (max-width: 720px) {
+  .cp-wrap {
+    background: transparent;
+    border-radius: 0;
+    padding: 2px 0;
+    margin: 4px 0;
+  }
+  /* 범례는 이제 MA 이름표 + 자물쇠뿐 — 한 줄. 넘치면 잘라도 차트 폭은 안 밀린다 */
+  .cp-wrap .chart-legend { flex-wrap: nowrap; overflow: hidden; min-width: 0; padding-bottom: 4px; }
+}
