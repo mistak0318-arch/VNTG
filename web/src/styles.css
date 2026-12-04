@@ -24722,3 +24722,21 @@ tr.gv-strong td:first-child { color: var(--text); }
 .has-chart .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) auto minmax(58px, auto) minmax(76px, auto); }
 .scr-li-rt .scr-li-r3 { margin-top: 3px; }
 .scr-li-p3 { margin-top: 1px; }
+
+/* 목록 — 칸 너비를 고정해 봉·퍼센트가 줄마다 같은 자리에 (2026-12-04 — 벤티지: "봉끼리 오와열이 안 맞는")
+   auto 였던 탓에 줄마다 자기 글자 길이로 칸을 잡았다. 한 줄 = 한 격자라 서로를 모른다 → 고정 폭으로 */
+.scr-list { --li-chart-w: 0px; }
+.scr-list.has-candle { --li-chart-w: 12px; }
+.scr-list.has-spark { --li-chart-w: 48px; }
+.scr-list.has-candle.has-spark { --li-chart-w: 64px; }
+@media (max-width: 380px) { .scr-list.has-spark { --li-chart-w: 0px; } .scr-list.has-candle.has-spark { --li-chart-w: 12px; } }
+.scr-li { grid-template-columns: minmax(0, 1fr) 5.4em 6.8em; font-size: var(--li-font); column-gap: 8px; }
+.scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) 5.4em 6.8em; }
+.has-chart .scr-li { grid-template-columns: minmax(0, 1fr) var(--li-chart-w) 5.4em 6.8em; }
+.has-chart .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) var(--li-chart-w) 5.4em 6.8em; }
+.scr-li-chart { justify-content: center; overflow: hidden; }
+.scr-li-px, .scr-li-rt { overflow: hidden; }
+.scr-li-rt .scr-li-r2 { white-space: nowrap; }
+.scr-li-pv { font-size: 0.92em; }
+.scr-li-pv.up { color: var(--red); }
+.scr-li-pv.down { color: var(--blue); }

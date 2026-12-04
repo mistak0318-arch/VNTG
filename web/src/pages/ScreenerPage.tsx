@@ -1936,7 +1936,7 @@ export function ScreenerPage({
                   drawn.every((r, i) => i === 0 || (watchIdx.get(r.code) ?? -1) > (watchIdx.get(drawn[i - 1].code) ?? -1));
                 const hasChart = hasCandle || hasSpark;
                 return (
-                  <div className={`scr-list${hasChart ? " has-chart" : ""}`} ref={wrapRef}>
+                  <div className={`scr-list${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
                     {drawn.map((r, i) => {
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
@@ -2007,17 +2007,19 @@ export function ScreenerPage({
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
                               </div>
-                              {/* 전일比 거래량 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지
-                                  보여줘야지?"). 키움 앱과 같은 「지금까지 ÷ 어제 하루」라 장중엔 마이너스가 보통이다 */}
-                              {typeof r.pvr === "number" && (
-                                <div
-                                  className={`scr-li-r3 ${r.pvr > 0 ? "up" : r.pvr < 0 ? "down" : ""}`}
-                                  title="전일比 거래량 — 오늘 지금까지 거래량이 어제 하루보다 몇 % 많고 적은가"
-                                >
-                                  전일 {r.pvr > 0 ? "+" : ""}
-                                  {Math.round(r.pvr)}%
-                                </div>
-                              )}
+                              {/* 둘째 줄 = 거래대금 · 전일 대비 (2026-12-04 — 벤티지: "3줄이니깐 … 높이 좀 줄일래?
+                                  거래대금을 다른데에 표시해봐"). 오른쪽은 현재가·대비 두 줄로 끝난다.
+                                  「전일」은 우리가 낸 **전일 거래대금 대비**(prevTradeValue.ts) — 키움 칸이 틀려서 걷어냈다 */}
+                              <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : typeof r.pvr === "number" ? `거래대금 · 전일 거래대금 대비 ${r.pvr > 0 ? "+" : ""}${Math.round(r.pvr)}%` : "거래대금"}>
+                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
+                                {typeof r.pvr === "number" && (
+                                  <span className={`scr-li-pv ${r.pvr > 0 ? "up" : r.pvr < 0 ? "down" : ""}`}>
+                                    {" "}
+                                    {r.pvr > 0 ? "+" : ""}
+                                    {Math.round(r.pvr)}%
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <div className="scr-li-px num">
                               <div className={`scr-li-p1 ${rc}`}>
@@ -2026,9 +2028,6 @@ export function ScreenerPage({
                               </div>
                               <div className={`scr-li-p2 ${rc}`}>
                                 {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
-                              </div>
-                              <div className="scr-li-r2 scr-li-p3" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
-                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
                               </div>
                             </div>
                           </div>

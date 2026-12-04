@@ -1,3 +1,4 @@
+import { attachPrevTv, initPrevTradeValue } from "../prevTradeValue.js";
 import { Router } from "express";
 import { cumulativeRank } from "../cumulativeRank.js";
 import type { KiwoomClient } from "../kiwoomClient.js";
@@ -305,7 +306,7 @@ const TWIN_SPANS = [5, 10, 20] as const;
 async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
   const codes = rows.map((r) => r.code);
   const sums = await Promise.all(FLOW_SPANS.map((span) => flowSums(codes, span).catch(() => new Map())));
-  return rows.map((r) => {
+  const withF = rows.map((r) => {
     const flow: Record<string, unknown> = {};
     FLOW_SPANS.forEach((span, i) => {
       const f = sums[i].get(r.code);
@@ -326,10 +327,13 @@ async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
     });
     return { ...r, flow, ...twinFromSpans(spans) };
   });
+  /* 「전일 ±%」 — 모든 표가 이 깔때기를 지나므로 여기 한 곳에서 (2026-12-04, prevTradeValue.ts) */
+  return attachPrevTv(withF);
 }
 
 export function createRankSpecRouter(client: KiwoomClient): Router {
   const router = Router();
+  initPrevTradeValue(client);
 
   /** 트리에 그릴 목록 */
   router.get("/specs", (_req, res) => {
@@ -713,16 +717,6 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    * 값은 **ka10095** 로 받는다(50종목씩 묶음). 시황 스냅샷을 안 쓰는 까닭은 그게 업종
    * 구성종목으로 만들어져 **ETF·리츠가 빠지기** 때문이다 — 여기 셋 다 ETF 가 섞이는 자리다.
    */
-  /** 전일比 거래량(%) 후보 — 처음 찾은 수치. 없으면 null */
-  function pvrOf(q: Record<string, unknown>): number | null {
-    for (const k of ["pred_trde_qty_pre", "trde_pre", "pred_trde_qty_rt", "pred_trde_qty_pre_rt"]) {
-      if (q[k] === undefined || q[k] === null || String(q[k]).trim() === "") continue;
-      const v = toNum(q[k]);
-      if (v !== null && Number.isFinite(v)) return v;
-    }
-    return null;
-  }
-
   async function codeTable(
     req: Parameters<Parameters<Router["get"]>[1]>[0],
     res: Parameters<Parameters<Router["get"]>[1]>[1],
@@ -794,9 +788,6 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
             flu_rt: q ? toNum(q.flu_rt) : null,
             trde_prica: q ? toNum(q.trde_prica) : null,
             now_trde_qty: q ? toNum(q.trde_qty) : null,
-            /* 전일比 거래량(%) — 키움 앱의 「전일거래량대비」. ka10095 후보 이름을 차례로 본다.
-               실측(12/04 14:37): 셀트리온 -68% · 삼성전기 +111% 로 화면에 뜸 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지") */
-            pvr: q ? pvrOf(q) : null,
             ...ex,
           };
         })
