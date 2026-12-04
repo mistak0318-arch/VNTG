@@ -759,6 +759,22 @@ export function CandleChart({
   heightRef.current = height;
   /** 리사이저가 마지막으로 적용한 폭 — 크게 달라졌는지 판정하는 기준 */
   const lastWidthRef = useRef(0);
+  /*
+   * **처음 보이는 봉 수를 줄인다** (2026-12-04 — 벤티지: "차트는 여전히 보기 답답한데...").
+   * 키움 폰 차트는 일봉을 석 달(60개 남짓)만 보여 봉이 굵다. 우리는 받은 것 전부(반년~1년)를
+   * `fitContent` 로 욱여넣어 봉이 실선처럼 가늘었다 — 높이를 키워도 답답함이 안 풀린 까닭.
+   * 폭 6px 에 봉 하나(40~160개). 분봉은 하루치를 다 보는 게 맞아 그대로 채운다. 왼쪽으로 끌면 옛 봉이 다 있다.
+   */
+  const barCountRef = useRef(0);
+  barCountRef.current = candles.length;
+  const intradayRef = useRef(intraday);
+  intradayRef.current = intraday;
+  const fitDefault = (ch: IChartApi, w: number) => {
+    const n = barCountRef.current;
+    const show = Math.max(40, Math.min(160, Math.round((w || 360) / 6)));
+    if (intradayRef.current || n <= show) ch.timeScale().fitContent();
+    else ch.timeScale().setVisibleLogicalRange({ from: n - show, to: n + 1 });
+  };
   /** 첫 데이터에서만 화면을 맞춘다. 갱신 때 fitContent 하면 확대가 풀린다 */
   const fitted = useRef(false);
   /** 마지막으로 화면을 맞췄을 때 무엇을 그리고 있었나 */
@@ -1755,7 +1771,7 @@ export function CandleChart({
        */
       const prev = lastWidthRef.current;
       if (w > 0) {
-        if (prev > 0 && (w / prev > 1.25 || prev / w > 1.25)) chart.timeScale().fitContent();
+        if (prev > 0 && (w / prev > 1.25 || prev / w > 1.25)) fitDefault(chart, w);
         lastWidthRef.current = w;
       }
     };
@@ -1866,7 +1882,7 @@ export function CandleChart({
       resize();
       if (wasHidden) {
         wasHidden = false;
-        chart.timeScale().fitContent();
+        fitDefault(chart, w);
       }
     });
     ro.observe(el);
@@ -2366,7 +2382,7 @@ export function CandleChart({
      * 갱신 때마다 하면 확대해 둔 구간이 풀리고, 안 하면 봉을 바꿔도 시간축이 안 따라온다.
      */
     if (!fitted.current || fittedKey.current !== fitKey) {
-      chart.timeScale().fitContent();
+      fitDefault(chart, chart.timeScale().width());
       fitted.current = true;
       fittedKey.current = fitKey;
     }

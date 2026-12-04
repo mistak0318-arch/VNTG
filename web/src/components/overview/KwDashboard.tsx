@@ -107,9 +107,17 @@ function useSparks(symbols: string[], on: boolean) {
 
 /* ───────────────────────────── 국내 ───────────────────────────── */
 
-function IndexBigCard({ c, onOpen }: { c: IndexCard; onOpen?: () => void }) {
+/*
+ * **지수 카드 선은 야후 하루치 5분봉으로** (2026-12-04 — 벤티지: "위에 그래프는 왜 1자로 나오고?").
+ * 키움 ka20001 의 「시간별 지수」는 **최근 몇 분치만** 준다. 장 마감 뒤엔 그 몇 분이 다 같은 값이라
+ * 선이 바닥에 일자로 깔렸다. 야후 ^KS11·^KQ11·^KS200 은 하루 전체(09:00~15:30)를 준다. 못 받으면 키움 것.
+ */
+const IDX_YAHOO: Record<string, string> = { "001": "^KS11", "101": "^KQ11", "201": "^KS200" };
+
+function IndexBigCard({ c, onOpen, day }: { c: IndexCard; onOpen?: () => void; day?: { pts: number[]; prev: number | null } }) {
   const isFut = c.code === "F";
   const prev = c.price - c.change;
+  const pts = day && day.pts.length > (c.sparkline?.length ?? 0) ? day.pts : (c.sparkline ?? []);
   const name = isFut ? (c.futures?.name ?? "코스피200 선물") : c.name;
   return (
     <button type="button" className="kw-idx" onClick={onOpen} disabled={!onOpen}>
@@ -119,12 +127,12 @@ function IndexBigCard({ c, onOpen }: { c: IndexCard; onOpen?: () => void }) {
         {arrow(c.change)}
         {num(Math.abs(c.change))} ({pct(c.changeRate)})
       </div>
-      <Spark pts={c.sparkline ?? []} prev={prev > 0 ? prev : null} h={56} />
+      <Spark pts={pts} prev={prev > 0 ? prev : null} h={56} />
       {!isFut && c.rising + c.falling > 0 && (
         <div className="kw-idx-br">
-          <span className="kw-up">▲{c.rising}</span>
-          <span className="kw-flat">－{c.flat}</span>
-          <span className="kw-down">▼{c.falling}</span>
+          <span className="kw-up">상승 {c.rising}</span>
+          <span className="kw-flat">보합 {c.flat}</span>
+          <span className="kw-down">하락 {c.falling}</span>
         </div>
       )}
       {isFut && c.futures?.basis != null && (
@@ -509,6 +517,7 @@ export function KwDashboard({
     ? groups[lineTab].flatMap((s) => s.rows.map((r) => r.symbol)).filter((s) => s && !s.startsWith("A0") && !/^\d/.test(s))
     : [];
   const sparks = useSparks(sparkSymbols, pageActive && !!lineTab);
+  const idxSparks = useSparks(Object.values(IDX_YAHOO), pageActive && tab === "kr");
 
   const idx = indices.data ?? [];
   const order = ["001", "101", "201", "F"];
@@ -531,6 +540,7 @@ export function KwDashboard({
               <IndexBigCard
                 key={c.code}
                 c={c}
+                day={IDX_YAHOO[c.code] ? idxSparks[IDX_YAHOO[c.code]] : undefined}
                 onOpen={
                   c.code === "001" || c.code === "101"
                     ? () => setIndexDetail(c.code)
