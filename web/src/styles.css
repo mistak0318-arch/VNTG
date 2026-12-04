@@ -24714,3 +24714,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .mg-divider .mg-divider-label { color: #1a1a1a; font-size: 0.8rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-divider .mg-move { margin-right: 0; }
 .mg-divider .gt-move, .mg-divider .row-del-btn { background: rgba(0,0,0,0.12); color: #1a1a1a; border-color: rgba(0,0,0,0.25); }
+
+/* 목록 — 퍼센트(등락률·전일%)를 봉 옆 가운데로, 오른쪽은 현재가·대비·거래대금 (2026-12-04) */
+.scr-li { grid-template-columns: minmax(0, 1fr) minmax(58px, auto) minmax(76px, auto); }
+.scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) minmax(58px, auto) minmax(76px, auto); }
+.has-chart .scr-li { grid-template-columns: minmax(0, 1fr) auto minmax(58px, auto) minmax(76px, auto); }
+.has-chart .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) auto minmax(58px, auto) minmax(76px, auto); }
+.scr-li-rt .scr-li-r3 { margin-top: 3px; }
+.scr-li-p3 { margin-top: 1px; }

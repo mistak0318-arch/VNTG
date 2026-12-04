@@ -2002,21 +2002,10 @@ export function ScreenerPage({
                                 )}
                               </div>
                             )}
-                            <div className="scr-li-px num">
-                              <div className={`scr-li-p1 ${rc}`}>
-                                {lv && <span className="uw-live-dot" title="키움 실시간" />}
-                                {px > 0 ? fmtNum(px) : "-"}
-                              </div>
-                              <div className={`scr-li-p2 ${rc}`}>
-                                {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
-                              </div>
-                            </div>
                             <div className="scr-li-rt num">
+                              {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
-                              </div>
-                              <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
-                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
                               </div>
                               {/* 전일比 거래량 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지
                                   보여줘야지?"). 키움 앱과 같은 「지금까지 ÷ 어제 하루」라 장중엔 마이너스가 보통이다 */}
@@ -2029,6 +2018,18 @@ export function ScreenerPage({
                                   {Math.round(r.pvr)}%
                                 </div>
                               )}
+                            </div>
+                            <div className="scr-li-px num">
+                              <div className={`scr-li-p1 ${rc}`}>
+                                {lv && <span className="uw-live-dot" title="키움 실시간" />}
+                                {px > 0 ? fmtNum(px) : "-"}
+                              </div>
+                              <div className={`scr-li-p2 ${rc}`}>
+                                {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
+                              </div>
+                              <div className="scr-li-r2 scr-li-p3" title={r.tvEst ? "어림값 — 거래량 × 현재가" : "거래대금"}>
+                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
+                              </div>
                             </div>
                           </div>
                         </Fragment>
