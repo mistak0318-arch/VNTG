@@ -370,6 +370,23 @@ export const SCREENER_TABS = [
   { key: "etc", label: "그 밖에", kind: "tree" as const },
 ];
 
+/**
+ * **시간외 ±%** — 정규장 종가 대비 지금 값 (2026-12-04 — 벤티지: "정규장 지나서는 등락률 옆에 시간외에서
+ * 몇프로 등락중인지 작은 글씨로"). 서버가 정규장 뒤에만 `regClose` 를 싣는다(afterPct.ts) — 장중엔 없다.
+ * 실시간 가격이 오면 그것으로 다시 낸다. 0.00% 도 보인다(시간외에 안 움직였다는 것도 정보다).
+ */
+function AfterPct({ reg, px }: { reg: unknown; px: number }) {
+  const r = Number(reg);
+  if (!(r > 0) || !(px > 0)) return null;
+  const v = (px / r) * 100 - 100;
+  return (
+    <span className={`scr-after ${v > 0 ? "up" : v < 0 ? "down" : ""}`} title={`시간외 — 정규장 종가 ${r.toLocaleString("ko-KR")} 대비`}>
+      시간외 {v > 0 ? "+" : ""}
+      {v.toFixed(2)}%
+    </span>
+  );
+}
+
 export function ScreenerPage({
   onSelectStock,
 }: {
@@ -2006,6 +2023,7 @@ export function ScreenerPage({
                               {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={px} />
                               </div>
                               {/* 둘째 줄 = 거래대금 · 전일 대비 (2026-12-04 — 벤티지: "3줄이니깐 … 높이 좀 줄일래?
                                   거래대금을 다른데에 표시해봐"). 오른쪽은 현재가·대비 두 줄로 끝난다.
@@ -2561,6 +2579,7 @@ export function ScreenerPage({
                             return (
                               <td key={c.key} className={`num scr-rate ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={lv?.price ?? Math.abs(Number(r.cur_prc))} />
                                 {diff !== null && diff !== 0 && (
                                   <i className={`scr-diff ${rc}`} title="전일 대비 (현재가와 등락률로 낸 값 — 호가 단위에 맞춤)">
                                     {diff > 0 ? "▲" : "▼"}

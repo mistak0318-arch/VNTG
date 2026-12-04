@@ -1,4 +1,5 @@
 import { attachPrevTv, initPrevTradeValue } from "../prevTradeValue.js";
+import { attachAfterPct } from "../afterPct.js";
 import { Router } from "express";
 import { cumulativeRank } from "../cumulativeRank.js";
 import type { KiwoomClient } from "../kiwoomClient.js";
@@ -328,7 +329,8 @@ async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
     return { ...r, flow, ...twinFromSpans(spans) };
   });
   /* 「전일 ±%」 — 모든 표가 이 깔때기를 지나므로 여기 한 곳에서 (2026-12-04, prevTradeValue.ts) */
-  return attachPrevTv(withF);
+  /* 「시간외 ±%」 — 정규장 종가 대비 (2026-12-04, afterPct.ts) */
+  return attachAfterPct(attachPrevTv(withF));
 }
 
 export function createRankSpecRouter(client: KiwoomClient): Router {
