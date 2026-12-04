@@ -794,8 +794,8 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
             flu_rt: q ? toNum(q.flu_rt) : null,
             trde_prica: q ? toNum(q.trde_prica) : null,
             now_trde_qty: q ? toNum(q.trde_qty) : null,
-            /* 전일比 거래량(%) — 키움 앱의 「전일거래량대비」. ka10095 가 주는 이름을 실측 전이라
-               후보를 차례로 본다 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지") */
+            /* 전일比 거래량(%) — 키움 앱의 「전일거래량대비」. ka10095 후보 이름을 차례로 본다.
+               실측(12/04 14:37): 셀트리온 -68% · 삼성전기 +111% 로 화면에 뜸 (2026-12-04 — 벤티지: "거래대금 표시하는 부분에 전일대비 몇 % 인지") */
             pvr: q ? pvrOf(q) : null,
             ...ex,
           };
@@ -809,9 +809,7 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
         if (cd) for (const r of outRows) r.cd = cd.get(String(r.code ?? "")) ?? null;
       }
 
-      /* 실측용 — ka10095 가 실제로 주는 칸 이름 (pvr 후보가 맞는지 배포 뒤 확인) */
-      const firstQ = quoteOf.values().next().value as Record<string, unknown> | undefined;
-      res.json({ spec, market, exchange: "3", rows: outRows, rawKeys: firstQ ? Object.keys(firstQ) : [] });
+      res.json({ spec, market, exchange: "3", rows: outRows });
   }
 
   /**

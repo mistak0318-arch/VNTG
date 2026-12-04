@@ -1279,25 +1279,30 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
                     {...(arranging ? rowDrag.props(r.code) : {})}
                   >
                     <td colSpan={99}>
-                      <span className="mg-divider-line" />
-                      {r.name && <span className="mg-divider-label">{r.name}</span>}
-                      {arranging && (
-                        <span className="mg-move">
-                          <button className="gt-move" onClick={() => void moveStock(r.code, -1)} disabled={i === 0}>
-                            ▲
-                          </button>
-                          <button
-                            className="gt-move"
-                            onClick={() => void moveStock(r.code, 1)}
-                            disabled={i === arr.length - 1}
-                          >
-                            ▼
-                          </button>
+                      {/* 왼쪽에 붙인다 (2026-12-04 — 벤티지: "이렇게 들어가는데??"). 표가 가로로 넓어서
+                          99칸을 합친 칸의 오른쪽 끝에 이름·▲▼가 놓였고, 폰에선 화면 밖이라 빈 줄로만 보였다 */}
+                      <div className="mg-divider-in">
+                        {arranging && (
+                          <span className="mg-move">
+                            <button className="gt-move" onClick={() => void moveStock(r.code, -1)} disabled={i === 0}>
+                              ▲
+                            </button>
+                            <button
+                              className="gt-move"
+                              onClick={() => void moveStock(r.code, 1)}
+                              disabled={i === arr.length - 1}
+                            >
+                              ▼
+                            </button>
+                          </span>
+                        )}
+                        <span className="mg-divider-label">{r.name || " "}</span>
+                        {arranging && (
                           <button className="row-del-btn" onClick={() => void remove(r.code)} title="구분선 지우기">
                             ✕
                           </button>
-                        </span>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (

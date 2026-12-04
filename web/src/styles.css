@@ -24706,3 +24706,11 @@ tr.gv-strong td:first-child { color: var(--text); }
   .ctl-ribbon.more-open .scr-more { display: contents; }
   .ctl-ribbon.more-open .scr-mobile-only { display: inline-flex !important; }
 }
+
+/* 관심종목 구분선 — 키움처럼 노란 띠, 왼쪽 고정 (2026-12-04 — 벤티지: "이렇게 들어가는데??")
+   표가 가로로 넓어 99칸 합친 칸의 오른쪽 끝에 이름·▲▼가 놓였었다. 화면 폭 안에 붙잡아 둔다 */
+.mg-divider td { text-align: left !important; background: #d6c94a !important; padding: 3px 8px !important; }
+.mg-divider-in { position: sticky; left: 8px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100vw - 48px); }
+.mg-divider .mg-divider-label { color: #1a1a1a; font-size: 0.8rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-divider .mg-move { margin-right: 0; }
+.mg-divider .gt-move, .mg-divider .row-del-btn { background: rgba(0,0,0,0.12); color: #1a1a1a; border-color: rgba(0,0,0,0.25); }
