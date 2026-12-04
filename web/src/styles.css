@@ -24868,3 +24868,16 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-after { display: block; font-size: 0.62rem; font-weight: 500; line-height: 1.2; color: var(--muted); white-space: nowrap; }
 .scr-after.up { color: var(--red); }
 .scr-after.down { color: var(--blue); }
+
+/*
+ * **태블릿 2단 — 글씨를 조금 줄이고 작은 선은 뺀다** (2026-12-04 — 벤티지 태블릿: 2단인데 이름이 한 글자만
+ * 보였다. 고른 답: "2단 유지, 2단일 때만 글씨 조금 작게"). 등락률·현재가 칸이 em 이라 글씨가 크면 단 폭을 다
+ * 먹고 이름 칸이 0 이 된다. 700~1100px 은 2단으로 못박고 목록 글씨 82%, 선 그림(48px) 빼서 이름 몫을 만든다.
+ * 폰(1단)·PC(3단)는 그대로.
+ */
+@media (min-width: 700px) and (max-width: 1100px) {
+  .scr-list { columns: 2; --li-font: calc((var(--tbl-font, 0.78rem) + 0.18rem) * 0.82); }
+  .scr-list .scr-li-spark { display: none; }
+  .scr-list.has-spark { --li-chart-w: 0px; }
+  .scr-list.has-candle.has-spark { --li-chart-w: 12px; }
+}
