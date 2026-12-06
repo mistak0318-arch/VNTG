@@ -1976,6 +1976,9 @@ export const api = {
   /** 시세분석(해외) — 미국 순위판(거래대금·거래량·시가총액·상승·하락). 네이버 실시간, 거래소 합침 (2026-09-16) */
   usRank: (kind: UsRankKind, ex: "all" | "NASDAQ" | "NYSE" | "AMEX" = "all", minValue = 0) =>
     getJson<UsRankResult>(`/api/market/us-rank?kind=${kind}&ex=${ex}&minValue=${minValue}&limit=50`),
+  /** Kiwoom US rankings (usa24290 gap / usa20880 kiwoom customers), 60s server cache (2026-12-06) */
+  usKwRank: (kind: "gap" | "kw", opt: { sort?: "0" | "3"; qry?: "1" | "2" | "3"; unit?: "1" | "2" | "3" } = {}) =>
+    getJson<UsKwRankResult>(`/api/us-kiwoom/rank?kind=${kind}&sort=${opt.sort ?? "0"}&qry=${opt.qry ?? "3"}&unit=${opt.unit ?? "1"}`),
   /** 돈의 흐름 「지금」 (2026-09-17, moneyNow.ts) — 판정 띠·돈이 가는 곳·사는 손·내 계좌·시간대 플랜. 60초 캐시, fresh 는 ↻ */
   moneyNow: (fresh = false) => getJson<MoneyNow>(`/api/market/money-now${fresh ? "?fresh=1" : ""}`),
   /* ── 종목분석(해외) 묶음 (2026-09-17) — usMarket.ts. 한투 42업종 · 야후 ETF/트렌딩/일정 · 네이버 인기/종목토론(USA) ── */
@@ -7228,6 +7231,25 @@ export interface UsEvent {
   error?: string;
 }
 
+export interface UsKwRankRow {
+  rank: number;
+  symbol: string;
+  name: string;
+  exchange: string;
+  price: number | null;
+  rate: number | null;
+  regClose: number | null;
+  regDiff: number | null;
+  gap: number | null;
+  strength: number | null;
+  time: string | null;
+  rankMove: { sig: string; by: number | null } | null;
+}
+export interface UsKwRankResult {
+  kind: "gap" | "kw";
+  at: string;
+  rows: UsKwRankRow[];
+}
 export interface UsRankResult {
   kind: UsRankKind;
   at: number;

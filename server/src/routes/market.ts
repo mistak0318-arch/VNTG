@@ -1195,12 +1195,16 @@ export function createMarketRouter(client: KiwoomClient): Router {
       }
       let price: number | null = null;
       try {
-        const { data } = await client.request<{ stk_prpr?: string }>(
+        /*
+         * ⚠️ `cur_prc` 다 (2026-12-06 — 키움 공식 명세와 대조하다 찾음). 여기는 **키움 ka10001** 인데
+         * 한투 필드 이름(`stk_prpr`)으로 읽고 있어서 현재가가 **늘 비었다** → 괴리율이 늘 「묵은 값」이었다.
+         */
+        const { data } = await client.request<{ cur_prc?: string }>(
           STKINFO_RESOURCE,
           "ka10001",
           { stk_cd: req.params.code },
         );
-        const p = Math.abs(Number(data.stk_prpr));
+        const p = Math.abs(Number(String(data.cur_prc ?? "").replace(/[+,\s]/g, "")));
         if (Number.isFinite(p) && p > 0) price = p;
       } catch {
         // 현재가를 못 받아도 의견은 보여 준다 — 괴리율만 묵은 값이 된다

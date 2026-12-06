@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, signClass, type UsRankKind, type UsRankResult, type UsRankRow } from "../api";
+import { api, signClass, type UsKwRankResult, type UsRankKind, type UsRankResult, type UsRankRow } from "../api";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { useTabActive } from "../tabActive";
 
@@ -15,7 +15,8 @@ import { useTabActive } from "../tabActive";
  *
  * 국내판의 「실시간 조회순위」는 미국판 자료가 없어 **거래량 순위**로 대신한다(usRank.ts 머리 주석).
  */
-const KINDS: { key: UsRankKind; label: string }[] = [
+type Kind = UsRankKind | "gap" | "kw";
+const KINDS: { key: Kind; label: string }[] = [
   /* 인기 = 네이버 사용자가 많이 본 종목. 국내 「실시간 조회순위」 자리 (2026-09-16) */
   { key: "popular", label: "인기" },
   { key: "value", label: "거래대금" },
@@ -23,6 +24,9 @@ const KINDS: { key: UsRankKind; label: string }[] = [
   { key: "cap", label: "시가총액" },
   { key: "up", label: "상승률" },
   { key: "down", label: "하락률" },
+  /* 키움 순위 (2026-12-06) — 12/07 부터 공식 야간장이 된 주간거래의 괴리율 · 키움 고객 매매 상위 */
+  { key: "gap", label: "주간거래 괴리" },
+  { key: "kw", label: "키움 고객" },
 ];
 const EXS: { key: "all" | "NASDAQ" | "NYSE" | "AMEX"; label: string }[] = [
   { key: "all", label: "전체" },
@@ -60,7 +64,179 @@ const STATUS: Record<string, string> = {
 };
 
 export function UsScreenerPage() {
-  const [kind, setKind] = useState<UsRankKind>("value");
+  const [kind, setKind] = useState<Kind>("value");
+  if (kind === "gap" || kind === "kw") return <UsKwRankView kind={kind} setKind={setKind} />;
+  return <NaverRankView kind={kind} setKind={setKind} />;
+}
+
+const kwTabs = (kind: Kind, setKind: (k: Kind) => void) => (
+  <div className="filter-row">
+    {KINDS.map((k) => (
+      <button key={k.key} type="button" className={`filter-btn${kind === k.key ? " active" : ""}`} onClick={() => setKind(k.key)}>
+        {k.label}
+      </button>
+    ))}
+  </div>
+);
+
+const GAP_SORTS: { v: "0" | "3"; label: string }[] = [
+  { v: "0", label: "위로 벌어짐" },
+  { v: "3", label: "아래로 벌어짐" },
+];
+const KW_QRY: { v: "1" | "2" | "3"; label: string }[] = [
+  { v: "3", label: "순매수" },
+  { v: "1", label: "매수" },
+  { v: "2", label: "매도" },
+];
+const KW_UNIT: { v: "1" | "2" | "3"; label: string }[] = [
+  { v: "1", label: "오늘" },
+  { v: "2", label: "이번 주" },
+  { v: "3", label: "이번 달" },
+];
+const EX_KO: Record<string, string> = { NASDAQ: "나스닥", NYSE: "뉴욕", AMEX: "아멕스" };
+
+/** 키움 미국 순위 — usa24290(주간거래 괴리율) · usa20880(키움 고객 매매 상위). 서버 60초 캐시라 1분마다 다시 묻는다. */
+function UsKwRankView({ kind, setKind }: { kind: "gap" | "kw"; setKind: (k: Kind) => void }) {
+  const [sort, setSort] = useState<"0" | "3">("0");
+  const [qry, setQry] = useState<"1" | "2" | "3">("3");
+  const [unit, setUnit] = useState<"1" | "2" | "3">("1");
+  const [data, setData] = useState<UsKwRankResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [chart, setChart] = useState<ChartTarget | null>(null);
+  const tabActive = useTabActive();
+  const seq = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    const my = ++seq.current;
+    setData(null);
+    const pull = (quiet: boolean) => {
+      if (!quiet) setLoading(true);
+      api
+        .usKwRank(kind, { sort, qry, unit })
+        .then((r) => {
+          if (!alive || my !== seq.current) return;
+          setData(r);
+          setError(null);
+        })
+        .catch((e: Error) => alive && my === seq.current && setError(e.message))
+        .finally(() => alive && my === seq.current && setLoading(false));
+    };
+    pull(false);
+    const t = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || !tabActive) return;
+      pull(true);
+    }, 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [kind, sort, qry, unit, tabActive]);
+
+  const rows = data?.rows ?? [];
+  const gap = kind === "gap";
+
+  return (
+    <div className="usr">
+      {kwTabs(kind, setKind)}
+      <div className="filter-row usr-sub">
+        {gap
+          ? GAP_SORTS.map((o) => (
+              <button key={o.v} type="button" className={`filter-btn${sort === o.v ? " active" : ""}`} onClick={() => setSort(o.v)}>
+                {o.label}
+              </button>
+            ))
+          : (
+            <>
+              {KW_QRY.map((o) => (
+                <button key={o.v} type="button" className={`filter-btn${qry === o.v ? " active" : ""}`} onClick={() => setQry(o.v)}>
+                  {o.label}
+                </button>
+              ))}
+              <span className="usr-min">
+                {KW_UNIT.map((o) => (
+                  <button key={o.v} type="button" className={`filter-btn${unit === o.v ? " active" : ""}`} onClick={() => setUnit(o.v)}>
+                    {o.label}
+                  </button>
+                ))}
+              </span>
+            </>
+          )}
+      </div>
+      <div className="table-note usr-pop-note">
+        {gap
+          ? "주간거래(한국 낮 · 미국 21:00~04:00 ET, 12/07부터 공식 야간장) 가격이 직전 정규장 종가에서 얼마나 벌어졌는지 순서. 그 시간이 아니면 직전 세션 값입니다."
+          : "키움 고객이 실제로 사고판 미국 종목 순위 — 국내 개인 자금이 어디로 가는지."}
+      </div>
+      <div className="usr-status">
+        <span className="usr-dot" />
+        {data && `${new Date(data.at).toLocaleTimeString("ko-KR", { hour12: false })} 기준 · 키움`}
+        {loading && " · 불러오는 중…"}
+      </div>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <div className="data-table-wrap">
+        <table className="data-table usr-table">
+          <thead>
+            <tr>
+              <th className="usr-no">#</th>
+              <th className="sticky-col">종목</th>
+              {gap && <th className="usr-key">괴리율</th>}
+              <th>현재가($)</th>
+              <th>등락률</th>
+              {gap && <th>정규장 종가</th>}
+              {gap && <th>체결강도</th>}
+              {!gap && <th>순위 변동</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr
+                key={`${r.exchange}:${r.symbol}:${i}`}
+                className="clickable-row"
+                onClick={() => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate ?? undefined, hintPrice: r.price ?? undefined })}
+              >
+                <td className="usr-no">{r.rank || i + 1}</td>
+                <td className="sticky-col usr-name">
+                  <b>{r.name}</b>
+                  <span>
+                    {r.symbol}
+                    {EX_KO[r.exchange] ? ` · ${EX_KO[r.exchange]}` : ""}
+                  </span>
+                </td>
+                {gap && <td className={`num usr-key ${signClass(r.gap ?? 0)}`}>{pct(r.gap)}</td>}
+                <td className="num">{price(r.price)}</td>
+                <td className={`num ${signClass(r.rate ?? 0)}`}>{pct(r.rate)}</td>
+                {gap && <td className="num">{price(r.regClose)}</td>}
+                {gap && <td className="num">{r.strength === null ? "-" : r.strength.toFixed(1)}</td>}
+                {!gap && (
+                  <td className="num">
+                    {!r.rankMove
+                      ? "-"
+                      : r.rankMove.sig === "0"
+                        ? "신규"
+                        : r.rankMove.sig === "1"
+                          ? <span className="positive">▲{r.rankMove.by ?? ""}</span>
+                          : r.rankMove.sig === "2"
+                            ? <span className="negative">▼{r.rankMove.by ?? ""}</span>
+                            : "-"}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length === 0 && !loading && !error && <div className="empty">받은 순위가 없습니다.</div>}
+      <div className="table-note">키움 순위 · 1분마다 갱신 · 누르면 해외종목 상세</div>
+      {chart && createPortal(<YahooChartSheet target={chart} onClose={() => setChart(null)} />, document.body)}
+    </div>
+  );
+}
+
+function NaverRankView({ kind, setKind }: { kind: UsRankKind; setKind: (k: Kind) => void }) {
   const [ex, setEx] = useState<(typeof EXS)[number]["key"]>("all");
   const [minValue, setMinValue] = useState(10_000_000);
   const [data, setData] = useState<UsRankResult | null>(null);
@@ -104,13 +280,7 @@ export function UsScreenerPage() {
 
   return (
     <div className="usr">
-      <div className="filter-row">
-        {KINDS.map((k) => (
-          <button key={k.key} type="button" className={`filter-btn${kind === k.key ? " active" : ""}`} onClick={() => setKind(k.key)}>
-            {k.label}
-          </button>
-        ))}
-      </div>
+      {kwTabs(kind, setKind)}
       <div className="filter-row usr-sub">
         {EXS.map((e) => (
           <button key={e.key} type="button" className={`filter-btn${ex === e.key ? " active" : ""}`} onClick={() => setEx(e.key)}>
