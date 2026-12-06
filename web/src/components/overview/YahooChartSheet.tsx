@@ -660,6 +660,72 @@ export function YahooChartSheet({
 
   const up = (view?.rate ?? 0) >= 0;
 
+  /* chart options bar: US stock detail puts it right above the chart (2026-12-06) */
+  const rangeBar = (
+        <div className="filter-row">
+          {ranges.map((r) => (
+            <button
+              key={r.key}
+              className={`filter-btn ${range === r.key ? "active" : ""}`}
+              onClick={() => setRange(r.key)}
+            >
+              {r.label}
+            </button>
+          ))}
+          {/*
+            길게 보기 (2026-08-26 — 「국내 차트처럼 기간 설정하게 해줘」).
+            한투 기간별시세는 봉 종류당 100봉 안팎이 끝이라, 긴 구간은 야후로 잇는다:
+            일봉 2년 · 주봉 5년 · 월봉은 상장 이후 전체.
+          */}
+          {usStock && ["D", "W", "M"].includes(range) && (
+            <>
+              <span className="news-scope-sep" />
+              <button
+                className={`filter-btn ${longRange ? "active" : ""}`}
+                onClick={() => setLongRange((v) => !v)}
+                title="일봉 2년 · 주봉 5년 · 월봉 전체 (야후)"
+              >
+                기간 길게
+              </button>
+            </>
+          )}
+          {/*
+            **선물 기간** (2026-09-01) — 벤티지: "응 그리고 기간도 정할 수 있게
+            해줘야지?"
+
+            봉 단위와 기간은 다른 이야기다. 같은 일봉이라도 3개월과 2년은 보는
+            것이 다르고, 예전에는 탭 하나에 둘이 묶여 있어(「3개월」=일봉,
+            「3년」=주봉) 고를 수가 없었다.
+
+            당일에는 안 보인다 — 하루짜리라 고를 기간이 없다.
+          */}
+          {futures && futSpans.length > 0 && (
+            <>
+              <span className="news-scope-sep" />
+              {futSpans.map((s) => (
+                <button
+                  key={s.days}
+                  className={`filter-btn ${futSpanDays === s.days ? "active" : ""}`}
+                  onClick={() => setFutDays(s.days)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </>
+          )}
+          {candles.length > 0 &&
+            (fs.full ? (
+              <button className="filter-btn" onClick={fs.exitFull} title="닫기 (ESC)">
+                ✕ 닫기
+              </button>
+            ) : (
+              <button className="filter-btn" onClick={fs.enterFull} title="크게 보기">
+                ⤢ 크게
+              </button>
+            ))}
+        </div>
+  );
+
   return (
     <div className="overlay" onClick={onClose}>
       <div className="sheet yc" onClick={(e) => e.stopPropagation()}>
@@ -827,68 +893,7 @@ export function YahooChartSheet({
             <span className="pt-n chart-full-hint">가로로 돌리면 더 넓게 봅니다 · ESC 로 닫기</span>
           </div>
         )}
-        <div className="filter-row">
-          {ranges.map((r) => (
-            <button
-              key={r.key}
-              className={`filter-btn ${range === r.key ? "active" : ""}`}
-              onClick={() => setRange(r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
-          {/*
-            길게 보기 (2026-08-26 — 「국내 차트처럼 기간 설정하게 해줘」).
-            한투 기간별시세는 봉 종류당 100봉 안팎이 끝이라, 긴 구간은 야후로 잇는다:
-            일봉 2년 · 주봉 5년 · 월봉은 상장 이후 전체.
-          */}
-          {usStock && ["D", "W", "M"].includes(range) && (
-            <>
-              <span className="news-scope-sep" />
-              <button
-                className={`filter-btn ${longRange ? "active" : ""}`}
-                onClick={() => setLongRange((v) => !v)}
-                title="일봉 2년 · 주봉 5년 · 월봉 전체 (야후)"
-              >
-                기간 길게
-              </button>
-            </>
-          )}
-          {/*
-            **선물 기간** (2026-09-01) — 벤티지: "응 그리고 기간도 정할 수 있게
-            해줘야지?"
-
-            봉 단위와 기간은 다른 이야기다. 같은 일봉이라도 3개월과 2년은 보는
-            것이 다르고, 예전에는 탭 하나에 둘이 묶여 있어(「3개월」=일봉,
-            「3년」=주봉) 고를 수가 없었다.
-
-            당일에는 안 보인다 — 하루짜리라 고를 기간이 없다.
-          */}
-          {futures && futSpans.length > 0 && (
-            <>
-              <span className="news-scope-sep" />
-              {futSpans.map((s) => (
-                <button
-                  key={s.days}
-                  className={`filter-btn ${futSpanDays === s.days ? "active" : ""}`}
-                  onClick={() => setFutDays(s.days)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </>
-          )}
-          {candles.length > 0 &&
-            (fs.full ? (
-              <button className="filter-btn" onClick={fs.exitFull} title="닫기 (ESC)">
-                ✕ 닫기
-              </button>
-            ) : (
-              <button className="filter-btn" onClick={fs.enterFull} title="크게 보기">
-                ⤢ 크게
-              </button>
-            ))}
-        </div>
+        {(!usStock || !view) && rangeBar}
 
         {/*
           ## **불러오는 중이라고 말한다** (2026-09-01)
@@ -1004,6 +1009,7 @@ export function YahooChartSheet({
               크로스헤어에 **직전 봉 대비 등락률**, 두 점을 찍는 구간 측정.
               SVG 로는 그걸 다 다시 만들어야 했다.
             */}
+            {usStock && rangeBar}
             {candles.length > 0 ? (
               /* 크게 볼 때만 `.chart-wrap` — 평소에 입히면 없던 회색 칸이 생긴다 */
               <div className={fs.full ? "chart-wrap" : undefined} ref={fs.wrapRef}>

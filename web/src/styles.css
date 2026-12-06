@@ -4795,6 +4795,7 @@ body.col-resizing { user-select: none; cursor: col-resize; }
  */
 .chart-swapping { position: relative; opacity: 0.45; transition: opacity 0.15s; }
 .chart-swapping > *:not(.chart-swap-badge) { pointer-events: none; }
+.chart-swapping > .filter-row { pointer-events: auto; } /* US stock: range bar sits inside the chart box (2026-12-06) */
 .chart-swap-badge {
   position: absolute;
   top: 8px;
