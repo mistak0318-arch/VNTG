@@ -32,10 +32,13 @@ export function EtfHoldersPanel({
   code,
   name,
   onSelectStock,
+  usSymbol,
 }: {
   code: string;
   name: string;
   onSelectStock?: (code: string, name: string) => void;
+  /** US stock: domestic ETFs holding it, matched by English name (2026-12-06) */
+  usSymbol?: string;
 }) {
   const [data, setData] = useState<{ holders: EtfHolder[]; builtAt: string; scanned: number } | null>(
     null,
@@ -45,14 +48,13 @@ export function EtfHoldersPanel({
   useEffect(() => {
     let alive = true;
     setData(null);
-    api
-      .etfHolders(code)
+    (usSymbol ? api.etfUsHolders(usSymbol) : api.etfHolders(code))
       .then((r) => alive && setData(r))
       .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
-  }, [code]);
+  }, [code, usSymbol]);
 
   if (error) return <div className="error-banner">{error}</div>;
   if (!data) return <div className="empty">불러오는 중…</div>;

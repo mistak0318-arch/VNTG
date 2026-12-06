@@ -55,6 +55,11 @@ interface Store {
   scanned: number;
   /** 종목코드 → 담은 ETF 목록 */
   byStock: Record<string, EtfHolder[]>;
+  /**
+   * Foreign constituents by normalized English name (2026-12-06). Naver gives US holdings
+   * with an empty itemCode and no weight - only "MICRON TECHNOLOGY INC". Older files lack it.
+   */
+  byUsName?: Record<string, EtfHolder[]>;
 }
 
 const EMPTY: Store = { builtAt: "", scanned: 0, byStock: {} };
@@ -149,6 +154,43 @@ export async function etfHoldersOf(code: string): Promise<{
 }
 
 /**
+ * English company name -> comparable key. "Micron Technology, Inc." and "MICRON TECHNOLOGY INC"
+ * both become "MICRON TECHNOLOGY". Non-ASCII names (Korean bonds, cash) return "".
+ */
+const NAME_TAIL = new Set(["INC", "CORP", "CORPORATION", "CO", "COMPANY", "LTD", "LIMITED", "PLC", "SA", "NV", "AG", "SE", "ADR", "THE", "CL", "CLASS", "A", "B", "C", "COM", "HOLDINGS", "HLDGS", "GROUP", "SPON", "SPONSORED", "REG", "N", "V", "ORD", "SHS"]);
+export function normUsName(raw: string): string {
+  const up = raw.toUpperCase().replace(/&/g, " AND ");
+  if (!/[A-Z]/.test(up) || /[^\x00-\x7F]/.test(up)) return "";
+  const words = up.replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  while (words.length > 1 && NAME_TAIL.has(words[words.length - 1])) words.pop();
+  return words.join(" ");
+}
+
+/** domestic ETFs holding a US stock, matched by English name (weights unknown - Naver gives "-") */
+export async function etfHoldersOfUsName(englishName: string): Promise<{ holders: EtfHolder[]; builtAt: string; scanned: number; key: string }> {
+  const s = await load();
+  const key = normUsName(englishName);
+  const idx = s.byUsName ?? {};
+  let holders = key ? idx[key] ?? [] : [];
+  if (holders.length === 0 && key.length >= 6) {
+    /* "ALPHABET" vs "ALPHABET A" leftovers - accept a word-boundary prefix either way */
+    for (const [k, v] of Object.entries(idx)) {
+      if (k.startsWith(key + " ") || key.startsWith(k + " ")) holders = [...holders, ...v];
+    }
+  }
+  const live = await liveRateMap();
+  const seen = new Set<string>();
+  const out = holders
+    .filter((h) => (seen.has(h.code) ? false : (seen.add(h.code), true)))
+    .map((h) => {
+      const r = live?.get(h.code);
+      return r === undefined ? h : { ...h, changeRate: r };
+    })
+    .sort((a, b) => b.aumRaw - a.aumRaw);
+  return { holders: out, builtAt: s.builtAt, scanned: s.scanned, key };
+}
+
+/**
  * 인덱스를 다시 만든다 — 거래대금 상위 `limit` 개 ETF 를 훑는다.
  *
  * 네이버는 인증이 없지만 예의는 지킨다(간격 250ms). 150개면 40초쯤 걸리고,
@@ -163,6 +205,7 @@ export async function buildEtfHolders(
   const targets = [...all].sort((a, b) => b.tradeValue - a.tradeValue).slice(0, limit);
 
   const byStock: Record<string, EtfHolder[]> = {};
+  const byUsName: Record<string, EtfHolder[]> = {};
   let scanned = 0;
 
   for (const etf of targets) {
@@ -202,6 +245,11 @@ export async function buildEtfHolders(
 
       for (const t of top) {
         const stockCode = String(t.itemCode ?? "").trim();
+        if (!stockCode) {
+          const nm = normUsName(String(t.itemName ?? ""));
+          if (nm) byUsName[nm] = [...(byUsName[nm] ?? []), { ...base, weight: num(t.etfWeight) }];
+          continue;
+        }
         if (!/^\d{6}$/.test(stockCode)) continue;
         const row: EtfHolder = { ...base, weight: num(t.etfWeight) };
         byStock[stockCode] = [...(byStock[stockCode] ?? []), row];
@@ -215,7 +263,7 @@ export async function buildEtfHolders(
   /* 한 건도 못 받았으면 **덮지 않는다** — 있던 인덱스가 빈 파일로 날아가면 안 된다 */
   if (scanned === 0) return { scanned: 0, stocks: 0 };
 
-  const store: Store = { builtAt: new Date().toISOString(), scanned, byStock };
+  const store: Store = { builtAt: new Date().toISOString(), scanned, byStock, byUsName };
   await mkdir(dirname(FILE), { recursive: true });
   await writeFile(FILE, JSON.stringify(store), "utf-8");
   cache = store;
@@ -245,7 +293,8 @@ export function startEtfHoldersScheduler(client: KiwoomClient): void {
      * 가드 때문에 그날은 다시 안 만든다. 일봉 캐시에서 똑같은 이유로 이미 고친 자리인데
      * (`dailyCloses` 스케줄러 주석) 여기만 안 고쳤다. 판정은 `marketHours` 한 곳에서 한다.
      */
-    if (built === today) return;
+    /* files built before byUsName existed get one rebuild (2026-12-06) */
+    if (built === today && s.byUsName) return;
     if (s.builtAt && !dayFullySettled(today, kst.getUTCHours() * 60 + kst.getUTCMinutes())) return;
     if (!(await isEnabled("etfHolders"))) return;
     running = true;

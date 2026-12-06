@@ -952,6 +952,9 @@ export const api = {
     getJson<{ at: string; rows: ThemeFlowRow[]; note: string }>(`/api/market/theme-flow/${market}`),
   /** 레버리지·인버스 심리 — 인버스(+곱버스) ÷ 레버리지 거래대금, 20일 */
   etfSentiment: (fresh = false) => getJson<{ at: number; sides: EtfSentimentSide[]; note: string }>(`/api/etf/sentiment${fresh ? "?fresh=1" : ""}`),
+  /** 이 미국 종목을 담은 국내 ETF — 영문명으로 맞춘다. 비중은 모름 (2026-12-06) */
+  etfUsHolders: (symbol: string) =>
+    getJson<{ holders: EtfHolder[]; builtAt: string; scanned: number; englishName: string }>(`/api/etf/us-holders/${encodeURIComponent(symbol)}`),
   /** 이 종목을 담은 ETF — 서버 역인덱스(파일)를 읽는다. 조회 0회 */
   etfHolders: (code: string) =>
     getJson<{ holders: EtfHolder[]; builtAt: string; scanned: number }>(`/api/etf/holders/${code}`),

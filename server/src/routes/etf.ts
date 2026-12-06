@@ -2,7 +2,7 @@ import { Router } from "express";
 import { analyzeEtfs } from "../etfAnalysis.js";
 import { analyzeHoldings } from "../etfHoldingsScore.js";
 import type { KiwoomClient } from "../kiwoomClient.js";
-import { buildEtfHolders, etfHoldersOf } from "../etfHolders.js";
+import { buildEtfHolders, etfHoldersOf, etfHoldersOfUsName } from "../etfHolders.js";
 import { etfFlow, etfFlowAll, etfSentiment } from "../etfFlow.js";
 
 /**
@@ -197,6 +197,32 @@ export function createEtfRouter(client: KiwoomClient): Router {
    * 이 종목을 담고 있는 ETF (2026-08-27) — 역인덱스를 파일에서 읽는다(조회 0회).
    * `?rebuild=1` 은 인덱스를 지금 다시 만든다(150곳 훑어 40초쯤 — 눈으로 확인할 때만).
    */
+  /**
+   * **이 미국 종목을 담은 국내 ETF** (2026-12-06 — 벤티지 "담은 ETF는 국내 ETF에서 담은거 쓸수는 없으려나?").
+   * 네이버는 해외 구성종목을 코드 없이 영문명으로만 준다 → 야후 검색으로 심볼의 영문명을 받아 이름으로 맞춘다.
+   * 비중은 네이버가 「-」로 줘서 모른다. 영문명은 하루 캐시.
+   */
+  const enNameCache = new Map<string, { at: number; name: string }>();
+  router.get("/us-holders/:symbol", async (req, res, next) => {
+    try {
+      const sym = String(req.params.symbol).toUpperCase().replace(/[^A-Z0-9.\-]/g, "");
+      let name = enNameCache.get(sym);
+      if (!name || Date.now() - name.at > 86_400_000) {
+        const r = await fetch(
+          `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(sym)}&quotesCount=5&newsCount=0`,
+          { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(6000) },
+        );
+        const j = (await r.json()) as { quotes?: { symbol?: string; longname?: string; shortname?: string }[] };
+        const q = (j.quotes ?? []).find((x) => String(x.symbol ?? "").toUpperCase() === sym);
+        name = { at: Date.now(), name: String(q?.longname ?? q?.shortname ?? "") };
+        if (name.name) enNameCache.set(sym, name);
+      }
+      res.json({ symbol: sym, englishName: name.name, ...(await etfHoldersOfUsName(name.name)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/holders/:code", async (req, res, next) => {
     try {
       const code = String(req.params.code).replace(/_(AL|NX)$/i, "");

@@ -18,6 +18,7 @@ import { IntradayFlowChart } from "./IntradayFlowChart";
 import { IndexAnalysis, type DailyPt } from "./IndexAnalysis";
 import { UsRichPanel, type UsRichTab } from "./UsRichPanel";
 import { UsPeriodReturns } from "./UsPeriodReturns";
+import { EtfHoldersPanel } from "../EtfHoldersPanel";
 import { UsDailyTab } from "./UsDailyTab";
 import { ETF_META } from "../../usEtfMeta";
 
@@ -886,6 +887,19 @@ export function YahooChartSheet({
         {usStock && usTab === "daily" && <UsDailyTab symbol={target.symbol} />}
         {usStock && usTab === "etf" && (
           <UsEtfHoldingsBlock symbol={target.symbol} onSelectSymbol={onSelectSymbol} />
+        )}
+        {/*
+          **이 종목을 담은 국내 ETF** (2026-12-06 — 벤티지 "담은 ETF는 국내 ETF에서 담은거 쓸수는 없으려나?").
+          미국 개별종목은 위 블록(ETF 의 구성종목)이 비어서 탭이 텅 비었다. 국내 ETF 역인덱스에서
+          영문명으로 찾는다 — 네이버가 해외 구성종목엔 코드·비중을 안 줘서 비중은 「-」다.
+        */}
+        {usStock && usTab === "etf" && !target.etf && (
+          <div className="etfh-kr">
+            <div className="usr-h">
+              이 종목을 담은 국내 ETF <i>거래대금 상위 ETF 의 구성 상위 10 에서 영문명으로 찾음 · 비중은 원천이 안 줌</i>
+            </div>
+            <EtfHoldersPanel code={target.symbol} name={target.label} usSymbol={target.symbol} />
+          </div>
         )}
         {usStock && usTab === "fund" && (
           <UsEtfFundBlock symbol={target.symbol} onSelectSymbol={onSelectSymbol} />
