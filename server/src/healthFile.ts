@@ -1,4 +1,5 @@
 ﻿import { afterProbeSnapshot } from "./afterProbe.js";
+import { usWsProbeSnapshot } from "./usWsProbe.js";
 import { closeBetScanHealth } from "./closeBetScan.js";
 import { serverPicksState } from "./askNews.js";
 import { prevTvStats } from "./prevTradeValue.js";
@@ -346,6 +347,8 @@ async function writeOnceInner(): Promise<void> {
      * 서버가 다시 뜬 뒤부터 센다 — 그 전 시간대 칸은 비어 있는 것이 맞다.
      */
     애프터관측: await afterProbeSnapshot().catch(() => null),
+    /* 키움 미국 실시간 탐침 (2026-12-06) — 세션마다 40초. 개수·응답 코드·FID 번호·가격 표본뿐 */
+    키움미국소켓: usWsProbeSnapshot(),
     /*
      * 종배 스캔 (2026-09-15) — 15:40 회차가 돌았나를 밖에서 보려고. **개수와 시각뿐** — 종목 이름·코드는
      * 안 싣는다(초록 목록 자체는 서버 파일에만 있다).

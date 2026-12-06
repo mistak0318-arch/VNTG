@@ -132,6 +132,7 @@ import { createFocusRouter } from "./routes/focus.js";
 import { createRealtimeRouter } from "./routes/realtime.js";
 import { startRealtimeScheduler } from "./realtimeHub.js";
 import { healthFileState, startHealthFile } from "./healthFile.js";
+import { startUsWsProbe } from "./usWsProbe.js";
 import { askSnapshotState, startAskSnapshot } from "./askSnapshot.js";
 import { askNewsState, startAskNews } from "./askNews.js";
 import { triageLogState } from "./triageLog.js";
@@ -516,6 +517,7 @@ if (process.env.VNTG_NO_REALTIME === "1") {
  * `HEALTH_OUT_DIR` 이 없으면 아무 일도 안 한다(개발 PC 는 그래서 꺼져 있다).
  */
 startHealthFile();
+startUsWsProbe(client);
 
 /*
  * **물어보기용 스냅샷** (2026-11-24) — 같은 공유 폴더의 `ask\` 에 시황 요약을 떨군다.

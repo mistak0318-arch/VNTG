@@ -5,6 +5,7 @@ import type { KiwoomClient } from "../kiwoomClient.js";
 import { RealtimeClient } from "../realtimeClient.js";
 import { dualEnabled, getRealtime, peekRealtime, secondInfo, shouldRun, subCode, subscribedCount } from "../realtimeHub.js";
 import { currentPhase, phaseSummary, readPhaseLog } from "../marketPhase.js";
+import { runUsWsProbe } from "../usWsProbe.js";
 
 /**
  * 실시간 웹소켓 — **아직 확인 단계다.**
@@ -318,6 +319,15 @@ export function createRealtimeRouter(client: KiwoomClient): Router {
    * 후보를 한꺼번에 걸고 기다렸다가 **어느 형식에 값이 꽂혔는지**를 돌려준다.
    * 미국 정규장(22:30~05:00 KST)에 돌려야 뜻이 있다 — 거래가 없으면 다 false 다.
    */
+  /** 키움 미국 소켓(/api/us/websocket) 40초 탐침 — `usWsProbe.ts`. 세션마다 자동으로도 돈다 (2026-12-06) */
+  router.post("/probe-us-ws", async (_req, res, next) => {
+    try {
+      res.json(await runUsWsProbe(client, "수동"));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post("/probe-fe", async (req, res, next) => {
     try {
       const sym = String(req.body?.symbol ?? "NVDA").toUpperCase().replace(/[^A-Z0-9.]/g, "");
