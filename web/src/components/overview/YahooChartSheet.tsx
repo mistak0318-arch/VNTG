@@ -19,6 +19,7 @@ import { IndexAnalysis, type DailyPt } from "./IndexAnalysis";
 import { UsRichPanel, type UsRichTab } from "./UsRichPanel";
 import { UsPeriodReturns } from "./UsPeriodReturns";
 import { EtfHoldersPanel } from "../EtfHoldersPanel";
+import { UsFiguresView } from "./UsFiguresView";
 import { UsDailyTab } from "./UsDailyTab";
 import { ETF_META } from "../../usEtfMeta";
 
@@ -981,12 +982,12 @@ export function YahooChartSheet({
               해외 종목은 compact — 정보가 많아 숫자 하나가 화면을 먹으면 안 된다
               (2026-08-25, 「얘만 글자가 너무 커서 한눈에 안 담긴다」).
             */}
-            <div className={`yc-head${usStock ? " compact" : ""}`}>
+            <div className={`yc-head${usStock ? " us-hero" : ""}`}>
               {/*
                 해외종목은 3초 빠른 시세(fastQ)가 가장 새 값이다 — hintPrice 는
                 「연 순간」의 목록 값이라 열어 두면 낡는다. 그다음이 목록, 마지막이 봉.
               */}
-              <b className="yc-px">
+              <b className={`yc-px${usStock ? ((fastQ?.changeRate ?? view.dayRate ?? 0) > 0 ? " up" : (fastQ?.changeRate ?? view.dayRate ?? 0) < 0 ? " down" : "") : ""}`}>
                 {(fastQ?.price ?? target.hintPrice ?? view.last).toLocaleString("ko-KR", {
                   maximumFractionDigits: digits,
                 })}
@@ -1640,109 +1641,7 @@ function UsFigures({ d, symbol }: { d: UsDetail; symbol: string }) {
       alive = false;
     };
   }, [symbol]);
-  const kItems = kiwoomCards(kw);
-  const kOf = (key: string) => kItems.find((i) => i.k === key);
-
-  const pos52 =
-    d.price !== null && d.high52 !== null && d.low52 !== null && d.high52 > d.low52
-      ? ((d.price - d.low52) / (d.high52 - d.low52)) * 100
-      : null;
-  const volRatio = d.volume !== null && d.prevVolume ? d.volume / d.prevVolume : null;
-
-  /* 전일 종가 대비 % — 국내 카드처럼 값 옆 같은 줄에 색으로 (기준은 title 로) */
-  const vsBase = (v: number | null): { sub?: string; subCls?: string; inline?: boolean } => {
-    if (v === null || !d.base) return {};
-    const p = ((v - d.base) / d.base) * 100;
-    return {
-      sub: `${p >= 0 ? "+" : ""}${p.toFixed(2)}%`,
-      subCls: p >= 0 ? "positive" : "negative",
-      inline: true,
-    };
-  };
-
-  const items: UsItem[] = [];
-
-  /* ── ① 오늘 ── 국내 머리맡과 같은 저·시·고 차례. 「얼마나 움직였나」가 첫 물음이다 */
-  if (d.low !== null) items.push({ k: "저가", v: String(d.low), ...vsBase(d.low) });
-  if (d.open !== null) items.push({ k: "시가", v: String(d.open), ...vsBase(d.open) });
-  if (d.high !== null) items.push({ k: "고가", v: String(d.high), ...vsBase(d.high) });
-  /* 거래대금이 거래량보다 **먼저**다 — 주식 수만 보면 비싼 종목과 싼 종목이 똑같이 생긴다 */
-  const amt = kOf("거래대금");
-  if (amt) items.push({ ...amt, lead: true });
-  if (volRatio !== null)
-    items.push({
-      k: "거래량",
-      v: fmtNum(d.volume ?? 0),
-      sub: `전일比 ${volRatio.toFixed(2)}배`,
-      subCls: volRatio >= 1 ? "positive" : "",
-      hint: "1배보다 크면 평소보다 붐빈다는 뜻입니다",
-    });
-  const turn = kOf("회전율");
-  if (turn) items.push(turn);
-
-  /* ── ② 자리 ── 52주 셋이 **붙어 있어야** 한다. 이게 갈려 있던 게 이번 수리의 핵심이다 */
-  if (pos52 !== null)
-    items.push({
-      k: "52주 자리",
-      v: `${pos52.toFixed(0)}%`,
-      sub: `${d.low52} ~ ${d.high52}`,
-      hint: "0%가 52주 최저, 100%가 최고입니다",
-    });
-  const hi52 = kOf("52주 고가");
-  const lo52 = kOf("52주 저가");
-  if (hi52) items.push(hi52);
-  if (lo52) items.push(lo52);
-
-  /* ── ③ 값 ── 비싼가 */
-  if (d.per !== null || d.pbr !== null) items.push({ k: "PER / PBR", v: `${d.per ?? "-"} / ${d.pbr ?? "-"}` });
-  if (d.eps !== null || d.bps !== null) items.push({ k: "EPS / BPS", v: `${d.eps ?? "-"} / ${d.bps ?? "-"}` });
-  if (d.marketCap !== null) {
-    /*
-     * **원화로도 적는다.** 「3,900십억 USD」는 그 자체로는 크기가 안 잡힌다 —
-     * 국내 종목을 볼 때 쓰는 자(조원)로 바꿔 놔야 삼성전자와 견줄 수 있다.
-     */
-    const won = d.fxRate ? (d.marketCap * d.fxRate) / 1e8 : null;
-    items.push({
-      k: "시가총액",
-      v: `${(d.marketCap / 1e9).toFixed(1)}B ${d.currency}`,
-      sub:
-        won === null
-          ? undefined
-          : won >= 10_000
-            ? `약 ${fmtNum(Math.round(won / 10_000))}조원`
-            : `약 ${fmtNum(Math.round(won))}억원`,
-      hint: "국내 종목과 견주기 쉽게 원화로도 적었습니다",
-    });
-  }
-  if (d.wonPrice !== null)
-    items.push({
-      k: "원화 환산",
-      v: `${d.wonPrice.toLocaleString("ko-KR")}원`,
-      sub: d.fxRate ? `환율 ${d.fxRate}` : undefined,
-      hint: "환율까지 얹힌 값이라 실제 체감에 가깝습니다",
-    });
-
-  /* ── ④ 장 밖 ── 프리장 셋 */
-  for (const key of ["프리장 시가", "프리장 고가", "프리장 저가"]) {
-    const it = kOf(key);
-    if (it) items.push(it);
-  }
-
-  /* ── ⑤ 분류 ── 매일 보는 값이 아니라 맨 뒤 */
-  if (d.sector) items.push({ k: "업종", v: d.sector });
-  const kSec = kOf("업종 (키움)");
-  if (kSec) items.push(kSec);
-  if (d.tradable) items.push({ k: "매매", v: d.tradable });
-
-  return (
-    <>
-      <UsCards items={items} />
-      <div className="table-note">
-        한국투자증권 해외주식 시세입니다. <b>재무제표와 수급은 없습니다</b> — 해외 종목에는
-        DART 같은 자리가 없고, 외국인·기관 순매수는 국내 시장의 개념입니다.
-      </div>
-    </>
-  );
+  return <UsFiguresView d={d} kw={kw} />;
 }
 
 /** yyyymmdd → yy.mm.dd — 52주 고저 날짜용 */

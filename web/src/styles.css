@@ -24935,3 +24935,40 @@ tr.gv-strong td:first-child { color: var(--text); }
 .uw-side-line { display: block; font-size: 0.62rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .uw-table .usb-open b { font-weight: 700; }
 .uw-table .usb-open > b { white-space: normal; word-break: keep-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }
+
+/* ===== US stock detail top (2026-12-06) - hero price, range bars, big tiles, compact kv ===== */
+.yc-head.us-hero { margin: 0.35rem 0 0.5rem; align-items: baseline; }
+.yc-head.us-hero .yc-px { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.01em; }
+.yc-head.us-hero .yc-px.up { color: var(--red); }
+.yc-head.us-hero .yc-px.down { color: var(--blue); }
+.yc-head.us-hero .yc-rate { font-size: 1.15rem; font-weight: 800; }
+.usf { display: flex; flex-direction: column; gap: 0.6rem; }
+.usf-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.6rem; }
+.usf-bar { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); padding: 0.55rem 0.75rem 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.usf-bar-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.78rem; }
+.usf-bar-h b { font-size: 0.82rem; }
+.usf-pos b { font-size: 1rem; color: var(--text); }
+.usf-track { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--blue) 45%, transparent), color-mix(in srgb, var(--red) 45%, transparent)); margin: 4px 2px; }
+.usf-track.y52 { background: linear-gradient(90deg, color-mix(in srgb, var(--blue) 30%, transparent), color-mix(in srgb, var(--red) 30%, transparent)); }
+.usf-dot { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--text); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--border); }
+.usf-dot.positive { background: var(--red); }
+.usf-dot.negative { background: var(--blue); }
+.usf-open { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--muted); transform: translateX(-50%); }
+.usf-bar-f { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.74rem; color: var(--muted); }
+.usf-bar-f b { color: var(--text); font-size: 0.86rem; }
+.usf-bar em, .usf-kv em { font-style: normal; font-size: 0.72rem; }
+.usf-bar em.positive, .usf-kv em.positive, .usf-tile small.positive { color: var(--red); }
+.usf-bar em.negative, .usf-kv em.negative { color: var(--blue); }
+.usf-big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+@media (max-width: 640px) { .usf-big { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.usf-tile { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); padding: 0.5rem 0.7rem; display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.usf-tile span { font-size: 0.72rem; color: var(--muted); }
+.usf-tile b { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usf-tile.lead b { font-size: 1.35rem; }
+.usf-tile small { font-size: 0.72rem; color: var(--muted); }
+.usf-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.2rem; margin: 0; padding: 0.2rem 0.2rem 0; }
+.usf-kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; padding: 0.32rem 0; border-bottom: 1px dashed var(--border); font-size: 0.8rem; }
+.usf-kv dt { color: var(--muted); white-space: nowrap; }
+.usf-kv dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usf-kv dd i { font-style: normal; font-weight: 400; font-size: 0.72rem; }
+.usf-note { font-size: 0.7rem; color: var(--muted); }
