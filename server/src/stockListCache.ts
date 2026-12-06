@@ -161,6 +161,25 @@ export async function getCommonStockCodes(client: KiwoomClient): Promise<Set<str
   return set;
 }
 
+/**
+ * **ETF + 우선주** 코드 (2026-12-06 — 벤티지 "ETF는 왜 외국인과 주포 수급이 빠져있지?").
+ *
+ * 밤 수집은 보통주만 돈다(`getCommonStockCodes`). 표의 외국인·주포 칸을 채우려고 이 둘의
+ * **수급만** 따로 모은다 — 원장은 `data/dailyExtra` 에 따로 둔다(신호등 표본·순위가 섞이지 않게).
+ * ETF 는 marketName === "ETF"(rankExtras 실측). ETN·리츠는 넣지 않는다.
+ */
+export async function getEtfAndPreferredCodes(client: KiwoomClient): Promise<string[]> {
+  const list = await ensureCache(client);
+  const set = new Set<string>();
+  for (const item of list) {
+    const bare = item.code.replace(/_(AL|NX)$/, "");
+    if (!bare) continue;
+    if (item.marketName === "ETF") set.add(bare);
+    else if ((item.marketName === "거래소" || item.marketName === "코스닥") && !bare.endsWith("0")) set.add(bare);
+  }
+  return [...set];
+}
+
 /** 종목코드로 목록 항목(업종명 포함)을 찾는다. 접미사(_AL/_NX)는 무시 */
 export async function findStock(client: KiwoomClient, code: string): Promise<StockEntry | undefined> {
   const bare = code.replace(/_(AL|NX)$/, "");

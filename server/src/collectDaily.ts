@@ -1,6 +1,8 @@
 import type { KiwoomClient } from "./kiwoomClient.js";
-import { getCommonStockCodes } from "./stockListCache.js";
+import { getCommonStockCodes, getEtfAndPreferredCodes } from "./stockListCache.js";
 import {
+  loadExtraLedger,
+  saveExtraLedger,
   KIND_LABEL,
   LEDGER_KINDS,
   autoTrim,
@@ -423,6 +425,38 @@ export function startCollectDaily(
 
       led.updatedAt = new Date().toISOString();
       await saveLedger(led).catch(() => undefined);
+    }
+
+    /*
+     * **ETF·우선주 수급만** (2026-12-06 — 벤티지 "ETF는 왜 외국인과 주포 수급이 빠져있지?").
+     * 약 1,600종목 × ka10060 한 번. 같은 TR 만 연달아 부르므로 120ms 가 아니라 250ms(TR당 초당 4회).
+     * 원장은 `data/dailyExtra` — 보통주 원장을 훑는 신호등 표본·순위·항해일지에 섞이지 않는다.
+     * 시험 수집(`only`)일 땐 안 돈다.
+     */
+    if (!only?.length && kinds.includes("flow")) {
+      const extras = await getEtfAndPreferredCodes(client).catch(() => [] as string[]);
+      progress.total += extras.length;
+      for (const code of extras) {
+        progress.done += 1;
+        progress.at = code;
+        const led: DailyLedger = await loadExtraLedger(code);
+        led.fetchedAt ??= {};
+        if (alreadyGotToday(led.fetchedAt.flow)) continue;
+        try {
+          let got = await fetchFlow(client, code);
+          if (got.length === 0) throw new Error("빈 응답 (flow·extra)");
+          const closed = closedForToday("flow");
+          if (!closed) got = got.filter((r) => r.d !== todayYmd());
+          /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+          if (got.length > 0) led.flow = mergeRows((led.flow as any) ?? [], got as any, keep) as any;
+          if (closed) led.fetchedAt.flow = new Date().toISOString();
+          led.updatedAt = new Date().toISOString();
+          await saveExtraLedger(led).catch(() => undefined);
+        } catch {
+          progress.fails += 1;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
     }
 
     progress.running = false;

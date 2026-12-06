@@ -24911,3 +24911,19 @@ tr.gv-strong td:first-child { color: var(--text); }
   .scr-list.has-spark { --li-chart-w: 0px; }
   .scr-list.has-candle.has-spark { --li-chart-w: 12px; }
 }
+
+/*
+ * Screener table header freeze (2026-12-06) - like Excel freeze panes.
+ * The wrap scrolls horizontally, so th sticky against the page never worked;
+ * make the wrap the vertical scroller too, with a viewport-sized max-height.
+ */
+.data-table-wrap.scr-freeze {
+  max-height: calc(100dvh - var(--strip-h, 0px) - var(--apptabs-h, 0px) - 72px);
+  overflow: auto;
+}
+.scr-freeze .data-table th { z-index: 3; }
+.scr-freeze .data-table th.sticky-col { z-index: 4; }
+/* screener price cell: bigger and colored (2026-12-06) */
+.data-table td .scr-px { font-size: 1.08em; font-weight: 800; color: var(--text); }
+.data-table td .scr-px.up { color: var(--red); }
+.data-table td .scr-px.down { color: var(--blue); }

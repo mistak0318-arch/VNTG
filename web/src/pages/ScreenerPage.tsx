@@ -2746,7 +2746,10 @@ export function ScreenerPage({
                                     />
                                   )
                                 )}
-                                {lv ? fmtNum(lv.price) : v.text}
+                                {/* price stands out over cap/volume, colored by day change (2026-12-06) */}
+                                <b className={`scr-px${(() => { const rt = rateOf(r); return rt == null || rt === 0 ? "" : rt > 0 ? " up" : " down"; })()}`}>
+                                  {lv ? fmtNum(lv.price) : v.text}
+                                </b>
                                 {showNxtSub && r.nxtPrice != null && !lv && (
                                   <i className="scr-split" title={subTitle}>
                                     {subLabel} {fmtNum(r.nxtPrice)}
@@ -2923,7 +2926,7 @@ export function ScreenerPage({
               return (
                 <div className={splitTwo ? "scr-two" : undefined}>
                   {parts.map((p, k) => (
-                    <div className="data-table-wrap" key={k} ref={k === 0 ? wrapRef : undefined}>
+                    <div className={`data-table-wrap${splitTwo ? "" : " scr-freeze"}`} key={k} ref={k === 0 ? wrapRef : undefined}>
                       {tableOf(p, k === 0 ? 0 : parts[0].length)}
                     </div>
                   ))}

@@ -164,6 +164,32 @@ const US_RANGES: { key: string; label: string }[] = [
 ];
 
 /*
+ * US stock period chips (2026-12-06 - "해외 종목도 그러네"). n = bars (0 = all).
+ * long = needs the yahoo long fetch (hantoo period quotes stop near 100 bars).
+ */
+const US_SPANS: Record<"D" | "W" | "M", { label: string; n: number; long: boolean }[]> = {
+  D: [
+    { label: "1개월", n: 20, long: false },
+    { label: "3개월", n: 60, long: false },
+    { label: "6개월", n: 120, long: true },
+    { label: "1년", n: 250, long: true },
+    { label: "2년", n: 0, long: true },
+  ],
+  W: [
+    { label: "6개월", n: 26, long: false },
+    { label: "1년", n: 52, long: false },
+    { label: "2년", n: 104, long: true },
+    { label: "5년", n: 0, long: true },
+  ],
+  M: [
+    { label: "3년", n: 36, long: false },
+    { label: "5년", n: 60, long: false },
+    { label: "10년", n: 120, long: true },
+    { label: "전체", n: 0, long: true },
+  ],
+};
+
+/*
  * 탭 열쇠 → 「며칠치를 무슨 봉으로」.
  *
  * ⚠️ 열쇠는 옛 이름(`3mo`·`1y`·`3y`)을 그대로 둔다. 화면에 뜨는 이름만 봉 단위로
@@ -309,6 +335,14 @@ export function YahooChartSheet({
   const [range, setRange] = useState(usStock ? "1d" : futures ? "3mo" : "6mo");
   /** 해외 일/주/월봉 「기간 길게」 — 한투 100봉 대신 야후 2y/5y/전체 */
   const [longRange, setLongRange] = useState(false);
+  /** US stock period chip index per bar kind (2026-12-06) */
+  const [usSpanIdx, setUsSpanIdx] = useState<Record<"D" | "W" | "M", number>>({ D: 1, W: 1, M: 1 });
+  const usSpanKey = usStock && (range === "D" || range === "W" || range === "M") ? (range as "D" | "W" | "M") : null;
+  const usSpan = usSpanKey ? US_SPANS[usSpanKey][usSpanIdx[usSpanKey]] : null;
+  /* the long fetch follows the chosen chip of the current bar kind */
+  useEffect(() => {
+    if (usSpanKey) setLongRange(US_SPANS[usSpanKey][usSpanIdx[usSpanKey]].long);
+  }, [usSpanKey, usSpanIdx]);
   /**
    * 선물 기간(일). `null` 이면 그 봉 단위의 기본값(첫 칩).
    *
@@ -540,7 +574,10 @@ export function YahooChartSheet({
   }, [usStock, target.symbol]);
 
   const digits = target.digits ?? 2;
-  const candles = useMemo(() => data?.candles ?? [], [data]);
+  const candles = useMemo(() => {
+    const all = data?.candles ?? [];
+    return usSpan && usSpan.n > 0 ? all.slice(-usSpan.n) : all;
+  }, [data, usSpan]);
 
   const view = useMemo(() => {
     if (candles.length < 2) return null;
@@ -680,13 +717,19 @@ export function YahooChartSheet({
           {usStock && ["D", "W", "M"].includes(range) && (
             <>
               <span className="news-scope-sep" />
-              <button
-                className={`filter-btn ${longRange ? "active" : ""}`}
-                onClick={() => setLongRange((v) => !v)}
-                title="일봉 2년 · 주봉 5년 · 월봉 전체 (야후)"
-              >
-                기간 길게
-              </button>
+              {usSpanKey &&
+                US_SPANS[usSpanKey].map((sp, k) => (
+                  <button
+                    key={sp.label}
+                    className={`filter-btn ${usSpanIdx[usSpanKey] === k ? "active" : ""}`}
+                    onClick={() => {
+                      setUsSpanIdx((m) => ({ ...m, [usSpanKey]: k }));
+                      setLongRange(sp.long);
+                    }}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
             </>
           )}
           {/*

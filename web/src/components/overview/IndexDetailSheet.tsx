@@ -40,6 +40,28 @@ const RANGES: { key: IndexRange; label: string }[] = [
 
 /** 화면에 몇 개까지 그릴지 — 600개를 다 그리면 최근 움직임이 안 보인다 */
 const SHOW = { day: 120, week: 104, month: 60 } as const;
+/* period chips (2026-12-06) - same idea as ChartPanel SPAN_SETS: counts are bars, 0 = all */
+const SPANS: Record<IndexRange, { label: string; n: number }[]> = {
+  day: [
+    { label: "1개월", n: 20 },
+    { label: "3개월", n: 60 },
+    { label: "6개월", n: 120 },
+    { label: "1년", n: 240 },
+    { label: "전체", n: 0 },
+  ],
+  week: [
+    { label: "6개월", n: 26 },
+    { label: "1년", n: 52 },
+    { label: "2년", n: 104 },
+    { label: "전체", n: 0 },
+  ],
+  month: [
+    { label: "1년", n: 12 },
+    { label: "3년", n: 36 },
+    { label: "5년", n: 60 },
+    { label: "전체", n: 0 },
+  ],
+};
 
 function sign(v: number): string {
   return v > 0 ? "positive" : v < 0 ? "negative" : "";
@@ -169,7 +191,9 @@ export function IndexDetailSheet({ code, onClose }: { code: string; onClose: () 
   }, [code, range]);
   useEffect(() => setDay(null), [code]);
 
-  const candles = (data?.candles ?? []).slice(-SHOW[range]);
+  const [spanN, setSpanN] = useState<Record<IndexRange, number>>({ ...SHOW });
+  const showN = spanN[range];
+  const candles = showN > 0 ? (data?.candles ?? []).slice(-showN) : (data?.candles ?? []);
   const last = candles[candles.length - 1];
   const prev = candles[candles.length - 2];
   const diff = last && prev ? last.close - prev.close : 0;
@@ -262,6 +286,16 @@ export function IndexDetailSheet({ code, onClose }: { code: string; onClose: () 
               onClick={() => setRange(r.key)}
             >
               {r.label}
+            </button>
+          ))}
+          <span className="news-scope-sep" />
+          {SPANS[range].map((sp) => (
+            <button
+              key={sp.label}
+              className={`filter-btn ${showN === sp.n ? "active" : ""}`}
+              onClick={() => setSpanN((m) => ({ ...m, [range]: sp.n }))}
+            >
+              {sp.label}
             </button>
           ))}
           {data && <span className="pt-n">{candles.length}개</span>}

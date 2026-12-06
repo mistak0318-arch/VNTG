@@ -213,6 +213,25 @@ export async function saveLedger(l: DailyLedger): Promise<void> {
 }
 
 /**
+ * **ETF·우선주 수급 원장** (2026-12-06) — `data/dailyExtra`. 보통주 원장(`data/daily`)을 통째로
+ * 훑는 곳(신호등 표본·항해일지·주포 순위·보관 정리)에 안 섞이게 폴더를 가른다.
+ * 읽는 곳은 `flowOf` 하나 — 보통주 원장에 수급이 없을 때만 여기를 본다.
+ */
+const EXTRA_DIR = join(here, "..", "data", "dailyExtra");
+export async function loadExtraLedger(code: string): Promise<DailyLedger> {
+  try {
+    const raw = JSON.parse(await readFile(join(EXTRA_DIR, `${code}.json`), "utf-8")) as DailyLedger;
+    return { ...raw, code };
+  } catch {
+    return { code, updatedAt: "" };
+  }
+}
+export async function saveExtraLedger(l: DailyLedger): Promise<void> {
+  await mkdir(EXTRA_DIR, { recursive: true });
+  await writeFile(join(EXTRA_DIR, `${l.code}.json`), JSON.stringify(l), "utf-8");
+}
+
+/**
  * 날짜 있는 줄들을 **이어 붙인다** — 이 함수가 「몇 년치」의 핵심이다.
  *
  * ⚠️ 갈아치우면 보관 일수를 늘려도 과거가 안 자란다. 한 응답이 주는 만큼(수급은
@@ -500,6 +519,8 @@ async function flowOf(code: string): Promise<FlowRow[]> {
   let flow: FlowRow[] = [];
   try {
     flow = (await loadLedger(code)).flow ?? [];
+    /* ETF·우선주는 따로 둔 원장에서 (2026-12-06) */
+    if (flow.length === 0) flow = (await loadExtraLedger(code)).flow ?? [];
   } catch {
     /* 원장이 없으면 빈 것 — 「모른다」로 나간다 */
   }
