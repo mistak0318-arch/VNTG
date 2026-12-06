@@ -78,8 +78,9 @@ export function sideNameOf(stocks: UsQuoteRow[]): string {
  */
 type UsColKey = "price" | "rate" | "won" | "w52" | "vol" | "power" | "added" | "ret";
 const US_COLS: { key: UsColKey; title?: string; accessor: (r: UsQuoteRow) => number }[] = [
-  { key: "price", accessor: (r) => r.price ?? -999 },
+  /* rate before price, like the domestic screener (2026-12-06) */
   { key: "rate", accessor: (r) => r.changeRate ?? -999 },
+  { key: "price", accessor: (r) => r.price ?? -999 },
   {
     key: "won",
     title: "원화 환산가 — 한국투자증권이 계산해 준다",
@@ -269,7 +270,7 @@ export function UsWatchTable({
   };
 
   return (
-    <div className="data-table-wrap">
+    <div className="data-table-wrap scr-freeze">
       <table className={`data-table uw-table${cw.customized ? " col-fixed" : ""}`}>
         <colgroup>
           <col style={cw.styleOf("name")} />
@@ -414,8 +415,9 @@ export function UsWatchTable({
                       세로로 나누면 **쓸 수 있는 가로가 두 배**가 되어 이름이 온전히 들어간다.
                       섹터 MAP 타일도 같은 모양이라 눈이 헤매지 않는다.
                     */}
-                    <b>{s.symbol.split(".")[0]}</b>
-                    <span className="uw-sub">{s.name}</span>
+                    {/* 국내 시세분석처럼 **이름이 위·굵게**, 티커는 아래 작게 (2026-12-06) */}
+                    <b>{s.name || s.symbol.split(".")[0]}</b>
+                    <span className="uw-sub">{s.symbol.split(".")[0]}</span>
                   </button>
                   {s.error && <span className="uw-err"> {s.error}</span>}
                 </td>
@@ -460,12 +462,14 @@ export function UsWatchTable({
                               }
                             />
                           )}
-                          {price(shownPrice, s.currency)}
-                          {/* 괄호는 그대로 둔다 — 실시간이 끊길 때마다 붙었다 떨어지면 화면이 덜컹인다 */}
+                          {/* 국내처럼 굵게·등락 색 (2026-12-06) */}
+                          <b className={`scr-px${(shownRate ?? 0) > 0 ? " up" : (shownRate ?? 0) < 0 ? " down" : ""}`}>
+                            {price(shownPrice, s.currency)}
+                          </b>
+                          {/* 시간외 값은 국내 「시간외」 줄처럼 밑에 작게 — 실시간이 끊겨도 자리는 그대로 */}
                           {side && (
-                            <span className="uw-day" title={side.label}>
-                              {" "}
-                              ({price(side.price, s.currency)})
+                            <span className="uw-side-line" title={side.label}>
+                              {side.label} {price(side.price, s.currency)}
                             </span>
                           )}
                         </td>
@@ -508,16 +512,27 @@ export function UsWatchTable({
                            */
                           className={`num tickable uw-rate ${cls(shownRate)} ${tick?.(s.symbol) ?? ""}`}
                         >
-                          {pct(shownRate)}
-                          {side && (
-                            <span
-                              className={`uw-day ${cls(side.changeRate)}`}
-                              title={`${side.label}에서만 움직인 폭 — 정규장 종가 대비`}
-                            >
-                              {" "}
-                              ({pct(side.changeRate)})
-                            </span>
-                          )}
+                          {/*
+                            국내 시세분석 등락률 칸과 같은 꼴 (2026-12-06 — 벤티지 "해외쪽 부분도 시세분석 국내
+                            기준에 최대한 맞춰서"): 굵은 등락률 / 시간외 줄 / ▲▼ 전일 대비, 봉은 오른쪽.
+                          */}
+                          <span className="uw-rate-stack">
+                            <span className="scr-rate">{pct(shownRate)}</span>
+                            {side && (
+                              <span
+                                className={`scr-after ${(side.changeRate ?? 0) > 0 ? "up" : (side.changeRate ?? 0) < 0 ? "down" : ""}`}
+                                title={`${side.label}에서만 움직인 폭 — 정규장 종가 대비`}
+                              >
+                                {side.label} {pct(side.changeRate)}
+                              </span>
+                            )}
+                            {cNow != null && pc > 0 && Math.abs(cNow - pc) > 1e-9 && (
+                              <i className={`scr-diff ${cls(shownRate)}`}>
+                                {cNow > pc ? "▲" : "▼"}
+                                {Math.abs(cNow - pc).toFixed(2)}
+                              </i>
+                            )}
+                          </span>
                           <span className="uw-cd" title="당일 봉 — 세로는 오늘 고가~저가, 색은 시가 대비, 점선은 전일 종가">
                             <MiniCandle d={cd} />
                           </span>
