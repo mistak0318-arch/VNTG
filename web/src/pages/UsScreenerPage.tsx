@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, signClass, type UsKwRankResult, type UsRankKind, type UsRankResult, type UsRankRow } from "../api";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
+import { MiniCandle } from "../components/MiniCandle";
 import { useTabActive } from "../tabActive";
 
 /**
@@ -177,7 +178,7 @@ function UsKwRankView({ kind, setKind }: { kind: "gap" | "kw"; setKind: (k: Kind
 
       {error && <div className="error-banner">{error}</div>}
 
-      <div className="data-table-wrap">
+      <div className="data-table-wrap scr-freeze">
         <table className="data-table usr-table">
           <thead>
             <tr>
@@ -310,54 +311,80 @@ function NaverRankView({ kind, setKind }: { kind: UsRankKind; setKind: (k: Kind)
 
       {error && <div className="error-banner">{error}</div>}
 
-      <div className="data-table-wrap">
+      {/*
+        **국내 시세분석과 같은 꼴** (2026-12-06 — 벤티지 "해외쪽 부분도 시세분석 국내 기준에 최대한 맞춰서").
+        종목명(순위 붙임) | 등락률(밑에 전일 대비·프리/애프터) | 봉 | 현재가(굵게·색) | 거래대금(굵게) | 거래량 | 회전율 | 시가총액.
+        회전율은 상장주식수가 없어 거래대금 ÷ 시가총액으로 낸다(같은 값이다 — 시총 = 주식수 × 가격).
+        머리줄은 국내처럼 틀고정(`scr-freeze`).
+      */}
+      <div className="data-table-wrap scr-freeze">
         <table className="data-table usr-table">
           <thead>
             <tr>
-              <th className="usr-no">#</th>
-              <th className="sticky-col">종목</th>
-              <th>현재가($)</th>
+              <th className="sticky-col">종목명</th>
               <th>등락률</th>
-              {showOver && <th>시간외</th>}
+              <th>봉</th>
+              <th>현재가($)</th>
               <th className={kind === "value" ? "usr-key" : ""}>거래대금</th>
               <th className={kind === "volume" ? "usr-key" : ""}>거래량</th>
+              <th>회전율</th>
               <th className={kind === "cap" ? "usr-key" : ""}>시가총액</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr
-                key={`${r.exchange}:${r.symbol}`}
-                className="clickable-row"
-                onClick={() => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate, hintPrice: r.price })}
-              >
-                <td className="usr-no">{i + 1}</td>
-                <td className="sticky-col usr-name">
-                  <b>{r.name}</b>
-                  <span>
-                    {r.symbol} · {r.exchange === "NASDAQ" ? "나스닥" : r.exchange === "NYSE" ? "뉴욕" : "아멕스"}
-                    {r.kind === "etf" ? " · ETF" : ""}
-                  </span>
-                </td>
-                <td className="num">{price(r.price)}</td>
-                <td className={`num ${signClass(r.rate ?? 0)}`}>{pct(r.rate)}</td>
-                {showOver && (
-                  <td className="num usr-over">
-                    {r.over ? (
-                      <>
-                        <small>{r.over.session === "pre" ? "프리" : "애프터"}</small> {price(r.over.price)}{" "}
-                        <em className={signClass(r.over.rate ?? 0)}>{pct(r.over.rate)}</em>
-                      </>
-                    ) : (
-                      "-"
+            {rows.map((r, i) => {
+              const rc = r.rate === null ? "" : r.rate > 0 ? "positive" : r.rate < 0 ? "negative" : "";
+              const pc = r.price !== null && r.change !== null ? r.price - r.change : null;
+              const cd =
+                r.open && r.high && r.low && r.price && pc
+                  ? { o: r.open, h: Math.max(r.high, r.price), l: Math.min(r.low, r.price), c: r.price, pc }
+                  : null;
+              const turn = r.value && r.cap ? (r.value / r.cap) * 100 : null;
+              return (
+                <tr
+                  key={`${r.exchange}:${r.symbol}`}
+                  className="clickable-row"
+                  onClick={() => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate, hintPrice: r.price })}
+                >
+                  <td className="sticky-col usr-name" title={r.nameEng || r.name}>
+                    <b>
+                      <span className="usr-rank">{i + 1}</span>
+                      {r.name}
+                    </b>
+                    <span>
+                      {r.symbol} · {r.exchange === "NASDAQ" ? "나스닥" : r.exchange === "NYSE" ? "뉴욕" : "아멕스"}
+                      {r.kind === "etf" ? " · ETF" : ""}
+                    </span>
+                  </td>
+                  <td className={`num scr-rate ${rc}`}>
+                    {pct(r.rate)}
+                    {showOver && r.over && r.over.rate !== null && (
+                      <span className={`scr-after ${r.over.rate > 0 ? "up" : r.over.rate < 0 ? "down" : ""}`}>
+                        {r.over.session === "pre" ? "프리" : "애프터"} {pct(r.over.rate)}
+                      </span>
+                    )}
+                    {r.change !== null && r.change !== 0 && (
+                      <i className={`scr-diff ${rc}`}>
+                        {r.change > 0 ? "▲" : "▼"}
+                        {Math.abs(r.change).toFixed(2)}
+                      </i>
                     )}
                   </td>
-                )}
-                <td className={`num${kind === "value" ? " usr-key" : ""}`}>{usd(r.value)}</td>
-                <td className={`num${kind === "volume" ? " usr-key" : ""}`}>{shares(r.volume)}</td>
-                <td className={`num${kind === "cap" ? " usr-key" : ""}`}>{usd(r.cap)}</td>
-              </tr>
-            ))}
+                  <td className="dcd-cell">{cd ? <MiniCandle d={cd} /> : null}</td>
+                  <td className="num">
+                    <b className={`scr-px${rc === "positive" ? " up" : rc === "negative" ? " down" : ""}`}>{price(r.price)}</b>
+                  </td>
+                  <td className={`num${kind === "value" ? " usr-key" : ""}`}>
+                    <b>{usd(r.value)}</b>
+                  </td>
+                  <td className={`num${kind === "volume" ? " usr-key" : ""}`}>{shares(r.volume)}</td>
+                  <td className={`num${turn !== null && turn >= 10 ? " positive" : ""}`}>
+                    {turn === null ? "-" : `${turn >= 10 ? Math.round(turn) : turn.toFixed(1)}%`}
+                  </td>
+                  <td className={`num pt-n${kind === "cap" ? " usr-key" : ""}`}>{usd(r.cap)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

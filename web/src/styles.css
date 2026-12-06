@@ -24927,3 +24927,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 .data-table td .scr-px { font-size: 1.08em; font-weight: 800; color: var(--text); }
 .data-table td .scr-px.up { color: var(--red); }
 .data-table td .scr-px.down { color: var(--blue); }
+/* US screener: rank number inline in the name like the domestic table (2026-12-06) */
+.usr-rank { color: var(--muted); font-weight: 500; font-size: 0.85em; margin-right: 0.35rem; }
+.usr-table .scr-px { font-size: 1.05em; }
