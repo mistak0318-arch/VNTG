@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { alCode } from "./alCode.js";
 import { dropPhantomToday } from "./candleGuard.js";
 import type { KiwoomClient } from "./kiwoomClient.js";
 
@@ -218,7 +219,7 @@ async function checkFlow(
   const maxPeriod = Math.max(...config.periods);
   const { data } = await client.request<{ stk_invsr_orgn_chart?: Row[] }>("/api/dostk/chart", "ka10060", {
     dt: todayYyyymmdd(),
-    stk_cd: code,
+    stk_cd: alCode(code),
     amt_qty_tp: "1", // 금액(백만원)
     trde_tp: "0", // 순매수
     unit_tp: "1000",

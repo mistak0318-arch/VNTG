@@ -175,7 +175,7 @@ function daysAgoYmd(days: number): string {
  */
 async function fetchFlow(client: KiwoomClient, code: string): Promise<FlowRow[]> {
   const res = await client.request<Record<string, unknown>>(CHART, "ka10060", {
-    stk_cd: code,
+    stk_cd: alCode(code), // 2026-12-06 KRX+NXT (matches detail tab / Kiwoom app)
     dt: todayYmd(),
     amt_qty_tp: "1", // 1 금액 · 2 수량
     trde_tp: "0",

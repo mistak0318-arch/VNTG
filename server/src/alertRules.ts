@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { alCode } from "./alCode.js";
 import { dropPhantomToday } from "./candleGuard.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -269,7 +270,7 @@ async function evaluateStock(
     rules.has("flowTurn")
       ? client
           .request<Record<string, unknown>>(CHART_RESOURCE, "ka10060", {
-            stk_cd: item.code,
+            stk_cd: alCode(item.code),
             dt: todayYyyymmdd(),
             amt_qty_tp: "1",
             trde_tp: "0",
