@@ -54,6 +54,8 @@ const CLOCK_LABEL: Record<ReturnType<typeof sessionAt>, string> = {
   regular: "정규장",
   after: "애프터장",
   day: "주간거래",
+  /* 23/5 (2026-12-07~) — 평일 20:00~21:00 ET 점검, 금 밤~일 밤 주말 */
+  halt: "점검·휴장",
 };
 
 /**

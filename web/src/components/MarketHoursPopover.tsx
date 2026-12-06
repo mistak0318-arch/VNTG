@@ -76,7 +76,12 @@ const US_ROWS: { name: string; et: [number, number] }[] = [
   { name: "프리마켓", et: [240, 570] },
   { name: "정규장(본장)", et: [570, 960] },
   { name: "애프터마켓", et: [960, 1200] },
-  { name: "주간거래(국내 증권사)", et: [1200, 1680] },
+  /*
+   * 23/5 (2026-12-07 월 11:00 KST~) — 주간거래가 사설 ATS(Blue Ocean)에서 **나스닥·NYSE Arca 공식 야간장**으로.
+   * 시작이 20:00 → 21:00 ET 로 밀리고 그 앞 한 시간이 점검(거래중단)이다. `usSession.ts` 의 `sessionAt` 과 같은 표.
+   */
+  { name: "점검(거래중단)", et: [1200, 1260] },
+  { name: "주간거래(공식 야간장)", et: [1260, 1680] },
 ];
 
 export function MarketHoursPopover({ onClose }: { onClose: () => void }) {
@@ -100,7 +105,7 @@ export function MarketHoursPopover({ onClose }: { onClose: () => void }) {
    * 주간거래는 국내 증권사 서비스라 **한국 요일**로 본다.
    */
   const usActive = (name: string, r: [number, number]) => {
-    if (name.startsWith("주간")) {
+    if (name.startsWith("주간") || name.startsWith("점검")) {
       const from = (r[0] + shift(edt)) % 1440;
       const to = (r[1] + shift(edt)) % 1440;
       return weekday && mins >= from && mins < to;
@@ -173,6 +178,9 @@ export function MarketHoursPopover({ onClose }: { onClose: () => void }) {
         <div className="mh-note">
           올해 서머타임: 미국 <b>{mmdd(start)} ~ {mmdd(end)}</b> — 3월 둘째 일요일에 시작, 11월 첫째 일요일에 끝.
           바뀌는 주 월요일 밤부터 한국 시각이 한 시간씩 당겨지거나(서머타임) 늦춰진다(겨울).
+          <br />
+          미국 주간거래는 <b>2026-12-07(월) 11:00</b>부터 나스닥·NYSE Arca 공식 야간장(23/5) — 점검 한 시간 뒤 열리고,
+          가격 제한폭 ±20%(지정가 중심). 주 첫 판은 한국 월요일 오전, 마지막 판은 금요일 오후.
           <br />
           국내는 키움 공지 시간표(2026-09-14 개편) 기준. 휴장일은 따로 안 가린다.
         </div>

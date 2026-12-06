@@ -134,22 +134,40 @@ export interface SideQuote {
  *   09:30~16:00 ET  정규장      (한국 22:30~05:00) — 괄호를 안 쓴다
  *   16:00~20:00 ET  애프터장    (한국 05:00~09:00)
  *   20:00~04:00 ET  주간거래    (한국 09:00~17:00) — 오버나이트 세션
+ *   ⚠️ 2026-12-07 부터 23/5 — 20:00~21:00 점검, 주간거래는 21:00~04:00 (아래 `sessionAt` 머리말)
  *
  * ⚠️ 한투 REST 는 **어느 세션인지 말해 주지 않는다.** 「애프터·프리마켓·세션」으로
  * 100개 필드를 훑어 0건이었다(장구분은 키움 실시간 `FE` 의 `290` 에만 있다).
  * 그래서 시계로 셀 수밖에 없고, **그 계산이 맞아야 한다.**
  */
-export type UsSession = "pre" | "regular" | "after" | "day";
+export type UsSession = "pre" | "regular" | "after" | "day" | "halt";
 
+/*
+ * ## 23/5 (2026-12-07 월 11:00 KST 부터 — 벤티지가 보낸 「미국 주식 23/5 거래 시간표」)
+ *
+ * 주간거래가 사설 ATS(Blue Ocean 데이마켓)에서 **나스닥·NYSE Arca 공식 야간장**으로 바뀌었다.
+ * 시작이 한 시간 밀리고 **점검 한 시간**이 생겼다. 동부시각(ET)으로는 서머타임과 상관없이 같다:
+ *
+ *   16:00~20:00 ET  애프터장           (한국 06:00~10:00, 서머타임이면 05:00~09:00)
+ *   20:00~21:00 ET  **점검·거래중단**  (한국 10:00~11:00) — 새로 생김. 아무 판도 안 돈다
+ *   21:00~04:00 ET  주간거래(야간장)   (한국 11:00~18:00) — 예전엔 20:00 시작
+ *   04:00~09:30 ET  프리장             (한국 18:00~23:30)
+ *
+ * 주간거래는 **일요일 21:00 ET**(한국 월요일 11:00)에 처음 열리고 금요일 04:00 ET 에 마지막으로 닫힌다.
+ * 금요일 애프터(20:00 ET) 뒤 ~ 일요일 21:00 ET 는 쉰다 → `halt`(직전 애프터 값을 그렇다고 적는다).
+ */
 /** 지금 어느 판인가 — 관심종목 표가 소켓 틱을 앞자리에 넣을지 괄호에 넣을지 이걸로 가른다 (2026-09-09) */
 export function sessionAt(now = new Date()): UsSession {
   const { day, mins } = etNow(now);
-  // 주말엔 어느 세션도 안 돈다. 화면에는 「직전」 값이 남으므로 주간거래 자리로 본다
-  if (day === 0 || day === 6) return "day";
-  if (mins >= 4 * 60 && mins < 9 * 60 + 30) return "pre";
-  if (mins >= 9 * 60 + 30 && mins < 16 * 60) return "regular";
-  if (mins >= 16 * 60 && mins < 20 * 60) return "after";
-  return "day";
+  const weekday = day >= 1 && day <= 5;
+  if (weekday && mins >= 4 * 60 && mins < 9 * 60 + 30) return "pre";
+  if (weekday && mins >= 9 * 60 + 30 && mins < 16 * 60) return "regular";
+  if (weekday && mins >= 16 * 60 && mins < 20 * 60) return "after";
+  /* 주간거래: 일~목 21:00~24:00 · 월~금 00:00~04:00 */
+  if (day >= 0 && day <= 4 && mins >= 21 * 60) return "day";
+  if (weekday && mins < 4 * 60) return "day";
+  /* 평일 20:00~21:00 점검 · 금 20:00 ~ 일 21:00 주말 */
+  return "halt";
 }
 
 export function sideQuote(row: SessionQuote, now = new Date()): SideQuote | null {
@@ -157,6 +175,16 @@ export function sideQuote(row: SessionQuote, now = new Date()): SideQuote | null
 
   // 정규장이 열려 있으면 괄호를 띄우지 않는다 — 가격이 두 개면 어느 쪽이 지금 값인지 헷갈린다
   if (session === "regular") return null;
+
+  /*
+   * 점검(20:00~21:00 ET)·주말 — 아무 판도 안 돈다. 주간거래 칸에 있는 건 **지난 판**의 잔값이라
+   * 지금 값처럼 보여주면 거짓말이다(23/5 전엔 이 한 시간도 주간거래였다). 마지막 애프터를 그렇다고 적는다.
+   */
+  if (session === "halt") {
+    return row.afterPrice !== null
+      ? { label: "직전 애프터장", price: row.afterPrice, changeRate: row.afterChangeRate }
+      : null;
+  }
 
   /*
    * 주간거래는 **거래가 실제로 있을 때만.**
