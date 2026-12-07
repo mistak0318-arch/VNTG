@@ -97,12 +97,15 @@ export function TreemapGrid({
   sizeBy,
   theme,
   compress = true,
+  fmtWeight,
 }: {
   tiles: MapTile[];
   sizeBy: SizeMode;
   theme: ThemeName;
   /** 크기 차이를 눌러 그릴지. 끄면 넓이가 값에 정비례한다(작은 것은 안 보인다) */
   compress?: boolean;
+  /** 툴팁 금액 글씨 — 기본은 억원. 해외 MAP 은 달러라 따로 준다 (2026-12-07) */
+  fmtWeight?: (v: number) => string;
 }) {
   /*
    * 상자를 **실제로 재서** 몇 개를 그릴지 정한다 (2026-08-31).
@@ -270,7 +273,7 @@ export function TreemapGrid({
             onClick={r.data.onClick}
             title={`${r.data.title ?? r.data.name} · ${fmtPct(r.data.changeRate)} · ${
               sizeBy === "cap" ? "시총" : "거래대금"
-            } ${money(weightOf(r.data))}`}
+            } ${(fmtWeight ?? money)(rawOf(r.data))}`}
           >
             {showName && (
               <span className={`map-tree-name${wrapName ? " wrap" : ""}`}>{r.data.name}</span>

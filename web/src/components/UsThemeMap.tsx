@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, signClass, type UsEtfHoldings } from "../api";
 import { useAppearance } from "../useAppearance";
 import { ETF_META } from "../usEtfMeta";
-import { TreemapGrid, type MapTile } from "./TreemapGrid";
+import { SizeByPicker, TreemapGrid, type MapTile, type SizeMode } from "./TreemapGrid";
 import { YahooChartSheet, type ChartTarget } from "./overview/YahooChartSheet";
 import { useTabActive } from "../tabActive";
 
@@ -42,7 +42,38 @@ export function UsThemeMap() {
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [chart, setChart] = useState<ChartTarget | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  /*
+   * **보기 둘** (2026-12-07 — 벤티지: "국내맵 처럼 … 등락률로도 정렬하고 히트맵 형식으로도 보고").
+   *   heat  히트맵 — 크기 = 20일 평균 거래대금(국내 MAP 의 「거래대금」과 같은 뜻), 색 = 등락률
+   *   rate  등락률순 — 같은 크기의 칸을 오른 순으로 (다시 누르면 내린 순)
+   * 고른 것은 이 기기에 남는다.
+   */
+  const [view, setViewRaw] = useState<"heat" | "rate">(() => (localStorage.getItem("vntg.usmap.view") === "rate" ? "rate" : "heat"));
+  const setView = (v: "heat" | "rate") => {
+    setViewRaw(v);
+    try {
+      localStorage.setItem("vntg.usmap.view", v);
+    } catch {
+      /* 이번엔 바뀐다 */
+    }
+  };
+  const [rateDesc, setRateDesc] = useState(true);
+  const [sizeBy, setSizeBy] = useState<SizeMode>("value");
+  const [compress, setCompress] = useState(true);
+  const [sizes, setSizes] = useState<Record<string, number | null>>({});
+  useEffect(() => {
+    const need = [...THEMES, ...SECTORS].filter((s) => !(s in sizes));
+    if (need.length === 0) return;
+    let alive = true;
+    void api
+      .usThemeSizes(need)
+      .then((r) => alive && setSizes((o) => ({ ...o, ...r.sizes })))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* 구성종목 — 처음 한 번, 여섯 개씩 (서버는 하루 캐시) */
   useEffect(() => {
@@ -117,11 +148,12 @@ export function UsThemeMap() {
       key: s,
       name: meta?.ko ?? s,
       changeRate: q?.changeRate ?? 0,
+      /* 달러 → 억원 어림이 아니라 그냥 「상대 크기」다. TreemapGrid 는 비율만 쓴다 */
+      tradeValue: sizes[s] ?? null,
       sub: hs.length > 0 ? `${s} ▲${up}/▼${dn}` : s,
       title: meta ? `${s} — ${meta.why}` : s,
       onClick: () => {
-        setOpen((o) => (o === s ? null : s));
-        setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+        setOpen(s);
       },
     };
   });
@@ -157,23 +189,64 @@ export function UsThemeMap() {
           ))}
         </div>
       )}
-      <TreemapGrid tiles={tiles} sizeBy="flat" theme={theme} />
-      <div ref={panelRef}>
-        {open && (
-          <div className="ustm-panel">
-            <div className="ustm-panel-h">
-              <b>{openMeta?.ko ?? open}</b> <span className="pt-n">{open}</span>{" "}
-              {quotes[open]?.changeRate != null && (
-                <b className={signClass(quotes[open].changeRate)}>
-                  {quotes[open].changeRate! > 0 ? "+" : ""}
-                  {quotes[open].changeRate!.toFixed(2)}%
-                </b>
-              )}
+      <div className="filter-row ustm-view">
+        <button type="button" className={`filter-btn${view === "heat" ? " active" : ""}`} onClick={() => setView("heat")}>
+          히트맵
+        </button>
+        <button
+          type="button"
+          className={`filter-btn${view === "rate" ? " active" : ""}`}
+          onClick={() => (view === "rate" ? setRateDesc((d) => !d) : setView("rate"))}
+          title="다시 누르면 순서가 뒤집힙니다"
+        >
+          등락률순 {view === "rate" ? (rateDesc ? "▼" : "▲") : ""}
+        </button>
+        {view === "heat" && (
+          <SizeByPicker value={sizeBy} onChange={setSizeBy} hasCap={false} hasValue={Object.values(sizes).some((v) => v != null)} compress={compress} onCompress={setCompress} />
+        )}
+      </div>
+      {view === "heat" ? (
+        <TreemapGrid
+          tiles={tiles}
+          sizeBy={sizeBy}
+          theme={theme}
+          compress={compress}
+          fmtWeight={(v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : `$${Math.round(v / 1e6)}M`) + " (20일 평균)"}
+        />
+      ) : (
+        <TreemapGrid
+          tiles={[...tiles].sort((a, b) => (rateDesc ? b.changeRate - a.changeRate : a.changeRate - b.changeRate))}
+          sizeBy="flat"
+          theme={theme}
+        />
+      )}
+      {/*
+        구성종목은 **팝업**으로 (2026-12-07 — 벤티지: "누르면 팝업으로 떠야지 국내처럼. 지금은 밑에 뜨네").
+        국내 MAP 의 ConstituentSheet 와 같은 overlay·sheet 껍질. 시트는 포털로 — .sheet 를 가두는 조상이 있다.
+      */}
+      {open &&
+        createPortal(
+          <div className="overlay" onClick={() => setOpen(null)}>
+          <div className="sheet ustm-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <h2>
+                {openMeta?.ko ?? open}
+                <span className="sheet-sub">
+                  {open}{" "}
+                  {quotes[open]?.changeRate != null && (
+                    <b className={signClass(quotes[open].changeRate)}>
+                      {quotes[open].changeRate! > 0 ? "+" : ""}
+                      {quotes[open].changeRate!.toFixed(2)}%
+                    </b>
+                  )}{" "}
+                  구성종목
+                </span>
+              </h2>
               <button type="button" className="filter-btn ustm-etf" onClick={() => setChart({ kind: "usStock", symbol: open, label: openMeta?.ko ?? open, etf: true })}>
                 ETF 상세
               </button>
-              <button type="button" className="filter-btn" onClick={() => setOpen(null)}>
-                닫기
+              <button className="close-btn" onClick={() => setOpen(null)}>
+                ✕
               </button>
             </div>
             {openMeta && <div className="table-note">{openMeta.why}</div>}
@@ -212,12 +285,13 @@ export function UsThemeMap() {
               </table>
             )}
           </div>
+          </div>,
+          document.body,
         )}
-      </div>
       <div className="table-note">
         미국엔 「테마 → 종목」 분류표가 없어 <b>테마 ETF 하나를 테마 하나</b>로 묶었습니다. 타일 색은 그 ETF 의 오늘
         등락률, ▲/▼ 는 구성종목 상위 10 중 오른·내린 수입니다. 시세는 야후(미국 정규장 기준), 구성종목은 하루에 한 번
-        받습니다. 칸을 누르면 아래에 구성종목이 펼쳐집니다.
+        받습니다. 칸을 누르면 구성종목이 팝업으로 뜹니다.
       </div>
       {chart && createPortal(<YahooChartSheet target={chart} onClose={() => setChart(null)} />, document.body)}
     </div>

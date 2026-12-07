@@ -1640,6 +1640,39 @@ export function createMarketRouter(client: KiwoomClient): Router {
   });
 
   /*
+   * **미국 테마 MAP 의 타일 크기** (2026-12-07 — 벤티지: "국내맵 처럼 … 히트맵 형식으로도 보고").
+   * 크기 = 최근 20거래일 **평균 거래대금(달러)**. 야후 일봉(1mo)의 종가×거래량 — crumb 가 필요 없다.
+   * 오늘 하루 값으로 하면 미국 장 전엔 0 이라 지도가 흔들리므로 20일 평균을 쓴다. 6시간 캐시, 여섯 개씩.
+   */
+  const usSizeCache = new Map<string, { at: number; dv20: number | null }>();
+  router.get("/us-theme-sizes", async (req, res, next) => {
+    try {
+      const syms = String(req.query.symbols ?? "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(s))
+        .slice(0, 80);
+      const need = syms.filter((s) => {
+        const h = usSizeCache.get(s);
+        return !h || Date.now() - h.at > 6 * 3600_000;
+      });
+      for (let i = 0; i < need.length; i += 6) {
+        await Promise.all(
+          need.slice(i, i + 6).map(async (s) => {
+            const c = await yahooChart(s, "1mo").catch(() => null);
+            const bars = (c?.candles ?? []).filter((b) => b.close > 0 && b.volume > 0).slice(-20);
+            const dv20 = bars.length > 0 ? bars.reduce((a, b) => a + b.close * b.volume, 0) / bars.length : null;
+            usSizeCache.set(s, { at: Date.now(), dv20 });
+          }),
+        );
+      }
+      res.json({ sizes: Object.fromEntries(syms.map((s) => [s, usSizeCache.get(s)?.dv20 ?? null])) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /*
    * 미국 ETF 구성종목 — 섹터 MAP 타일을 눌렀을 때 「무엇이 들었나」 (2026-08-27).
    * 「소프트웨어 +6%」만 봐서는 무엇이 밀어 올렸는지를 모른다. 하루 캐시다.
    */

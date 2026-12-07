@@ -24999,9 +24999,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 미국 테마 MAP — 시세분석(해외) (2026-12-07) */
 .ustm-lead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.8rem; color: var(--muted); margin: 4px 0 8px; }
 .ustm-lead-btn { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; }
-.ustm-panel { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
-.ustm-panel-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.95rem; }
-.ustm-panel-h .ustm-etf { margin-left: auto; }
+.ustm-panel .sheet-header .ustm-etf { margin-left: auto; }
 .ustm-table { width: 100%; }
 .ustm-table th:nth-child(1) { width: 46%; }
 .ustm-table td.sticky-col { max-width: none; }

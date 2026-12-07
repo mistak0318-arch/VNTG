@@ -2002,6 +2002,9 @@ export const api = {
   /** 어젯밤 크게 움직인 미국 업종 → 붙은 국내 테마와 오늘 등락 (2026-09-15) */
   themeBridgeOvernight: () => getJson<{ usAt: string; rows: OvernightBridgeRow[] }>("/api/market/theme-bridge/overnight"),
   /** 미국 ETF 구성종목 — 섹터 MAP 타일을 눌렀을 때. 하루 캐시라 여닫아도 조회가 안 는다 */
+  /** 미국 테마 MAP 타일 크기 — 20일 평균 거래대금(달러). 6시간 캐시 (2026-12-07) */
+  usThemeSizes: (symbols: string[]) =>
+    getJson<{ sizes: Record<string, number | null> }>(`/api/market/us-theme-sizes?symbols=${encodeURIComponent(symbols.join(","))}`),
   usEtfHoldings: (symbol: string) =>
     getJson<UsEtfHoldings>(`/api/market/us-etf-holdings?symbol=${encodeURIComponent(symbol)}`),
   /** 섹터 ETF 한 장 — 타일을 눌러 「이 섹터」 탭을 열었을 때만 (2026-11-30) */
