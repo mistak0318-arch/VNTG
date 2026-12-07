@@ -650,6 +650,19 @@ export function ScreenerPage({
     SCREENER_TABS.map((t) => t.key),
   );
 
+  /*
+   * **TAB_FOLD — 앞 여섯만 펼친다** (2026-12-07 — 벤티지: "서브 메뉴들이 엄청 많잖아 … 위에가 커버리니까
+   * 밑에가 좀 그렇거든. 자주 쓰는 6개 정도만 남기고 나머지는 더보기"). 탭이 열일곱이라 태블릿에서
+   * 네 줄을 먹었다. 「자주 쓰는」은 사람이 정한 순서의 앞 여섯이다 — 순서는 이미 서버에 저장되는
+   * 「탭 순서·구성」이 정하므로 따로 고르는 칸을 두지 않는다.
+   */
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const TAB_FOLD = 6;
+  const liveTabs = SCREENER_TABS.filter((t) => !hideSet.has(t.key)).sort(
+    (a, b) => tabOrder.orderOf(a.key) - tabOrder.orderOf(b.key),
+  );
+  const frontTabs = new Set(liveTabs.slice(0, TAB_FOLD).map((t) => t.key));
+  const foldCount = Math.max(0, liveTabs.length - TAB_FOLD);
   /** 지금 그릴 명세 — 탭이 rank 면 탭 것, 「그 밖에」면 트리에서 고른 것 */
   const current = SCREENER_TABS.find((t) => t.key === tab);
   /* 폰 — 본문 좌우 스와이프로 이웃 탭 (2026-08-28) */
@@ -1348,12 +1361,20 @@ export function ScreenerPage({
           const off = hideSet.has(t.key);
           /* 숨긴 탭은 평소엔 아예 없다. 편집 중에만 흐리게 보여 줘야 되살릴 수 있다 */
           if (off && !editTabs) return null;
+          /* 앞 여섯만 (아래 TAB_FOLD 머리말). 지금 보는 탭은 뒤에 있어도 늘 보인다 */
+          if (!editTabs && !tabsOpen && t.key !== tab && !frontTabs.has(t.key)) return null;
           return (
           <button
             key={t.key}
             className={`filter-btn ${tab === t.key ? "active" : ""}${off ? " tab-off" : ""}${tabOrder.drag.cls(t.key)}`}
             style={{ order: tabOrder.orderOf(t.key) }}
-            onClick={() => (editTabs ? toggleHidden(t.key) : setTab(t.key))}
+            onClick={() => {
+              if (editTabs) toggleHidden(t.key);
+              else {
+                setTab(t.key);
+                setTabsOpen(false);
+              }
+            }}
             title={editTabs ? (off ? "눌러서 다시 보이기" : "눌러서 숨기기") : undefined}
             {...tabOrder.drag.props(t.key)}
           >
@@ -1388,6 +1409,16 @@ export function ScreenerPage({
           </button>
           );
         })}
+        {!editTabs && foldCount > 0 && (
+          <button
+            className={`filter-btn scr-tabs-more${tabsOpen ? " active" : ""}`}
+            style={{ order: 996 }}
+            onClick={() => setTabsOpen((v) => !v)}
+            title="자주 쓰는 여섯 말고 나머지 조회 — 순서는 「탭 순서·구성」에서 바꿉니다"
+          >
+            {tabsOpen ? "접기 ▴" : `더보기 ▾ ${foldCount}`}
+          </button>
+        )}
         {/* 뉴스·텔레 며칠 안 — 시세분석·현미경의 모든 표에 한 값 (2026-09-10) */}
         <span className="scr-pc-only" style={{ order: 997, display: "inline-flex" }}>
           <BuzzDaysButtons />
@@ -1396,14 +1427,20 @@ export function ScreenerPage({
         <span className="scr-pc-only" style={{ order: 998, display: "inline-flex" }}>
           <TableFontButtons font={font} />
         </span>
+        {/* 더보기를 펼쳤을 때·편집 중에만 — 앞 여섯을 고르는 길이 여기다 (2026-12-07) */}
+        {(tabsOpen || editTabs) && (
         <button
-          className={`filter-btn dt-edit scr-pc-only${editTabs ? " active" : ""}`}
+          className={`filter-btn dt-edit${editTabs ? " active" : ""}`}
           style={{ order: 999 }}
-          onClick={() => setEditTabs((v) => !v)}
+          onClick={() => {
+            setEditTabs((v) => !v);
+            setTabsOpen(false);
+          }}
           title="자주 보는 조회를 앞으로 옮기고, 안 쓰는 것은 숨깁니다"
         >
           {editTabs ? "끝" : "탭 순서·구성"}
         </button>
+        )}
       </div>
       {editTabs && (
         <div className="table-note">
