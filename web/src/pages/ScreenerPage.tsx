@@ -376,13 +376,15 @@ export const SCREENER_TABS = [
  * 몇프로 등락중인지 작은 글씨로"). 서버가 정규장 뒤에만 `regClose` 를 싣는다(afterPct.ts) — 장중엔 없다.
  * 실시간 가격이 오면 그것으로 다시 낸다. 0.00% 도 보인다(시간외에 안 움직였다는 것도 정보다).
  */
-function AfterPct({ reg, px }: { reg: unknown; px: number }) {
+function AfterPct({ reg, px, etf }: { reg: unknown; px: number; etf?: boolean }) {
   const r = Number(reg);
+  /* 2026-12-07 벤티지: 프리장(08~09시)엔 필요 없다 · ETF 는 애프터가 없다 */
+  if (etf || krPhase() === "pre") return null;
   if (!(r > 0) || !(px > 0)) return null;
   const v = (px / r) * 100 - 100;
   return (
-    <span className={`scr-after ${v > 0 ? "up" : v < 0 ? "down" : ""}`} title={`시간외 — 정규장 종가 ${r.toLocaleString("ko-KR")} 대비`}>
-      시간외 {v > 0 ? "+" : ""}
+    <span className={`scr-after ${v > 0 ? "up" : v < 0 ? "down" : ""}`} title={`애프터 — 정규장 종가 ${r.toLocaleString("ko-KR")} 대비`}>
+      애프터 {v > 0 ? "+" : ""}
       {v.toFixed(2)}%
     </span>
   );
@@ -1254,7 +1256,8 @@ export function ScreenerPage({
    * 벤티지: "8시 지나서 장 마감했으면 NXT 장마감 시세를 보여줘야지 왜 KRX 장마감
    * 시세로 바뀌지?" — 말과 코드가 정반대였던 것이다.
    */
-  const showNxtSub = !krxRegularSession();
+  /* 프리장(08~09시)엔 이 줄을 안 쓴다 (2026-12-07 — 벤티지: "프리장은 뭐 필요 없을 것 같거든") */
+  const showNxtSub = !krxRegularSession() && krPhase() !== "pre";
   /*
    * 그 줄의 이름 (2026-09-15). 서버가 싣는 값은 **통합 최종가**다. 9/13 까지 저녁의 통합은 곧 NXT 였지만
    * 9/14 부터 16:00~20:00 은 KRX 애프터도 같이 돌아 **두 시장 중 마지막 체결**이 된다 — 「NXT」라고
@@ -2236,7 +2239,7 @@ export function ScreenerPage({
                               {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
-                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={px} />
+                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={px} etf={!!r.etf} />
                               </div>
                               {/* 둘째 줄 = 거래대금 · 전일 대비 (2026-12-04 — 벤티지: "3줄이니깐 … 높이 좀 줄일래?
                                   거래대금을 다른데에 표시해봐"). 오른쪽은 현재가·대비 두 줄로 끝난다.
@@ -2787,7 +2790,7 @@ export function ScreenerPage({
                                 <b className={`scr-px${(() => { const rt = rateOf(r); return rt == null || rt === 0 ? "" : rt > 0 ? " up" : " down"; })()}`}>
                                   {lv ? fmtNum(lv.price) : v.text}
                                 </b>
-                                {showNxtSub && r.nxtPrice != null && !lv && (
+                                {showNxtSub && r.nxtPrice != null && !lv && !r.etf && (
                                   <i className="scr-split" title={subTitle}>
                                     {subLabel} {fmtNum(r.nxtPrice)}
                                   </i>
@@ -2813,7 +2816,6 @@ export function ScreenerPage({
                             return (
                               <td key={c.key} className={`num scr-rate ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
-                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={lv?.price ?? Math.abs(Number(r.cur_prc))} />
                                 {diff !== null && diff !== 0 && (
                                   <i className={`scr-diff ${rc}`} title="전일 대비 (현재가와 등락률로 낸 값 — 호가 단위에 맞춤)">
                                     {diff > 0 ? "▲" : "▼"}
@@ -2834,7 +2836,9 @@ export function ScreenerPage({
                                   둘 다 와 있으므로 조회도 안 는다. 안 움직였으면 0.00% 가
                                   뜨는데, 그것도 **정보**다(「애프터에 아무 일 없었다」).
                                 */}
-                                {showNxtSub && r.nxtPrice != null && lv?.rate == null && (() => {
+                                {/* 애프터 줄은 하나만 (2026-12-07 — 벤티지: "애프터까지 세 줄이 되냐? … 정규장 마감하고 애프터 등락률만").
+                                    「시간외」(AfterPct)와 이 줄이 같은 것을 두 값으로 적고 있었다. 실시간 가격이 있으면 그 값으로 낸다. ETF 는 애프터가 없다 */}
+                                {showNxtSub && !r.etf && (r.nxtPrice != null || lv?.price != null) && (() => {
                                   /*
                                    * ⚠️ **분모는 `cur_prc` 가 아니라 정규장 종가다** (2026-10-16 고침).
                                    *
@@ -2845,9 +2849,9 @@ export function ScreenerPage({
                                    * 이제 서버가 15:40 에 찍은 **정규장 종가**(`regClose`)를 같이 준다.
                                    */
                                   const reg = Math.abs(Number(r.regClose));
-                                  const after = Math.abs(Number(r.nxtPrice));
-                                  /* 기준이 없으면(프리 등) 예전처럼 전일 대비로 — 지어내지 않는다 */
-                                  const pct = reg > 0 && after > 0 ? ((after - reg) / reg) * 100 : r.nxtRate != null ? Number(r.nxtRate) : null;
+                                  const after = Math.abs(Number(lv?.price ?? r.nxtPrice));
+                                  /* 기준이 없으면 예전처럼 전일 대비로 — 지어내지 않는다 (실시간뿐이면 안 적는다) */
+                                  const pct = reg > 0 && after > 0 ? ((after - reg) / reg) * 100 : r.nxtRate != null && lv?.price == null ? Number(r.nxtRate) : null;
                                   if (pct === null || !Number.isFinite(pct)) return null;
                                   const basis = reg > 0 && after > 0 ? "정규장 종가 대비" : "전일 대비";
                                   return (
