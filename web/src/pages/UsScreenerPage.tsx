@@ -4,6 +4,7 @@ import { api, signClass, type UsKwRankResult, type UsRankKind, type UsRankResult
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { MiniCandle } from "../components/MiniCandle";
 import { useTabActive } from "../tabActive";
+import { UsThemeMap } from "../components/UsThemeMap";
 
 /**
  * **시세분석(해외)** — 미국 순위판 (2026-09-16).
@@ -16,7 +17,7 @@ import { useTabActive } from "../tabActive";
  *
  * 국내판의 「실시간 조회순위」는 미국판 자료가 없어 **거래량 순위**로 대신한다(usRank.ts 머리 주석).
  */
-type Kind = UsRankKind | "gap" | "kw";
+type Kind = UsRankKind | "gap" | "kw" | "map";
 const KINDS: { key: Kind; label: string }[] = [
   /* 인기 = 네이버 사용자가 많이 본 종목. 국내 「실시간 조회순위」 자리 (2026-09-16) */
   { key: "popular", label: "인기" },
@@ -28,6 +29,8 @@ const KINDS: { key: Kind; label: string }[] = [
   /* 키움 순위 (2026-12-06) — 12/07 부터 공식 야간장이 된 주간거래의 괴리율 · 키움 고객 매매 상위 */
   { key: "gap", label: "주간거래 괴리" },
   { key: "kw", label: "키움 고객" },
+  /* 테마 MAP (2026-12-07 — 벤티지: "시세분석 해외쪽에 테마맵처럼") — 테마 ETF 하나 = 테마 하나 */
+  { key: "map", label: "테마 MAP" },
 ];
 const EXS: { key: "all" | "NASDAQ" | "NYSE" | "AMEX"; label: string }[] = [
   { key: "all", label: "전체" },
@@ -66,6 +69,13 @@ const STATUS: Record<string, string> = {
 
 export function UsScreenerPage() {
   const [kind, setKind] = useState<Kind>("value");
+  if (kind === "map")
+    return (
+      <div className="usr">
+        {kwTabs(kind, setKind)}
+        <UsThemeMap />
+      </div>
+    );
   if (kind === "gap" || kind === "kw") return <UsKwRankView kind={kind} setKind={setKind} />;
   return <NaverRankView kind={kind} setKind={setKind} />;
 }
