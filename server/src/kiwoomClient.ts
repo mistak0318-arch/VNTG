@@ -311,8 +311,30 @@ export class KiwoomClient {
         });
       } catch (e) {
         const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-        void recordApiCall("kiwoom", apiId, "failed", undefined, timedOut ? "20초 응답 없음" : String(e));
-        throw new Error(timedOut ? `키움이 20초 안에 응답하지 않았다 (${apiId})` : `키움 연결 실패 (${apiId}): ${e instanceof Error ? e.message : String(e)}`);
+        /*
+         * undici 의 「fetch failed」는 껍데기다 — 진짜 이유(ECONNRESET·UND_ERR_SOCKET·ENOTFOUND …)는
+         * e.cause 에 있다. 여태 버려서 로그로 원인을 못 가렸다 (2026-12-08).
+         */
+        const cause = (e as { cause?: { code?: string; message?: string } })?.cause;
+        const why = cause?.code ?? cause?.message ?? "";
+        /*
+         * **연결 단계 실패는 조회 TR 에 한해 짧게 두 번 다시** (2026-12-08 — 벤티지: "자꾸 에러뜨네").
+         * 아침 장전에 ka10095·ka20006·ka10032 가 한꺼번에 「fetch failed」로 떨어졌다. 키움이 묵은
+         * keep-alive 연결을 끊어 놓으면 그 첫 요청이 이렇게 죽는다 — 새 연결로 다시 보내면 대개 산다.
+         * 조회는 몇 번 보내도 같다. 주문(kt…)은 실제로 접수됐을 수 있어 절대 다시 안 보낸다.
+         * 시한 초과(20초)도 다시 안 한다 — 화면이 40초를 더 기다리게 된다.
+         */
+        if (!timedOut && attempt < 2 && !/^kt/.test(apiId)) {
+          void recordApiCall("kiwoom", apiId, "failed", undefined, `연결 실패 → 재시도 ${attempt + 1} ${why}`);
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          continue;
+        }
+        void recordApiCall("kiwoom", apiId, "failed", undefined, timedOut ? "20초 응답 없음" : `${String(e)} ${why}`);
+        throw new Error(
+          timedOut
+            ? `키움이 20초 안에 응답하지 않았다 (${apiId})`
+            : `키움 연결 실패 (${apiId}): ${e instanceof Error ? e.message : String(e)}${why ? ` (${why})` : ""}`,
+        );
       }
 
       /*
