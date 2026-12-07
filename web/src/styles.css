@@ -24316,6 +24316,15 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-wg-lab { font-size: 0.72rem; color: var(--muted); flex: none; }
 /* `.group-select` 기본 110px 로는 「슈퍼신호등+교차 (5)」가 잘린다 */
 .scr-wg-sel { max-width: none; min-width: 11rem; padding: 4px 8px; font-size: 0.82rem; }
+/*
+ * 펼치기·쪽 단추가 붙자 한 줄(nowrap)에 다 못 들어가 고르개가 세로로 부풀고 「접기」·「1쪽」이
+ * 글자 하나씩 세로로 섰다 (2026-12-08 — 벤티지 폰 화면). 넘치면 다음 줄로 보내고, 단추·안내는 접지 않는다.
+ */
+.scr-wg { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+.scr-wg-sel { flex: 1 1 11rem; max-width: 20rem; height: auto; align-self: center; }
+.scr-wg .filter-btn { white-space: nowrap; flex: none; }
+.scr-wg .scr-etf-pages { flex-wrap: nowrap; }
+.scr-wg .scr-etf-pages .pt-n { white-space: nowrap; }
 
 /* ======================================================================
    화제 솎기 띠 (2026-12-02) — 미니PC 클로드가 고른 것
