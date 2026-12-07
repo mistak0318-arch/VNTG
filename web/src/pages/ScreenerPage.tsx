@@ -26,6 +26,7 @@ import { useViNow, useViToday } from "../useViNow";
 import { ViMark, ViTodayMark } from "../components/ViMark";
 import { fid, krxOverlayLive, krxRegularSession, useRealtime } from "../useRealtime";
 import { afterMarketEra, krPhase } from "../marketSession";
+import { etfOpenGroups, setEtfOpenGroup } from "../components/EtfExpandView";
 import { SignalCell, useSignalColumn } from "../components/SignalColumn";
 import { BuzzDaysButtons, useBuzz } from "../components/BuzzBadge";
 import { TableFontButtons, useTableFont } from "../components/TableFont";
@@ -768,16 +769,12 @@ export function ScreenerPage({
    * ETF 와 구성종목 코드를 한 자루에 담아 넘기면 봉·흐름·시간외·실시간이 다른 탭과 똑같이 붙는다.
    * 이름에 ETF 가 든 그룹에서만 단추가 나온다. 켠 상태는 이 기기에 남는다.
    */
-  const etfGroup = rankKey === "watch" && /etf/i.test(wGroupEff);
-  const [etfOpen, setEtfOpenRaw] = useState<boolean>(() => localStorage.getItem("vntg.scr.etfOpen") === "1");
-  const setEtfOpen = (v: boolean) => {
-    setEtfOpenRaw(v);
-    try {
-      localStorage.setItem("vntg.scr.etfOpen", v ? "1" : "0");
-    } catch {
-      /* 저장 못 해도 이번엔 바뀐다 */
-    }
-  };
+  /* 어느 그룹에서든 (2026-12-07 — 벤티지: "시세 분석 메뉴에서도 똑같은 로직으로"). 서버가 그룹 안 ETF 만 골라 준다.
+     켠 상태는 그룹마다, 관심종목 화면과 같은 자루(`etfOpenGroups`) */
+  const etfGroup = rankKey === "watch" && !!wGroupEff;
+  const [etfOpenSet, setEtfOpenSet] = useState<Set<string>>(() => etfOpenGroups());
+  const etfOpen = etfOpenSet.has(wGroupEff);
+  const setEtfOpen = (v: boolean) => setEtfOpenSet(new Set(setEtfOpenGroup(wGroupEff, v)));
   const etfOn = etfGroup && etfOpen;
   const [etfX, setEtfX] = useState<EtfExpand | null>(null);
   const [etfErr, setEtfErr] = useState<string | null>(null);

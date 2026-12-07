@@ -18,7 +18,7 @@ import { SortableTh, useSortableTable } from "../useSortableTable";
 import { useDragOrder } from "../useDragOrder";
 import { fid, krxOverlayLive, useRealtime } from "../useRealtime";
 import { useWatchedCodes } from "../useWatchedCodes";
-import { EtfExpandView } from "../components/EtfExpandView";
+import { EtfExpandView, etfOpenGroups, setEtfOpenGroup } from "../components/EtfExpandView";
 
 function fmtPct(v: number | null): string {
   if (v === null || !Number.isFinite(v)) return "-";
@@ -118,14 +118,11 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    * 두 군데서 관리하게 만들 이유가 없다. 그 그룹을 볼 때만 단추가 나오고, 켜면 표 대신
    * 키움식 「노란 띠 + 편입종목」으로 그린다. 켠 상태는 이 기기에 남는다.
    */
-  const [etfExpand, setEtfExpand] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("vntg.watch.etfExpand") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const canExpand = activeGroup === "ETF";
+  /* 어느 그룹에서든 (2026-12-07). 켠 상태는 그룹마다 — `etfOpenGroups` 머리말 */
+  const [etfOpenSet, setEtfOpenSet] = useState<Set<string>>(() => etfOpenGroups());
+  const etfExpand = etfOpenSet.has(activeGroup);
+  const setEtfExpand = (v: boolean) => setEtfOpenSet(new Set(setEtfOpenGroup(activeGroup, v)));
+  const canExpand = activeGroup !== ALL;
   const expanding = canExpand && etfExpand;
   /**
    * **펼치기 단추 — 한 벌을 두 자리가 쓴다.**
@@ -175,13 +172,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
           : "담긴 ETF 마다 편입 종목(상위 10)을 아래에 펼칩니다 — 키움 관심종목과 같은 모양"
       }
       onClick={() => {
-        const next = !etfExpand;
-        setEtfExpand(next);
-        try {
-          localStorage.setItem("vntg.watch.etfExpand", next ? "1" : "0");
-        } catch {
-          /* 못 적어도 이번 화면에서는 그대로 본다 */
-        }
+        setEtfExpand(!etfExpand);
       }}
     >
       {etfExpand ? "⌃ 목록으로" : "⌄ 펼치기"}
@@ -1224,7 +1215,7 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
         </div>
       )}
 
-      {expanding && <EtfExpandView group="ETF" onSelectStock={onSelectStock} />}
+      {expanding && <EtfExpandView group={activeGroup} onSelectStock={onSelectStock} />}
 
       {!expanding && visible.length > 0 && (
         <div className="data-table-wrap">

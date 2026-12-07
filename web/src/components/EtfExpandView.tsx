@@ -34,6 +34,36 @@ function cls(v: number | null): string {
   return v > 0 ? "up" : "down";
 }
 
+/**
+ * **ETF 펼치기는 그룹마다 따로 기억한다** (2026-12-07 — 벤티지: "ETF 펼치기는 모든 관심 종목에서").
+ * 어느 그룹에서든 펼칠 수 있게 되면서, 켠 상태를 한 값으로 두면 ETF 그룹에서 켠 것이 종목 그룹까지
+ * 펼쳐 버린다. 켠 그룹 이름들을 한 자루에 담는다. 관심종목 화면과 시세분석이 **같은 자루**를 본다.
+ */
+export const ETF_OPEN_KEY = "vntg.etfOpenGroups";
+export function etfOpenGroups(): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ETF_OPEN_KEY) ?? "null");
+    if (Array.isArray(raw)) return new Set(raw.filter((x): x is string => typeof x === "string"));
+    /* 옛 저장(한 값)에서 옮긴다 — 그땐 ETF 그룹 하나뿐이었다 */
+    return localStorage.getItem("vntg.watch.etfExpand") === "1" || localStorage.getItem("vntg.scr.etfOpen") === "1"
+      ? new Set(["ETF"])
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+export function setEtfOpenGroup(group: string, on: boolean): Set<string> {
+  const s = etfOpenGroups();
+  if (on) s.add(group);
+  else s.delete(group);
+  try {
+    localStorage.setItem(ETF_OPEN_KEY, JSON.stringify([...s]));
+  } catch {
+    /* 못 적어도 이번 화면에서는 그대로 */
+  }
+  return s;
+}
+
 export function EtfExpandView({
   group,
   onSelectStock,
@@ -120,8 +150,8 @@ export function EtfExpandView({
   if (sk && sk.etfs.length === 0) {
     return (
       <div className="page-note">
-        {sk.empty ?? `「${group}」 그룹이 비어 있습니다.`} 종목 검색에서 ETF 를 찾아 이 그룹에 담으면
-        여기에 편입 종목이 펼쳐집니다.
+        {sk.empty ?? `「${group}」 그룹에 담긴 ETF 가 없습니다.`} 종목 검색에서 ETF 를 찾아 이 그룹에 담으면
+        여기에 편입 종목이 펼쳐집니다 — 그룹 안의 일반 종목은 펼치기에서 빠집니다.
       </div>
     );
   }

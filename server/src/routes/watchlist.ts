@@ -24,6 +24,7 @@ import {
 import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
 import { getEtfInfo } from "../etfInfo.js";
 import { alCode } from "../alCode.js";
+import { etfAll } from "./etf.js";
 import { getStockIndex } from "../stockListCache.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
@@ -136,13 +137,21 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
           .filter(Boolean),
       );
       const items = await listWatchlist();
+      /*
+       * **어느 그룹이든 ETF 만 골라 펼친다** (2026-12-07 — 벤티지: "ETF 펼치기는 모든 관심 종목에서 … 그룹 새로
+       * 만들어서 거기에 ETF 넣으면"). 전엔 `ETF` 그룹 하나만이라 다 ETF 라고 믿고 담긴 것을 다 펼쳤다.
+       * 이제 종목과 섞인 그룹도 오므로 ETF 전체시세(ka40004, 3분 캐시)의 코드로 거른다.
+       * 그 목록을 못 받으면 예전처럼 다 넘긴다 — 비-ETF 는 아래에서 「ETF 가 아닙니다」로 드러난다.
+       */
+      const etfSet = new Set((await etfAll(client).catch(() => [])).map((r) => r.code.toUpperCase()));
       const etfs = items
         .filter((i) => !isDivider(i.code) && (i.groups ?? []).includes(group))
+        .filter((i) => etfSet.size === 0 || etfSet.has(i.code.toUpperCase()))
         .filter((i) => only.size === 0 || only.has(i.code.toUpperCase()))
         .sort((a, b) => (a.order?.[group] ?? 9999) - (b.order?.[group] ?? 9999));
 
       if (etfs.length === 0) {
-        res.json({ group, at: new Date().toISOString(), etfs: [], empty: `「${group}」 그룹에 담긴 것이 없습니다.` });
+        res.json({ group, at: new Date().toISOString(), etfs: [], empty: `「${group}」 그룹에 담긴 ETF 가 없습니다 — ETF 를 담으면 여기서 구성종목을 펼칩니다.` });
         return;
       }
 
