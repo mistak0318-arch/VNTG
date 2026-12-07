@@ -24439,11 +24439,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .etx-table { margin-top: 0; }
 .etx-table th { font-size: 0.72rem; }
 /* 2026-12-07 phone: table-layout fixed split 5 cols evenly, name got 1/5. Name gets the widest col and wraps to 2 lines */
-.etx-table th:nth-child(1) { width: 34%; }
-.etx-table th:nth-child(2) { width: 13%; }
-.etx-table th:nth-child(3) { width: 21%; }
-.etx-table th:nth-child(4) { width: 15%; }
-.etx-table th:nth-child(5) { width: 17%; }
+.etx-table th:nth-child(1) { width: 31%; }
+.etx-table th:nth-child(2) { width: 14%; }
+.etx-table th:nth-child(3) { width: 16%; }
+.etx-table th:nth-child(4) { width: 23%; }
+.etx-table th:nth-child(5) { width: 16%; }
 .etx-table th, .etx-table td { padding-left: 5px; padding-right: 5px; }
 .etx-table td.sticky-col { max-width: none; white-space: normal; }
 .etx-table td.sticky-col .etx-row-name {

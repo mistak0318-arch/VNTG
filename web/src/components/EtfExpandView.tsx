@@ -254,8 +254,8 @@ export function EtfExpandView({
                 <tr>
                   <th className="sticky-col">종목명</th>
                   <th className="num">비중</th>
-                  <th className="num">현재가</th>
                   <th className="num">등락률</th>
+                  <th className="num">현재가</th>
                   <th className="num">거래대금(억)</th>
                 </tr>
               </thead>
@@ -269,8 +269,10 @@ export function EtfExpandView({
                       </span>
                     </td>
                     <td className="num etx-w">{c.weight === null ? "-" : `${c.weight.toFixed(1)}%`}</td>
-                    <td className="num">{c.price === null ? "-" : fmtNum(c.price)}</td>
                     <td className={`num ${cls(c.rate)}`}>{pct(c.rate)}</td>
+                    <td className="num">
+                      {c.price === null ? "-" : <b className={`scr-px ${cls(c.rate)}`}>{fmtNum(c.price)}</b>}
+                    </td>
                     <td className="num pt-n">{c.tv === null ? "-" : fmtNum(c.tv)}</td>
                   </tr>
                 ))}
