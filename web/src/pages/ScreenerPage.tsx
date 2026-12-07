@@ -1082,6 +1082,18 @@ export function ScreenerPage({
    * 모드에선 손으로 정한 폭(`col-fixed`)도 끈다 — 잘리는 것보다 자동이 낫다.
    */
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  /*
+   * 시가총액 상위 두 단은 **실제로 나란히 설 때만** (2026-12-08 — 벤티지: "틀고정이 거래대금 상위에만
+   * 걸려있네. 모든 탭에 걸어놔줘"). 1100px 아래에선 두 표가 위아래로 쌓이기만 해서 쪼갤 이유가 없었고,
+   * 쪼갠 표는 틀고정을 껐다. 이제 좁으면 한 표(틀고정), 넓으면 두 단을 한 상자에서 같이 굴린다.
+   */
+  const [twoCol, setTwoCol] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1100px)");
+    const on = () => setTwoCol(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
   const [wrapW, setWrapW] = useState(0);
   useEffect(() => {
     /*
@@ -2333,7 +2345,7 @@ export function ScreenerPage({
                   </>
                 );
               }
-              const splitTwo = tab === "market-cap" && drawn.length > 10;
+              const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol;
               const half = Math.ceil(drawn.length / 2);
               const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [drawn];
               /*
@@ -3014,7 +3026,7 @@ export function ScreenerPage({
               </>
               );
               return (
-                <div className={splitTwo ? "scr-two" : undefined}>
+                <div className={splitTwo ? "scr-two scr-freeze-two" : undefined}>
                   {parts.map((p, k) => (
                     <div className={`data-table-wrap${splitTwo ? "" : " scr-freeze"}`} key={k} ref={k === 0 ? wrapRef : undefined}>
                       {tableOf(p, k === 0 ? 0 : parts[0].length)}

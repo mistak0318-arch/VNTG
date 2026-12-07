@@ -24944,6 +24944,15 @@ tr.gv-strong td:first-child { color: var(--text); }
   max-height: calc(100dvh - var(--strip-h, 0px) - var(--apptabs-h, 0px) - 72px);
   overflow: auto;
 }
+/* 시가총액 두 단 — 바깥 상자 하나가 같이 굴리고 머리줄은 거기에 붙는다 (2026-12-08) */
+.scr-two.scr-freeze-two {
+  max-height: calc(100dvh - var(--strip-h, 0px) - var(--apptabs-h, 0px) - 72px);
+  overflow: auto;
+  margin: 10px 0;
+}
+.scr-freeze-two > .data-table-wrap { overflow: clip; margin: 0; }
+.scr-freeze-two .data-table th { z-index: 3; }
+.scr-freeze-two .data-table th.sticky-col { z-index: 4; }
 .scr-freeze .data-table th { z-index: 3; }
 .scr-freeze .data-table th.sticky-col { z-index: 4; }
 /* screener price cell: bigger and colored (2026-12-06) */
