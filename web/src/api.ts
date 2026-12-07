@@ -7362,6 +7362,8 @@ export interface EtfExpandItem {
   rate: number | null;
   /** 거래대금(억) — 현재가 × 거래량 어림 */
   tv: number | null;
+  /** 미국 종목 (2026-12-07) — `code` 가 티커, 가격은 달러, 시세는 야후 */
+  us?: boolean;
 }
 export interface EtfExpandBlock {
   code: string;

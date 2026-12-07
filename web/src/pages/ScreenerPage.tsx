@@ -15,7 +15,7 @@ import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { removePref, setPref } from "../prefs";
-import { api, fmtNum, type EtfExpand, type FlowSum, type RankResult, type RankSpecGroup } from "../api";
+import { api, fmtNum, type EtfExpand, type EtfExpandItem, type FlowSum, type RankResult, type RankSpecGroup } from "../api";
 import { SuperMark } from "../useSuperMarks";
 import { SameNetTradeRankingPage } from "./SameNetTradeRankingPage";
 import { ContinuousTradePage } from "./ContinuousTradePage";
@@ -27,6 +27,8 @@ import { ViMark, ViTodayMark } from "../components/ViMark";
 import { fid, krxOverlayLive, krxRegularSession, useRealtime } from "../useRealtime";
 import { afterMarketEra, krPhase } from "../marketSession";
 import { etfOpenGroups, setEtfOpenGroup } from "../components/EtfExpandView";
+import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
+import { createPortal } from "react-dom";
 import { SignalCell, useSignalColumn } from "../components/SignalColumn";
 import { BuzzDaysButtons, useBuzz } from "../components/BuzzBadge";
 import { TableFontButtons, useTableFont } from "../components/TableFont";
@@ -777,6 +779,8 @@ export function ScreenerPage({
   const setEtfOpen = (v: boolean) => setEtfOpenSet(new Set(setEtfOpenGroup(wGroupEff, v)));
   const etfOn = etfGroup && etfOpen;
   const [etfX, setEtfX] = useState<EtfExpand | null>(null);
+  /* ETF 펼치기의 미국 구성종목을 누르면 해외종목 시트 (2026-12-07) */
+  const [usChart, setUsChart] = useState<ChartTarget | null>(null);
   const [etfErr, setEtfErr] = useState<string | null>(null);
   useEffect(() => {
     if (!etfOn) return;
@@ -808,7 +812,7 @@ export function ScreenerPage({
   useEffect(() => setEtfPage(0), [wGroupEff]);
   const etfBlocks = etfPages ? (etfPages[etfPage] ?? []).map((b) => ({ ...b, total: b.items.length })) : null;
   const watchCodes = etfBlocks
-    ? [...new Set(etfBlocks.flatMap((b) => [b.code, ...b.items.map((it) => it.code)]))].join(",")
+    ? [...new Set(etfBlocks.flatMap((b) => [b.code, ...b.items.filter((it) => !it.us).map((it) => it.code)]))].join(",")
     : wOrdered
         .filter((i) => !i.divider)
         .map((i) => i.code)
@@ -2112,7 +2116,11 @@ export function ScreenerPage({
                  * 두 ETF 에 들어 있으면 두 번 나온다 — 키움 화면도 그렇고, 섹터마다 따로 읽는 게 뜻이다.
                  * 펼치기는 쪽을 나누지 않는다(띠가 쪽 경계에서 잘리면 섹터가 끊긴다).
                  */
-                type Seq = { band: string; sub?: string; rate?: number | null; key: string } | { r: (typeof drawn)[number]; label?: string; key: string };
+                type Seq =
+                  | { band: string; sub?: string; rate?: number | null; key: string }
+                  | { r: (typeof drawn)[number]; label?: string; key: string }
+                  /* 미국 구성종목 (2026-12-07) — 국내 조회에 없으므로 서버가 붙인 야후 시세로 그린다 */
+                  | { us: EtfExpandItem; label?: string; key: string };
                 const seq: Seq[] = [];
                 if (etfBlocks) {
                   const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
@@ -2126,6 +2134,11 @@ export function ScreenerPage({
                     seq.push(band);
                     let shownN = 0;
                     for (const it of b.items) {
+                      if (it.us) {
+                        shownN += 1;
+                        seq.push({ us: it, label: it.weight != null ? `${it.weight.toFixed(1)}%` : undefined, key: `${b.code}-${it.code}` });
+                        continue;
+                      }
                       const rr = byCode.get(it.code);
                       if (rr) {
                         shownN += 1;
@@ -2168,6 +2181,40 @@ export function ScreenerPage({
                               </span>
                             )}
                             {q.sub && <span className="scr-li-div-sub"> · {q.sub}</span>}
+                          </div>
+                        );
+                      }
+                      if ("us" in q) {
+                        const u = q.us;
+                        const urc = u.rate == null ? "" : u.rate > 0 ? "positive" : u.rate < 0 ? "negative" : "";
+                        return (
+                          <div
+                            key={q.key}
+                            className="scr-li clickable-row"
+                            data-dir={u.rate == null || u.rate === 0 ? undefined : u.rate > 0 ? "up" : "down"}
+                            onClick={() => setUsChart({ kind: "usStock", symbol: u.code, label: u.name, hintRate: u.rate })}
+                          >
+                            {sigOn && <span className="scr-li-sig" />}
+                            <div className="scr-li-name">
+                              <b className="scr-li-n1" title={u.name}>
+                                {"\u{1F1FA}\u{1F1F8}"} {u.code}
+                              </b>
+                              <div className="scr-li-n2">
+                                <span className="num" title="ETF 안에서의 비중">{q.label ?? ""}</span>
+                                <span>{u.name}</span>
+                              </div>
+                            </div>
+                            {hasChart && <div className="scr-li-chart" />}
+                            <div className="scr-li-rt num">
+                              <div className={`scr-li-r1 ${urc}`}>
+                                {u.rate == null ? "-" : `${u.rate > 0 ? "+" : ""}${u.rate.toFixed(2)}%`}
+                              </div>
+                              <div className="scr-li-r2">미국</div>
+                            </div>
+                            <div className="scr-li-px num">
+                              <div className={`scr-li-p1 ${urc}`}>{u.price == null ? "-" : `$${u.price.toFixed(2)}`}</div>
+                              <div className="scr-li-p2"> </div>
+                            </div>
                           </div>
                         );
                       }
@@ -3058,6 +3105,7 @@ export function ScreenerPage({
         </div>
       )}
       {buzz.sheet(onSelectStock)}
+      {usChart && createPortal(<YahooChartSheet target={usChart} onClose={() => setUsChart(null)} />, document.body)}
     </div>
   );
 }

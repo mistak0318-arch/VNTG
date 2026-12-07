@@ -4,6 +4,7 @@ import { api, fmtNum, type EtfExpand } from "../api";
 import { WatchStar } from "../useWatchedCodes";
 import { useFabDrag } from "../useFabDrag";
 import { splitEtfPages } from "../etfPages";
+import { YahooChartSheet, type ChartTarget } from "./overview/YahooChartSheet";
 
 /**
  * **ETF 펼치기** (2026-12-02 — 벤티지: "관심종목에 etf 펼치기 … etf 추가하면 etf 편입
@@ -74,6 +75,8 @@ export function EtfExpandView({
   const [d, setD] = useState<EtfExpand | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  /* 미국 구성종목은 해외종목 시트로 연다 (2026-12-07) */
+  const [usChart, setUsChart] = useState<ChartTarget | null>(null);
 
   /*
    * **두 번에 나눠 받는다** (2026-12-04 — ETF 39개에서 「키움이 20초 안에 응답하지 않았다 (ka10095)」).
@@ -269,7 +272,7 @@ export function EtfExpandView({
             고장으로 보인다. 몇 줄이 그런지 세어 적는다.
           */}
           {(() => {
-            const none = e.items.filter((c) => c.price === null).length;
+            const none = e.items.filter((c) => c.price === null && !c.us).length;
             return none > 0 ? (
               <div className="table-note etx-none">
                 {none}종목은 값이 비어 있습니다 — <b>채권·현금성 자산</b>입니다. 우리는 주식
@@ -291,17 +294,25 @@ export function EtfExpandView({
               </thead>
               <tbody>
                 {e.items.map((c) => (
-                  <tr key={c.code} className="clickable-row" onClick={() => onSelectStock?.(c.code, c.name)}>
-                    <td className="sticky-col" title={c.name}>
+                  <tr
+                    key={c.code}
+                    className="clickable-row"
+                    onClick={() =>
+                      c.us
+                        ? setUsChart({ kind: "usStock", symbol: c.code, label: c.name, hintRate: c.rate })
+                        : onSelectStock?.(c.code, c.name)
+                    }
+                  >
+                    <td className="sticky-col" title={c.us ? `${c.code} · ${c.name}` : c.name}>
                       <span className="etx-row-name">
-                        <WatchStar code={c.code} />
-                        <span className="etx-nm">{c.name}</span>
+                        {c.us ? <span className="etx-us" title="미국 종목 — 시세는 야후(달러)">🇺🇸</span> : <WatchStar code={c.code} />}
+                        <span className="etx-nm">{c.us ? c.code : c.name}</span>
                       </span>
                     </td>
                     <td className="num etx-w">{c.weight === null ? "-" : `${c.weight.toFixed(1)}%`}</td>
                     <td className={`num ${cls(c.rate)}`}>{pct(c.rate)}</td>
                     <td className="num">
-                      {c.price === null ? "-" : <b className={`scr-px ${cls(c.rate)}`}>{fmtNum(c.price)}</b>}
+                      {c.price === null ? "-" : <b className={`scr-px ${cls(c.rate)}`}>{c.us ? `$${c.price.toFixed(2)}` : fmtNum(c.price)}</b>}
                     </td>
                     <td className="num pt-n">{c.tv === null ? "-" : fmtNum(c.tv)}</td>
                   </tr>
@@ -314,6 +325,7 @@ export function EtfExpandView({
 
       {pager(true)}
       <div className="table-note">{d.note}</div>
+      {usChart && createPortal(<YahooChartSheet target={usChart} onClose={() => setUsChart(null)} />, document.body)}
     </div>
   );
 }

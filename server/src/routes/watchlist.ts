@@ -25,6 +25,8 @@ import { AUTO_GROUPS, ETF_GROUP, isDivider } from "../watchlist.js";
 import { getEtfInfo } from "../etfInfo.js";
 import { alCode } from "../alCode.js";
 import { etfAll } from "./etf.js";
+import { resolveUsSymbols } from "../usNameResolve.js";
+import { usFastQuotes } from "../usFastQuotes.js";
 import { getStockIndex } from "../stockListCache.js";
 
 export function createWatchlistRouter(client: KiwoomClient): Router {
@@ -214,6 +216,15 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
         }
       }
 
+      /*
+       * **해외 구성종목** (2026-12-07 — 벤티지: "해외 etf 종목군을 가져올 수는 없어?"). 네이버가 코드를 비우고
+       * 영문 이름만 주는 줄을 미국 티커로 맞추고(`usNameResolve`, 7일 기억) 야후 spark 묶음으로 시세를 붙인다.
+       * 키움 조회 0회 — 그래서 `quotes=0`(시세분석)이어도 붙인다. 시세분석은 이 값을 그대로 그린다.
+       */
+      const usNames = infos.flatMap(({ info }) => (info?.constituents ?? []).filter((c) => !c.code && c.name).map((c) => c.name));
+      const usSym = usNames.length > 0 ? await resolveUsSymbols(usNames).catch(() => new Map<string, string>()) : new Map<string, string>();
+      const usQ = usSym.size > 0 ? await usFastQuotes([...new Set(usSym.values())]).catch(() => new Map()) : new Map();
+
       res.json({
         group,
         at: new Date().toISOString(),
@@ -232,6 +243,19 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
             /* 「왜 비었나」를 숨기지 않는다 — ETF 가 아닌 것을 담았을 수도 있다 */
             error: info === null ? "구성종목을 못 받았습니다" : info.etf === false ? "ETF 가 아닙니다" : null,
             items: (info?.constituents ?? []).map((c) => {
+              const sym = !c.code ? usSym.get(c.name.trim()) : undefined;
+              if (sym) {
+                const uq = usQ.get(sym) ?? null;
+                return {
+                  code: sym,
+                  name: c.name,
+                  weight: c.weight,
+                  price: uq?.price ?? null,
+                  rate: uq?.changeRate ?? null,
+                  tv: null,
+                  us: true,
+                };
+              }
               const cq = quote.get(c.code) ?? null;
               return {
                 code: c.code,
