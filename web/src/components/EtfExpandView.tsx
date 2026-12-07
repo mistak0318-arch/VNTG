@@ -262,9 +262,11 @@ export function EtfExpandView({
               <tbody>
                 {e.items.map((c) => (
                   <tr key={c.code} className="clickable-row" onClick={() => onSelectStock?.(c.code, c.name)}>
-                    <td className="sticky-col">
-                      <WatchStar code={c.code} />
-                      {c.name}
+                    <td className="sticky-col" title={c.name}>
+                      <span className="etx-row-name">
+                        <WatchStar code={c.code} />
+                        <span className="etx-nm">{c.name}</span>
+                      </span>
                     </td>
                     <td className="num etx-w">{c.weight === null ? "-" : `${c.weight.toFixed(1)}%`}</td>
                     <td className="num">{c.price === null ? "-" : fmtNum(c.price)}</td>

@@ -24438,6 +24438,22 @@ tr.gv-strong td:first-child { color: var(--text); }
 .etx-err { margin: 0; border-radius: 0 0 6px 6px; }
 .etx-table { margin-top: 0; }
 .etx-table th { font-size: 0.72rem; }
+/* 2026-12-07 phone: table-layout fixed split 5 cols evenly, name got 1/5. Name gets the widest col and wraps to 2 lines */
+.etx-table th:nth-child(1) { width: 34%; }
+.etx-table th:nth-child(2) { width: 13%; }
+.etx-table th:nth-child(3) { width: 21%; }
+.etx-table th:nth-child(4) { width: 15%; }
+.etx-table th:nth-child(5) { width: 17%; }
+.etx-table th, .etx-table td { padding-left: 5px; padding-right: 5px; }
+.etx-table td.sticky-col { max-width: none; white-space: normal; }
+.etx-table td.sticky-col .etx-row-name {
+  display: flex; align-items: center; gap: 3px; min-width: 0;
+}
+.etx-table .etx-nm {
+  min-width: 0; font-weight: 600; line-height: 1.25;
+  word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
 /*
  * 맨 아래 안내문은 **단추 자리를 비켜 간다** (2026-12-02). 바닥 여백만으로는 모자라다 —
  * 읽기 모드처럼 글자가 커지면 줄이 길어져 오른쪽 끝이 `↻` 밑으로 들어간다.
