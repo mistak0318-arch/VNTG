@@ -8,6 +8,7 @@ import { RefreshBar } from "../components/RefreshBar";
 import { useSection } from "../useSection";
 import { useCardOrder } from "../useCardOrder";
 import { SizeByPicker, TreemapGrid, type MapTile, type SizeMode } from "../components/TreemapGrid";
+import { UsThemeMap } from "../components/UsThemeMap";
 
 /**
  * 테마/업종 MAP.
@@ -93,7 +94,43 @@ function sumValue(stocks: { tradeValue?: number | null }[]): number | null {
   return n > 0 ? n : null;
 }
 
+/**
+ * **국내 · 해외 두 판** (2026-12-07 — 벤티지: "방금 만든거 시황대시보드 map에 국내 해외 탭으로 넣자").
+ * 해외는 시세분석(해외) 「테마 MAP」과 **같은 부품**(`UsThemeMap`)이다 — 두 벌로 만들면 한쪽만 고치는 날이 온다.
+ * 고른 판은 이 기기에 남는다. 국내 판은 아래 `MapPageKr` 그대로다(훅이 갈리지 않게 따로 둔 컴포넌트).
+ */
 export function MapPage({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
+  const [side, setSideRaw] = useState<"kr" | "us">(() => {
+    try {
+      return localStorage.getItem("vntg.map.side") === "us" ? "us" : "kr";
+    } catch {
+      return "kr";
+    }
+  });
+  const setSide = (v: "kr" | "us") => {
+    setSideRaw(v);
+    try {
+      localStorage.setItem("vntg.map.side", v);
+    } catch {
+      /* 못 적어도 이번엔 바뀐다 */
+    }
+  };
+  return (
+    <div>
+      <div className="filter-row map-side">
+        <button type="button" className={`filter-btn${side === "kr" ? " active" : ""}`} onClick={() => setSide("kr")}>
+          🇰🇷 국내
+        </button>
+        <button type="button" className={`filter-btn${side === "us" ? " active" : ""}`} onClick={() => setSide("us")}>
+          🇺🇸 해외
+        </button>
+      </div>
+      {side === "kr" ? <MapPageKr onSelectStock={onSelectStock} /> : <UsThemeMap />}
+    </div>
+  );
+}
+
+function MapPageKr({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
   const { theme } = useAppearance();
   const [mode, setMode] = useState<Mode>("mine");
   /* 모드 버튼 순서 — 서브탭들과 같은 저장(서버) */
