@@ -2838,7 +2838,7 @@ export function ScreenerPage({
                                 */}
                                 {/* 애프터 줄은 하나만 (2026-12-07 — 벤티지: "애프터까지 세 줄이 되냐? … 정규장 마감하고 애프터 등락률만").
                                     「시간외」(AfterPct)와 이 줄이 같은 것을 두 값으로 적고 있었다. 실시간 가격이 있으면 그 값으로 낸다. ETF 는 애프터가 없다 */}
-                                {showNxtSub && !r.etf && (r.nxtPrice != null || lv?.price != null) && (() => {
+                                {showNxtSub && !r.etf && (r.nxtPrice != null || lv?.price != null || Number(r.regClose) > 0) && (() => {
                                   /*
                                    * ⚠️ **분모는 `cur_prc` 가 아니라 정규장 종가다** (2026-10-16 고침).
                                    *
@@ -2849,7 +2849,12 @@ export function ScreenerPage({
                                    * 이제 서버가 15:40 에 찍은 **정규장 종가**(`regClose`)를 같이 준다.
                                    */
                                   const reg = Math.abs(Number(r.regClose));
-                                  const after = Math.abs(Number(lv?.price ?? r.nxtPrice));
+                                  /*
+                                   * 시가총액·최근조회·관심종목·수급 순위처럼 **우리가 세운 표**는 KRX 짝 조회가 없어 `nxtPrice` 가
+                                   * 안 온다 — 그 표의 `cur_prc` 가 이미 통합 최신가다(서버 afterPct.ts 가 regClose 를 붙인 근거).
+                                   * 12/07 「시간외」 줄을 걷으면서 그 표들만 애프터가 사라졌다 (벤티지: "시가총액이나 이런 메뉴에서는 왜").
+                                   */
+                                  const after = Math.abs(Number(lv?.price ?? r.nxtPrice ?? r.cur_prc));
                                   /* 기준이 없으면 예전처럼 전일 대비로 — 지어내지 않는다 (실시간뿐이면 안 적는다) */
                                   const pct = reg > 0 && after > 0 ? ((after - reg) / reg) * 100 : r.nxtRate != null && lv?.price == null ? Number(r.nxtRate) : null;
                                   if (pct === null || !Number.isFinite(pct)) return null;
