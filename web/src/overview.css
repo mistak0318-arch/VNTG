@@ -304,7 +304,8 @@
 .ov-g-nm {
   flex: 1 1 0;
   font-size: 0.8333rem;
-  min-width: 0;
+  /* 0 까지 접히면 이름이 한 글자씩 세로로 선다 — 넉 자는 늘 한 줄에 */
+  min-width: 4.6em;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -333,12 +334,18 @@
   곁들이는 원화 (2026-11-12) — 달러가 주고 이건 거드는 값이라 **작고 흐리게**.
   `ov-g-px` 가 `white-space: nowrap` 이라 같은 줄에 붙는다.
 */
+/*
+  ⚠️ **값 아래 둘째 줄로 내린다** (12/09 — 벤티지: "텍스트 밀리는 데가 있는데").
+  같은 줄에 붙였더니 「47,465.03 (64,046,000원)」 이 값 칸을 넓혀서, 폰에선
+  이름 칸이 한 글자 폭으로 접혀 「비/트/코/인」 이 세로로 섰다.
+*/
 .ov-g-krw {
+  display: block;
   font-style: normal;
   font-size: 0.6833rem;
   font-weight: 400;
+  line-height: 1.2;
   color: var(--ov-txt-3);
-  margin-left: 4px;
 }
 
 .ov-g-pct {
