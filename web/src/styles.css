@@ -25019,7 +25019,14 @@ tr.gv-strong td:first-child { color: var(--text); }
 .ustm-lead-btn { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; }
 .ustm-panel .sheet-header .ustm-etf { margin-left: auto; }
 .ustm-table { width: 100%; }
-.ustm-table th:nth-child(1) { width: 46%; }
+/* 표는 전역 table-layout: fixed 라, 숫자 칸에 글자 폭을 주고 남는 폭을 종목 칸이 갖는다.
+ * (첫 칸을 46% 로 잡았더니 폰에서 현재가가 「$470…」 으로 잘렸다 — 12/09) */
+.ustm-table th:nth-child(1) { width: auto; }
+.ustm-table th:nth-child(2) { width: 3.9em; }
+.ustm-table th:nth-child(3) { width: 5.2em; }
+.ustm-table th:nth-child(4) { width: 6.6em; }
+.ustm-table td.num { white-space: nowrap; padding-left: 4px; padding-right: 6px; }
+.ustm-table td.sticky-col { white-space: nowrap; }
 .ustm-table td.sticky-col { max-width: none; }
 .ustm-nm { color: var(--muted); font-size: 0.85em; }
 /* US watch: table / list toggle (2026-12-08) */
