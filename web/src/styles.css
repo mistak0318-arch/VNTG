@@ -13920,18 +13920,19 @@ button.tpb-row:hover { background: var(--panel-2); }
   align-items: baseline;
   gap: 8px;
   margin-left: 10px;
-  font-size: 11px;
+  /* 11px 이었는데 태블릿에서 안 보였다 (12/09 — "너무 작아서 안 보이는데 숫자 좀 키워줘") */
+  font-size: 0.82rem;
   font-weight: 400;
   color: var(--muted);
   vertical-align: middle;
   cursor: help;
 }
-.scr-tally b { font-weight: 600; }
+.scr-tally b { font-weight: 700; font-size: 1.2em; }
 /* 색은 표와 **같은 반**을 쓴다 — var(--up) 은 .ov/.ib 안에만 있어 여기선 투명이 된다 */
 /* 상한·하한은 드물게만 뜨는 것이라 테두리로 한 번 더 붙잡아 준다 */
 .scr-tally em {
   font-style: normal;
-  font-size: 10px;
+  font-size: 0.9em;
   padding: 0 4px;
   border: 1px solid currentColor;
   border-radius: 4px;
