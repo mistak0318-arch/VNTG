@@ -328,10 +328,10 @@ export function UsWatchTable({
               >
                 <div className="scr-li-name">
                   <b className="scr-li-n1" title={`${s.symbol} ${s.name}`}>
-                    <span className="uw-flag">{s.flag ?? flagOfSymbol(s.symbol)}</span> {s.name || s.symbol.split(".")[0]}
+                    {s.name || s.symbol.split(".")[0]}
                   </b>
                   <div className="scr-li-n2">
-                    <span>{s.symbol.split(".")[0]}</span>
+                    <span>{s.flag ?? flagOfSymbol(s.symbol)} {s.symbol.split(".")[0]}</span>
                     {s.error && <span className="uw-err"> {s.error}</span>}
                   </div>
                 </div>
@@ -357,7 +357,7 @@ export function UsWatchTable({
                   </div>
                   <div className={`scr-li-p2 ${side ? "" : rc}`}>
                     {side
-                      ? `${side.label} ${price(side.price, s.currency)}`
+                      ? price(side.price, s.currency)
                       : diff !== null && Math.abs(diff) > 1e-9
                         ? `${diff > 0 ? "▲" : "▼"}${Math.abs(diff).toFixed(2)}`
                         : " "}

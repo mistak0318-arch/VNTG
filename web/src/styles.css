@@ -25025,3 +25025,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* US watch: table / list toggle (2026-12-08) */
 .scr-view.uw-view { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
 .uw-list .uw-flag { margin-right: 2px; }
+/* US list: name gets the room (2026-12-08 — "종목명이 잘려서 안 보인다"). US prices are short
+   and the session word already sits under the rate, so the price column shrinks. Flag moved to the ticker line. */
+.uw-list .scr-li { grid-template-columns: minmax(0, 1fr) var(--li-chart-w) 5.6em 5em; column-gap: 6px; }
+@media (min-width: 900px) {
+  .uw-list .scr-li { grid-template-columns: minmax(0, 17em) var(--li-chart-w) 5.6em 5em; }
+}
