@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { UsQuoteRow } from "../api";
 import { MiniCandle } from "./MiniCandle";
 import { sessionAt, sideQuote, usFeActive, usSideSession } from "../usSession";
@@ -41,8 +42,8 @@ function cls(v: number | null): string {
 }
 
 /** 엔·원처럼 소수점을 안 쓰는 통화는 반올림해서 */
-function price(v: number | null, currency?: string | null): string {
-  if (v === null) return "-";
+function price(v: number | null | undefined, currency?: string | null): string {
+  if (v == null) return "-";
   return currency === "JPY" || currency === "VND" || currency === "KRW"
     ? Math.round(v).toLocaleString("ko-KR")
     : v.toFixed(2);
@@ -219,7 +220,7 @@ export function UsWatchTable({
   /** 지금이 실시간이 흐를 수 있는 시간대인가 — 점이 꺼진 이유를 가르는 데 쓴다 */
   const rtOn = feOn;
   const live = (symbol: string): { price: number; rate: number | null; at: number } | null => {
-    const v = rt.values[`FE:${symbol.toUpperCase()}`];
+    const v = rt.values?.[`FE:${symbol.toUpperCase()}`];
     if (!v || Date.now() - v.at > LIVE_FRESH_MS) return null;
     const price = fid(v, "10");
     if (price === null || price === 0) return null;
@@ -235,6 +236,140 @@ export function UsWatchTable({
     if (!q || Date.now() - q.at > 5 * 60_000) return null;
     return { price: q.price, rate: q.changeRate };
   };
+
+  /*
+   * 한 줄의 값 — **표와 목록이 같은 함수를 쓴다** (2026-12-08, 목록 보기를 붙이며 꺼냄).
+   * 같은 값을 두 번 계산하면 언젠가 갈라진다(이 파일 머리말의 교훈).
+   *
+   * ⚠️ **프리·애프터장의 소켓 틱은 괄호로 간다** (2026-09-09 — 벤티지: "프리장 부분이 괄호부분이잖아?
+   * 그 부분의 등락률이 움직여야 되는데 앞부분이 움직이네"). 소켓은 세션을 안 가리고 틱을 주는데,
+   * 프리장에 온 틱은 프리장 값이라 앞자리(정규장 종가)를 덮으면 안 된다. 소켓의 **가격만** 받아
+   * `(틱 − 종가) / 종가` 로 새로 잰다. 정규장 중에는 앞자리를 소켓이 맡는다.
+   *
+   * 실시간 → spark 3초 → 본 시세 순. **둘 중 새 것**이 아니다 — spark 의 `at` 은 1분봉 시각이라
+   * 시각으로 견주면 늘 소켓이 이긴다. 대신 소켓 값의 나이를 15초로 조였다.
+   *
+   * 봉의 전일 종가는 **한투가 준 기준가**(`base`)를 먼저 쓴다 (2026-11-07) — 등락률로 되짚으면
+   * 소수 둘째 자리 탓에 기준선이 미세하게 뜬다.
+   */
+  const vals = (s: UsQuoteRow) => {
+    const session = sessionAt();
+    const sideNow = session === "pre" || session === "after";
+    const sock = live(s.symbol);
+    const lv = sideNow ? null : (sock ?? fastOf(s.symbol));
+    const shownPrice = lv ? lv.price : s.price;
+    const shownRate = lv && lv.rate !== null ? lv.rate : s.changeRate;
+    const side0 = sideQuote(s);
+    const close = s.price; // 정규장 종가 — 없으면(신규 상장 등) 괄호를 새로 잴 기준이 없다
+    const side =
+      sideNow && sock && close !== null && close > 0
+        ? {
+            label: side0?.label ?? (session === "pre" ? "프리장" : "애프터장"),
+            price: sock.price,
+            changeRate: ((sock.price - close) / close) * 100,
+          }
+        : side0;
+    const cNow = shownPrice ?? s.price;
+    const pc =
+      s.base != null && s.base > 0
+        ? s.base
+        : s.price != null && s.changeRate != null && s.changeRate > -100
+          ? s.price / (1 + s.changeRate / 100)
+          : 0;
+    const cd =
+      s.open != null && s.high != null && s.low != null && cNow != null
+        ? { o: s.open, h: Math.max(s.high, cNow), l: Math.min(s.low, cNow), c: cNow, pc }
+        : null;
+    return { lv, shownPrice, shownRate, side, cNow, pc, cd };
+  };
+
+  /*
+   * **표 / 목록** (2026-12-08 — 벤티지: "해외쪽도 표로보기 목록보기 옵션 좀 넣어주자").
+   * 국내 시세분석의 목록과 같은 `scr-li` 두 줄 모양 — 이름·봉·등락률·현재가만 크게.
+   * 편집(순서·빼기·열 옮기기)은 표에서만 한다 — 편집 중엔 표로 그린다.
+   */
+  const [view, setViewRaw] = useState<"table" | "list">(() =>
+    localStorage.getItem("vntg.usWatch.view") === "list" ? "list" : "table",
+  );
+  const setView = (v: "table" | "list") => {
+    setViewRaw(v);
+    try {
+      localStorage.setItem("vntg.usWatch.view", v);
+    } catch {
+      /* 이번 화면에선 바뀐다 */
+    }
+  };
+  const viewBar = (
+    <span className="scr-view uw-view" role="group" aria-label="보기">
+      <button className={`filter-btn${view === "table" ? " active" : ""}`} onClick={() => setView("table")} title="표 — 원화·52주·거래량·강도까지">
+        표
+      </button>
+      <button className={`filter-btn${view === "list" ? " active" : ""}`} onClick={() => setView("list")} title="목록 — 이름·가격·등락을 크게 두 줄로">
+        목록
+      </button>
+    </span>
+  );
+
+  if (view === "list" && !editing) {
+    return (
+      <>
+        {viewBar}
+        <div className="scr-list has-chart has-candle uw-list">
+          {rows.map((s) => {
+            const { lv, shownPrice, shownRate, side, cNow, pc, cd } = vals(s);
+            const rc = cls(shownRate);
+            const diff = cNow != null && pc > 0 ? cNow - pc : null;
+            return (
+              <div
+                key={s.symbol}
+                className="scr-li clickable-row"
+                data-dir={shownRate == null || shownRate === 0 ? undefined : shownRate > 0 ? "up" : "down"}
+                onClick={() => onOpen(s.symbol, s.name || s.symbol)}
+              >
+                <div className="scr-li-name">
+                  <b className="scr-li-n1" title={`${s.symbol} ${s.name}`}>
+                    <span className="uw-flag">{s.flag ?? flagOfSymbol(s.symbol)}</span> {s.name || s.symbol.split(".")[0]}
+                  </b>
+                  <div className="scr-li-n2">
+                    <span>{s.symbol.split(".")[0]}</span>
+                    {s.error && <span className="uw-err"> {s.error}</span>}
+                  </div>
+                </div>
+                <div className="scr-li-chart">
+                  <MiniCandle d={cd} />
+                </div>
+                <div className="scr-li-rt num">
+                  <div className={`scr-li-r1 ${rc} ${tick?.(s.symbol) ?? ""}`}>{pct(shownRate)}</div>
+                  <div className="scr-li-r2">
+                    {side ? (
+                      <span className={(side.changeRate ?? 0) > 0 ? "positive" : (side.changeRate ?? 0) < 0 ? "negative" : ""} title={`${side.label}에서만 움직인 폭 — 정규장 종가 대비`}>
+                        {side.label} {pct(side.changeRate)}
+                      </span>
+                    ) : (
+                      " "
+                    )}
+                  </div>
+                </div>
+                <div className="scr-li-px num">
+                  <div className={`scr-li-p1 ${rc}`}>
+                    <span className={`uw-live-dot${lv ? (live(s.symbol) ? " rt" : "") : " off"}`} />
+                    {price(shownPrice, s.currency)}
+                  </div>
+                  <div className={`scr-li-p2 ${side ? "" : rc}`}>
+                    {side
+                      ? `${side.label} ${price(side.price, s.currency)}`
+                      : diff !== null && Math.abs(diff) > 1e-9
+                        ? `${diff > 0 ? "▲" : "▼"}${Math.abs(diff).toFixed(2)}`
+                        : " "}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
 
   /* 머리 라벨·설명 — 세션 이름(프리장/애프터장/주간거래)이 시각 따라 바뀌어 여기서 만든다 */
   /*
@@ -270,6 +405,8 @@ export function UsWatchTable({
   };
 
   return (
+    <>
+    {viewBar}
     <div className="data-table-wrap scr-freeze">
       <table className={`data-table uw-table${cw.customized ? " col-fixed" : ""}`}>
         <colgroup>
@@ -359,28 +496,7 @@ export function UsWatchTable({
              * 소켓의 **가격만** 받아 `(틱 − 종가) / 종가` 로 새로 잰다. 정규장 중에는 예전처럼
              * 앞자리를 소켓이 맡는다(그때는 괄호가 없다).
              */
-            const session = sessionAt();
-            const sideNow = session === "pre" || session === "after";
-            const sock = live(s.symbol);
-            /* FE 실시간 → spark 3초 → 본 시세(1분 캐시) 순 — 점(●)이 그 표시다 */
-            /*
-             * 실시간이 살아 있으면 그것, 아니면 3초 겹. **둘 중 새 것**이 아니라 이 순서다 —
-             * spark 의 `at` 은 1분봉의 시각이라 갓 받아도 최대 1분 뒤처져 보여서, 시각으로
-             * 견주면 늘 소켓이 이긴다. 대신 위에서 소켓 값의 나이를 15초로 조였다.
-             */
-            const lv = sideNow ? null : (sock ?? fastOf(s.symbol));
-            const shownPrice = lv ? lv.price : s.price;
-            const shownRate = lv && lv.rate !== null ? lv.rate : s.changeRate;
-            const side0 = sideQuote(s);
-            const close = s.price; // 정규장 종가 — 없으면(신규 상장 등) 괄호를 새로 잴 기준이 없다
-            const side =
-              sideNow && sock && close !== null && close > 0
-                ? {
-                    label: side0?.label ?? (session === "pre" ? "프리장" : "애프터장"),
-                    price: sock.price,
-                    changeRate: ((sock.price - close) / close) * 100,
-                  }
-                : side0;
+            const { lv, shownPrice, shownRate, side } = vals(s);
             return (
               /*
                 줄 아무 데나 눌러도 상세가 열린다 (2026-08-25) — 종목명만 버튼이라
@@ -485,22 +601,7 @@ export function UsWatchTable({
                        * `MiniCandle`. 시·고·저는 한투 본 시세(정규장), 종가는 지금 값(빠른 시세가 붙었으면 그것)이고 고·저도
                        * 거기까지 늘린다. 전일 종가는 정규장 현재가와 등락률에서 되짚는다. 시·고·저가 없으면(임시 줄) 「-」.
                        */
-                      const cNow = shownPrice ?? s.price;
-                      /*
-                       * 전일 종가는 **한투가 준 기준가**(`base`)를 먼저 쓴다 (2026-11-07).
-                       * 없을 때만 등락률로 되짚는데, 등락률이 소수 둘째 자리라 되돌리면
-                       * 값이 조금 어긋난다 — 봉의 기준선이 미세하게 뜨는 까닭이었다.
-                       */
-                      const pc =
-                        s.base != null && s.base > 0
-                          ? s.base
-                          : s.price != null && s.changeRate != null && s.changeRate > -100
-                            ? s.price / (1 + s.changeRate / 100)
-                            : 0;
-                      const cd =
-                        s.open != null && s.high != null && s.low != null && cNow != null
-                          ? { o: s.open, h: Math.max(s.high, cNow), l: Math.min(s.low, cNow), c: cNow, pc }
-                          : null;
+                      const { cNow, pc, cd } = vals(s);
                       return (
                         <td
                           key={c.key}
@@ -643,5 +744,6 @@ export function UsWatchTable({
         </div>
       )}
     </div>
+    </>
   );
 }

@@ -25022,3 +25022,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 .ustm-table th:nth-child(1) { width: 46%; }
 .ustm-table td.sticky-col { max-width: none; }
 .ustm-nm { color: var(--muted); font-size: 0.85em; }
+/* US watch: table / list toggle (2026-12-08) */
+.scr-view.uw-view { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
+.uw-list .uw-flag { margin-right: 2px; }
