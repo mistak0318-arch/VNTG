@@ -425,8 +425,28 @@ export async function captureRegularCloses(client: KiwoomClient): Promise<number
     }
     console.warn("[일봉] KRX 조회가 비어 정규장 종가를 통합 스냅샷으로 대신 찍음 — NXT 값이 섞일 수 있다");
   }
+  /*
+   * **같은 날 파일과 합친다 — 줄어들지 않는다** (2026-12-08 — 벤티지: "애프터 왜 표시 안 되냐").
+   *
+   * 15:40 에 두 박자(30분 틱 · 1분 틱)가 각각 찍는다. 12/08 은 첫 번째가 2,622종목, 두 번째가 **2,143종목**
+   * 이었고 두 번째가 파일을 **통째로 덮었다** — 업종 조회 몇 개가 조용히 빈 배열로 끝난 것이다
+   * (`getKrxPrices` 는 업종 하나가 실패해도 던지지 않는다). SK하이닉스·삼성전자가 빠져 거래대금 상위 100 중
+   * 38개만 애프터가 떴고, 20:10 일봉이 빠진 종목의 `c` 를 애프터 종가로 굳힐 뻔했다.
+   * 이제 이미 찍힌 값 위에 이번 값을 얹는다. KRX 값이 아닌 「통합(대체)」로는 KRX 로 찍힌 파일을 덮지 않는다.
+   */
+  let prevCount = 0;
+  try {
+    const old = JSON.parse(await readFile(join(RC_DIR, `${date}.json`), "utf-8")) as { source?: string; closes?: Record<string, number> };
+    const oc = old.closes ?? {};
+    prevCount = Object.keys(oc).length;
+    if (source !== "KRX" && old.source === "KRX" && prevCount > 0) return prevCount;
+    for (const [code, p] of Object.entries(oc)) if (!(code in out)) out[code] = p;
+  } catch {
+    /* 오늘 첫 번째 — 합칠 것이 없다 */
+  }
   const n = Object.keys(out).length;
   if (n === 0) return 0;
+  if (krx.size > 0 && krx.size < prevCount) console.warn(`[일봉] 정규장 종가 이번 조회 ${krx.size}종목 — 앞서 찍은 ${prevCount}종목보다 적어 합쳐서 남김`);
   await mkdir(RC_DIR, { recursive: true });
   await writeFile(join(RC_DIR, `${date}.json`), JSON.stringify({ at: new Date().toISOString(), source, closes: out }), "utf-8");
   console.log(`[일봉] 정규장 종가 ${n}종목 찍음 (${date}, ${source})`);
@@ -740,6 +760,8 @@ export function startClosesScheduler(client: KiwoomClient): void {
    */
   let rcDoneFor = "";
   let rcBusy = false;
+  /* 덜 받은 날 다시 하는 횟수 — 한 번이 업종 70여 TR 이라 마감 뒤 파이프라인(15:55) 예산을 지킨다 */
+  let rcTries = { day: "", n: 0 };
   setInterval(() => {
     const k = new Date(Date.now() + 9 * 3600_000);
     const day = k.toISOString().slice(0, 10);
@@ -755,7 +777,15 @@ export function startClosesScheduler(client: KiwoomClient): void {
           return;
         }
         const n = await captureRegularCloses(client);
-        if (n > 0) {
+        /*
+         * 덜 받았으면 「했다」고 적지 않는다 (2026-12-08) — 앞 장 파일의 97% 에 못 미치면 창(15:40~15:59)
+         * 안에서 다음 분에 또 한다. 파일은 합쳐지므로 다시 할수록 채워진다.
+         */
+        const yd = new Date(Date.now() + 9 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+        const prevN = (await latestRegularCloses(yd).catch(() => null))?.closes.size ?? 0;
+        if (rcTries.day !== day) rcTries = { day, n: 0 };
+        rcTries.n += 1;
+        if (n > 0 && (n >= prevN * 0.97 || rcTries.n >= 3)) {
           rcDoneFor = day;
           await markToday("regularClose");
         }
