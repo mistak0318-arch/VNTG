@@ -91,7 +91,7 @@ export function SignboardEditor({
               쪽 삭제
             </button>
             <span className="pt-n">
-              종목 {total}개{total > 200 ? " — 200개가 넘으면 뒤쪽은 시세를 못 받습니다. 쪽을 나누세요" : ""}
+              종목 {total}/100개{total > 100 ? " — 한 쪽은 100개까지로 정했어요. 레이블을 다른 쪽으로 옮기거나 새 쪽을 만드세요" : ""}
             </span>
           </div>
           {page.sections.map((s, si) => (

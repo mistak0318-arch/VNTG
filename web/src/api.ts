@@ -4137,6 +4137,7 @@ export interface SignboardDto {
   pages: { id: string; name: string; sections: { id: string; label: string; codes: string[] }[] }[];
   missing?: { page: string; label: string; name: string }[];
   updatedAt?: string;
+  packed?: number;
 }
 
 export interface RankResult {

@@ -39,6 +39,33 @@ export interface Signboard {
   /** 처음 채울 때 이름으로 코드를 못 찾은 종목 — 화면이 「못 찾음」으로 알린다 */
   missing?: { page: string; label: string; name: string }[];
   updatedAt?: string;
+  /** 쪽을 몇 종목 단위로 다시 묶었나 — 한 번 묶고 나면 다시 손대지 않는다(벤티지가 옮긴 것을 흔들지 않게) */
+  packed?: number;
+}
+
+/**
+ * **한 쪽에 100종목까지** (2026-12-10 — 벤티지: "하나의 섹터에 최대 100개까지 모아서 넣자 … 지금은 너무 여러개로
+ * 해놨네"). 키움 그룹 그대로(쪽 여섯, 쪽마다 30~60)는 넘겨 볼 게 많았다. 레이블 차례를 지키며 겹치지 않는 종목이
+ * 100 을 넘기 직전에 쪽을 끊는다 — 레이블은 쪼개지 않는다. 조회는 쪽마다 ka10095 두 번(50개씩)이라 부담은 같다.
+ */
+export const PAGE_MAX = 100;
+function pack(b: Signboard): Signboard {
+  const all = b.pages.flatMap((p) => p.sections);
+  const pages: SignPage[] = [];
+  let cur: SignSection[] = [];
+  let seen = new Set<string>();
+  for (const s of all) {
+    const add = s.codes.filter((c) => !seen.has(c)).length;
+    if (cur.length > 0 && seen.size + add > PAGE_MAX) {
+      pages.push({ id: newId(), name: `${pages.length + 1}쪽`, sections: cur });
+      cur = [];
+      seen = new Set();
+    }
+    cur.push(s);
+    for (const c of s.codes) seen.add(c);
+  }
+  if (cur.length > 0) pages.push({ id: newId(), name: `${pages.length + 1}쪽`, sections: cur });
+  return { ...b, pages, packed: PAGE_MAX };
 }
 
 /*
@@ -146,15 +173,18 @@ async function seed(client: KiwoomClient): Promise<Signboard> {
 
 export async function loadSignboard(client: KiwoomClient): Promise<Signboard> {
   if (cache) return cache;
+  let read: Signboard | null = null;
   try {
-    cache = JSON.parse(await readFile(DATA_FILE, "utf-8")) as Signboard;
-    return cache;
+    read = JSON.parse(await readFile(DATA_FILE, "utf-8")) as Signboard;
   } catch {
     /* 파일이 없을 때만 첫 판을 깐다 — 읽기 실패로 벤티지가 고친 판을 덮어쓰면 안 된다 */
   }
-  const fresh = await seed(client);
-  await saveSignboard(fresh);
-  return fresh;
+  if (read && read.packed === PAGE_MAX) {
+    cache = read;
+    return cache;
+  }
+  /* 처음이거나 100 단위로 묶기 전의 판 — 한 번만 다시 묶는다 (레이블·종목은 그대로, 쪽 경계만) */
+  return saveSignboard(pack(read ?? (await seed(client))));
 }
 
 /** 화면이 고친 판을 통째로 받는다 — 값은 여기서 다듬는다(빈 이름·이상한 코드·과한 크기) */
@@ -169,7 +199,12 @@ export async function saveSignboard(input: Signboard): Promise<Signboard> {
       codes: [...new Set((Array.isArray(s?.codes) ? s.codes : []).map((c) => String(c).trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))].slice(0, 80),
     })),
   }));
-  const next: Signboard = { pages, missing: input?.missing ?? cache?.missing ?? [], updatedAt: new Date().toISOString() };
+  const next: Signboard = {
+    pages,
+    missing: input?.missing ?? cache?.missing ?? [],
+    updatedAt: new Date().toISOString(),
+    packed: input?.packed ?? cache?.packed,
+  };
   cache = next;
   await mkdir(dirname(DATA_FILE), { recursive: true });
   await writeFile(DATA_FILE, JSON.stringify(next, null, 2), "utf-8");
