@@ -2226,6 +2226,9 @@ export const api = {
       `/api/rank/${key}?market=${market}&exchange=${exchange}&limit=${limit}${extra}${candle ? "&candle=1" : ""}${codeParam}`,
     );
   },
+  /* 시세분석 › 전광판의 판(쪽·레이블·종목) — 시세는 `rank("signboard", …, codes)` 로 따로 (2026-12-10) */
+  signboard: () => getJson<SignboardDto>("/api/rank/signboard/board"),
+  signboardSave: (b: SignboardDto) => putJson<SignboardDto>("/api/rank/signboard/board", b),
   sectorFlow: (subject = "foreign", window = 5) =>
     getJson<SectorFlowResult>(`/api/sector-flow?subject=${subject}&window=${window}`),
   sectorFlowStocks: (market: string, code: string) =>
@@ -4127,6 +4130,13 @@ export interface EvaluatedLink {
 export interface RankSpecGroup {
   group: string;
   items: { key: string; label: string }[];
+}
+
+/** 시세분석 › 전광판 (2026-12-10) — 쪽 → 레이블 → 종목 코드. 같은 종목이 여러 레이블에 겹쳐도 된다 */
+export interface SignboardDto {
+  pages: { id: string; name: string; sections: { id: string; label: string; codes: string[] }[] }[];
+  missing?: { page: string; label: string; name: string }[];
+  updatedAt?: string;
 }
 
 export interface RankResult {

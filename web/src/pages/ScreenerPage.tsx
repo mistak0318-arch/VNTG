@@ -15,7 +15,8 @@ import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { removePref, setPref } from "../prefs";
-import { api, fmtNum, type EtfExpand, type EtfExpandItem, type FlowSum, type RankResult, type RankSpecGroup } from "../api";
+import { api, fmtNum, type EtfExpand, type EtfExpandItem, type FlowSum, type RankResult, type RankSpecGroup, type SignboardDto } from "../api";
+import { SignboardEditor } from "../components/SignboardEditor";
 import { SuperMark } from "../useSuperMarks";
 import { SameNetTradeRankingPage } from "./SameNetTradeRankingPage";
 import { ContinuousTradePage } from "./ContinuousTradePage";
@@ -324,6 +325,11 @@ export const SCREENER_TABS = [
    * 목록은 이 브라우저의 localStorage 에 있고(`useRecentStocks`), 화면이 코드를 서버로 들고 가
    * 표를 입혀 받는다. 「순위·전일」 자리에는 **본 순서**가 들어간다 — 전일 순위는 뜻이 없다.
    */
+  /*
+   * **전광판** (2026-12-10 — 벤티지: 키움 관심종목 「주요섹터정리」처럼 노란 레이블 밑에 섹터 종목,
+   * 레이블 옆에 평균 등락률·상승/하락 수. 「최근 종목 앞에」). 판은 서버 `signboard.json`.
+   */
+  { key: "signboard", label: "전광판", kind: "rank" as const },
   { key: "recent", label: "최근조회", kind: "rank" as const },
   /*
    * **관심종목 · ETF** (2026-12-01 — 벤티지: "거래대금 상위 앞에 관심종목중에서 현미경하고,
@@ -833,6 +839,34 @@ export function ScreenerPage({
       }
     }
   }
+  /* ── 전광판 (2026-12-10) — 쪽 하나씩 조회한다. 같은 종목이 여러 레이블에 있어도 조회는 한 번 ── */
+  const sbOn = rankKey === "signboard";
+  const [sb, setSb] = useState<SignboardDto | null>(null);
+  const [sbErr, setSbErr] = useState<string | null>(null);
+  const [sbEdit, setSbEdit] = useState(false);
+  const [sbPageRaw, setSbPageRaw] = useState(() => Number(localStorage.getItem("vntg.scr.sbPage") ?? 0) || 0);
+  const sbPage = sb ? Math.min(sbPageRaw, Math.max(0, sb.pages.length - 1)) : 0;
+  const setSbPage = (k: number) => {
+    setSbPageRaw(k);
+    try {
+      localStorage.setItem("vntg.scr.sbPage", String(k));
+    } catch {
+      /* 못 적어도 이번엔 그 쪽 */
+    }
+  };
+  useEffect(() => {
+    if (!sbOn || sb) return;
+    let alive = true;
+    void api
+      .signboard()
+      .then((r) => alive && setSb(r))
+      .catch((e: Error) => alive && setSbErr(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [sbOn, sb]);
+  const sbSections = sbOn && sb ? (sb.pages[sbPage]?.sections ?? []) : null;
+  const sbCodes = sbSections ? [...new Set(sbSections.flatMap((x) => x.codes))].join(",") : "";
   const watchIdx = new Map(wOrdered.filter((i) => !i.divider).map((i, k) => [i.code, k] as const));
   /*
    * ── 옛 응답이 새 화면에 앉지 않게 (2026-12-03) ──
@@ -846,7 +880,7 @@ export function ScreenerPage({
    *     「○○ 불러오는 중」을 띄운다. 지우지는 않는다 — 깜빡이며 빈 화면이 되는 것보다 낫다.
    *   · `receivedAt`·`failedAt` — 신선도(「n초 전」·갱신 실패).
    */
-  const queryKey = [rankKey, market, exchange, fetchLimit, JSON.stringify(chosen), candleOn, recentCodes, watchCodes].join("|");
+  const queryKey = [rankKey, market, exchange, fetchLimit, JSON.stringify(chosen), candleOn, recentCodes, watchCodes, sbCodes].join("|");
   const genRef = useRef(0);
   const [dataKey, setDataKey] = useState<string | null>(null);
   const [receivedAt, setReceivedAt] = useState<number | null>(null);
@@ -864,7 +898,7 @@ export function ScreenerPage({
           fetchLimit,
           chosen,
           candleOn,
-          recentCodes ? recentCodes.split(",") : watchCodes ? watchCodes.split(",") : undefined,
+          recentCodes ? recentCodes.split(",") : sbOn ? (sbCodes ? sbCodes.split(",") : []) : watchCodes ? watchCodes.split(",") : undefined,
         )
         .then((r) => {
           if (gen !== genRef.current) return; // 늦게 온 옛 조회 — 버린다
@@ -883,7 +917,7 @@ export function ScreenerPage({
           if (gen === genRef.current) setLoading(false);
         });
     },
-    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes, watchCodes, queryKey],
+    [rankKey, market, exchange, fetchLimit, chosen, candleOn, recentCodes, watchCodes, sbOn, sbCodes, queryKey],
   );
   /** 표가 지금 화면의 조회 값이 아닌가 — 탭·시장을 막 바꿨을 때 */
   const switching = data !== null && dataKey !== null && dataKey !== queryKey;
@@ -966,7 +1000,7 @@ export function ScreenerPage({
    * 내 관심종목의 작은 종목·ETF 를 조용히 지우면 「안 담겼나」로 보인다 (2026-09-23 최근조회
    * 때 겪은 그대로다). ETF 는 `commonOnly`(보통주만) 하나로 통째로 사라진다.
    */
-  const noFilter = rankKey === "recent" || rankKey === "watch" || rankKey === "etf";
+  const noFilter = rankKey === "recent" || rankKey === "watch" || rankKey === "etf" || rankKey === "signboard";
   const rows = all.filter((r) => {
     if (noFilter) return true;
     if (filter.commonOnly && !r.common) return false;
@@ -997,7 +1031,7 @@ export function ScreenerPage({
    * 밑이 비었다). 관심종목은 순위가 아니라 **내가 고른 목록**이고, 펼치기 한 쪽은 200종목까지인데
    * 「조회 100」에 걸려 뒤쪽 ETF 의 종목이 조용히 잘려 나갔다. 천장은 서버(/rank 200)가 이미 진다.
    */
-  const capped = rows.length > limit && rankKey !== "watch" ? rows.slice(0, limit) : rows;
+  const capped = rows.length > limit && rankKey !== "watch" && rankKey !== "signboard" ? rows.slice(0, limit) : rows;
   /* 필터가 천장(500)에 막혀 limit 을 못 채웠나 — 표 아래에 사정을 적는다 */
   const short = filterOn && capped.length < limit && (data?.rows?.length ?? 0) >= fetchLimit;
 
@@ -1537,6 +1571,47 @@ export function ScreenerPage({
           한 번에 펼쳐 준다 — 칩 다섯 줄을 눈으로 훑는 것보다 빠르다. 담긴 수는 이름 옆에
           적어 둔다(눌러 보기 전에 「거기 몇 개 있나」가 보여야 고를 수 있다).
         */}
+        {sbOn && (
+          <div className="filter-row scr-wg sb-bar">
+            {!sb && !sbErr && <span className="pt-n">전광판을 불러오는 중…</span>}
+            {sbErr && <span className="pt-n">전광판을 못 받았습니다 — {sbErr}</span>}
+            {sb &&
+              sb.pages.map((pg, k) => (
+                <button
+                  key={pg.id}
+                  className={`filter-btn${k === sbPage ? " active" : ""}`}
+                  onClick={() => setSbPage(k)}
+                  title={pg.sections.map((x) => x.label).join(" · ")}
+                >
+                  {pg.name}
+                </button>
+              ))}
+            {sb && (
+              <button className={`filter-btn${sbEdit ? " active" : ""}`} onClick={() => setSbEdit(!sbEdit)} title="쪽·레이블·종목 넣고 빼기">
+                ✎ 편집
+              </button>
+            )}
+            {sb && sb.pages.length === 0 && <span className="pt-n">쪽이 없습니다 — 「편집」에서 만드세요.</span>}
+            {sb && (sb.missing?.length ?? 0) > 0 && (
+              <span className="pt-n" title={sb.missing!.map((m) => `${m.page} › ${m.label} › ${m.name}`).join(" / ")}>
+                처음 채울 때 못 찾은 종목 {sb.missing!.length}개: {sb.missing!.map((m) => m.name).join(", ")} — 「편집」에서 검색해 넣어 주세요
+              </span>
+            )}
+          </div>
+        )}
+        {sbOn && sb && sbEdit && (
+          <SignboardEditor
+            board={sb}
+            pageIdx={sbPage}
+            nameOf={(c) => data?.rows.find((r) => r.code === c)?.name ?? c}
+            onSave={async (b, k) => {
+              const saved = await api.signboardSave(b);
+              setSb(saved);
+              setSbPage(k);
+            }}
+            onClose={() => setSbEdit(false)}
+          />
+        )}
         {rankKey === "watch" && (
           <div className="filter-row scr-wg">
             <span className="scr-wg-lab">관심종목 그룹</span>
@@ -2129,7 +2204,7 @@ export function ScreenerPage({
                * 도로 한 단으로 쌓는다(폰은 예전 그대로).
                * ⚠️ 클래스는 scr-two — scr-split 은 NXT 서브줄이 선점(grep 확인).
                */
-              if (view === "list" || etfBlocks) {
+              if (view === "list" || etfBlocks || sbSections) {
                 /*
                  * **목록 보기** — 증권사 관심 화면의 문법: 왼쪽 이름(위 크게)·코드(아래 작게),
                  * 가운데 지금 흐름(있으면), 오른쪽 현재가(위)·대비(아래), 맨 끝 등락률(위)·거래대금(아래).
@@ -2154,12 +2229,27 @@ export function ScreenerPage({
                  * 펼치기는 쪽을 나누지 않는다(띠가 쪽 경계에서 잘리면 섹터가 끊긴다).
                  */
                 type Seq =
-                  | { band: string; sub?: string; rate?: number | null; key: string }
+                  | { band: string; sub?: string; rate?: number | null; up?: number; dn?: number; sb?: boolean; key: string }
                   | { r: (typeof drawn)[number]; label?: string; key: string }
                   /* 미국 구성종목 (2026-12-07) — 국내 조회에 없으므로 서버가 붙인 야후 시세로 그린다 */
                   | { us: EtfExpandItem; label?: string; key: string };
                 const seq: Seq[] = [];
-                if (etfBlocks) {
+                if (sbSections) {
+                  /*
+                   * 전광판 — 레이블마다 노란 띠, 띠 옆에 **그 밑 종목들의 등락률 평균과 상승·하락 수**.
+                   * 값은 표와 같은 자리(`rateOf`, 실시간 먼저)에서 센다. 시장 단추에 걸러진 종목은 빠진다.
+                   */
+                  const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
+                  for (const sec of sbSections) {
+                    const rows = sec.codes.map((c) => byCode.get(c)).filter((x): x is NonNullable<typeof x> => !!x);
+                    const rates = rows.map((x) => rateOf(x)).filter((x): x is number => x != null);
+                    const avg = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
+                    const up = rates.filter((x) => x > 0).length;
+                    const dn = rates.filter((x) => x < 0).length;
+                    seq.push({ band: sec.label, rate: avg, up, dn, sb: true, key: `sb-${sec.id}` });
+                    for (const rr of rows) seq.push({ r: rr, key: `${sec.id}-${rr.code}` });
+                  }
+                } else if (etfBlocks) {
                   const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
                   for (const b of etfBlocks) {
                     const er = byCode.get(b.code);
@@ -2208,6 +2298,18 @@ export function ScreenerPage({
                     {seq.map((q) => {
                       if ("band" in q) {
                         return (
+                          q.sb ? (
+                            <div key={q.key} className="scr-li-div etf sb-band" role="separator">
+                              <span className="sb-band-nm">{q.band}</span>
+                              <span className="sb-band-st num">
+                                <span className="up">▲{q.up ?? 0}</span>
+                                <span className="down">▼{q.dn ?? 0}</span>
+                                <b className={`scr-li-div-rt ${q.rate == null ? "" : q.rate > 0 ? "up" : q.rate < 0 ? "down" : ""}`}>
+                                  {q.rate == null ? "-" : `${q.rate > 0 ? "+" : ""}${q.rate.toFixed(2)}%`}
+                                </b>
+                              </span>
+                            </div>
+                          ) :
                           <div key={q.key} className={`scr-li-div${q.rate !== undefined ? " etf" : ""}`} role="separator">
                             {q.band}
                             {q.rate != null && (
@@ -3095,7 +3197,7 @@ export function ScreenerPage({
                     {n}
                   </button>
                 ))}
-                {pageCount > 1 && !etfBlocks && (
+                {pageCount > 1 && !etfBlocks && !sbSections && (
                   <>
                     <span className="news-scope-sep" />
                     <button

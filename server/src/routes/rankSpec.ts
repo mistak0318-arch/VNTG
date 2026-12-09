@@ -16,6 +16,7 @@ import { cumulative, noteLiveSample, samplerStatus } from "../inquirySampler.js"
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSignboard, saveSignboard, type Signboard } from "../signboard.js";
 
 /**
  * **새벽에 0 으로 초기화된 순위 대신 어제 마감 값** (2026-09-10 — 벤티지 "어제 그 전날
@@ -848,6 +849,39 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
           "표는 거래대금 상위와 같고, 거래대금은 억원입니다. 거르기 조건은 이 탭에 적용되지 않습니다.",
         empty: "이 그룹에 담긴 종목이 없습니다.",
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **전광판** (2026-12-10) — 판(쪽·레이블·종목)은 `signboard.ts` 파일에 있고, 시세는 화면이 보는
+   * **쪽 하나의 코드**를 들고 와 같은 표 길로 받는다(관심종목 탭과 같다). 레이블별 평균·상승/하락 수는
+   * 화면이 받은 줄로 센다 — 같은 종목이 두 레이블에 있어도 조회는 한 번.
+   */
+  router.get("/signboard", async (req, res, next) => {
+    try {
+      await codeTable(req, res, {
+        key: "signboard",
+        label: "전광판",
+        rankLabel: "순서",
+        note: "레이블 아래 종목을 그대로 줄 세웠습니다 — 레이블 옆 숫자는 그 종목들의 등락률 평균과 상승·하락 수입니다.",
+        empty: "이 쪽에 담긴 종목이 없습니다 — 「편집」에서 레이블과 종목을 넣으세요.",
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get("/signboard/board", async (_req, res, next) => {
+    try {
+      res.json(await loadSignboard(client));
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.put("/signboard/board", async (req, res, next) => {
+    try {
+      res.json(await saveSignboard(req.body as Signboard));
     } catch (err) {
       next(err);
     }
