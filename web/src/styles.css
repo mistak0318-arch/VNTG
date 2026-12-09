@@ -25081,3 +25081,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-top-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .sb-top-i .up { color: var(--up, #e5484d); font-weight: 700; }
 .sb-top-i .down { color: var(--down, #3b82f6); font-weight: 700; }
+/* 상위 레이블은 한 줄로, 작게 (2026-12-10 — 벤티지: "칸을 너무 먹는다") — 넘치면 옆으로 민다 */
+.sb-top { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; margin: 2px 0 4px; }
+.sb-top::-webkit-scrollbar { display: none; }
+.sb-top-k { flex: none; font-size: 0.72rem; }
+.sb-top-i { flex: none; padding: 1px 7px; font-size: 0.74rem; line-height: 1.5; border-radius: 10px; gap: 3px; }
+.sb-top-nm { max-width: 5.5em; }

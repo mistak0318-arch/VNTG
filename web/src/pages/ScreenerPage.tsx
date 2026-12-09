@@ -1710,7 +1710,7 @@ export function ScreenerPage({
           if (top.length === 0) return null;
           return (
             <div className="sb-top">
-              <span className="sb-top-k">🔥 상위 레이블</span>
+              <span className="sb-top-k">🔥 상위</span>
               {top.map((l, k) => (
                 <button
                   key={l.id}
