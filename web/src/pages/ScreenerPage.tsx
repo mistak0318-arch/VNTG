@@ -849,6 +849,21 @@ export function ScreenerPage({
     const v = localStorage.getItem("vntg.scr.sbOrder");
     return v === "rate" || v === "tv" ? v : "manual";
   });
+  /*
+   * **다른 탭은 업종으로 묶는다** (2026-12-10 — 벤티지: "이거 필터랑 상위3개 시세분석 각 서브메뉴에도 달아주자").
+   * 레이블이 없는 탭이라 키움 업종명(ka10099)으로 띠를 만든다 — 정렬·접기·상위 3 은 전광판과 같은 부품.
+   */
+  const [grpBy, setGrpByRaw] = useState<"none" | "sector">(() =>
+    localStorage.getItem("vntg.scr.group") === "sector" ? "sector" : "none",
+  );
+  const setGrpBy = (v: "none" | "sector") => {
+    setGrpByRaw(v);
+    try {
+      localStorage.setItem("vntg.scr.group", v);
+    } catch {
+      /* 이번엔 그대로 */
+    }
+  };
   const setSbOrder = (v: "manual" | "rate" | "tv") => {
     setSbOrderRaw(v);
     try {
@@ -1469,11 +1484,25 @@ export function ScreenerPage({
    * **전광판 묶음** (2026-12-10) — 레이블마다 그 밑 종목과 평균·상승/하락 수. 목록·표가 같이 쓴다.
    * 머리를 눌러 정렬했으면 **레이블 안에서** 그 순서로 선다(레이블을 넘나들면 띠가 거짓말이 된다).
    */
-  const sbBlocks = sbSections
+  const grpOn = !sbOn && !etfOn && grpBy === "sector";
+  /* 업종 묶음 — 탭이 준 순서에서 처음 나온 차례대로. 업종이 비는 줄(ETF 등)은 「기타」 */
+  const grpSections = grpOn
+    ? (() => {
+        const m = new Map<string, string[]>();
+        for (const r of sort.sorted) {
+          const sec = String((r as Record<string, unknown>).sector ?? "").trim() || "기타";
+          if (!m.has(sec)) m.set(sec, []);
+          m.get(sec)!.push(r.code);
+        }
+        return [...m].map(([label, codes]) => ({ id: `업:${label}`, label, codes }));
+      })()
+    : null;
+  const blockSrc = sbSections ?? grpSections;
+  const sbBlocks = blockSrc
     ? (() => {
         const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
         const pos = new Map(sort.sorted.map((x, k) => [x.code, k] as const));
-        const blocks = sbSections.map((sec) => {
+        const blocks = blockSrc.map((sec) => {
           let rows = sec.codes.map((c) => byCode.get(c)).filter((x): x is NonNullable<typeof x> => !!x);
           if (sort.sortKey && sort.sortDir) rows = [...rows].sort((a, b) => (pos.get(a.code) ?? 0) - (pos.get(b.code) ?? 0));
           const rates = rows.map((x) => rateOf(x)).filter((x): x is number => x != null);
@@ -1728,6 +1757,74 @@ export function ScreenerPage({
             )}
           </div>
         )}
+        {/* 다른 탭 — 업종 묶기·정렬·접기 (2026-12-10) */}
+        {!sbOn && data && !etfOn ? (
+          <div className="filter-row scr-wg sb-bar">
+            <select
+              className="group-select sb-order"
+              value={grpBy}
+              onChange={(e) => setGrpBy(e.target.value as "none" | "sector")}
+              title="업종으로 묶으면 업종마다 노란 띠(평균 등락률·상승/하락 수)가 서고, 위에 상위 3 업종이 뜹니다"
+            >
+              <option value="none">묶지 않기</option>
+              <option value="sector">업종으로 묶기</option>
+            </select>
+            {grpOn && (
+              <select className="group-select sb-order" value={sbOrder} onChange={(e) => setSbOrder(e.target.value as "manual" | "rate" | "tv")}>
+                <option value="manual">기본 순서</option>
+                <option value="rate">등락률순</option>
+                <option value="tv">거래대금순</option>
+              </select>
+            )}
+            {grpSections && grpSections.length > 0 && (
+              <button
+                className="filter-btn"
+                onClick={() => {
+                  const ids = grpSections.map((x) => x.id);
+                  const allFolded = ids.every((id) => sbFold.has(id));
+                  const n = new Set(sbFold);
+                  for (const id of ids) {
+                    if (allFolded) n.delete(id);
+                    else n.add(id);
+                  }
+                  saveFold(n);
+                }}
+              >
+                {grpSections.every((x) => sbFold.has(x.id)) ? "⌄ 모두 펼치기" : "⌃ 모두 접기"}
+              </button>
+            )}
+          </div>
+        ) : null}
+        {grpOn && sbBlocks && (() => {
+          /* 이 탭에 뜬 종목만으로 센다. 한 종목뿐인 업종은 평균이 곧 그 종목이라 뺀다 */
+          const top = sbBlocks
+            .filter((b): b is typeof b & { avg: number } => b.avg != null && b.rows.length >= 2 && b.label !== "기타")
+            .sort((a, b) => b.avg - a.avg)
+            .slice(0, 3);
+          if (top.length === 0) return null;
+          return (
+            <div className="sb-top">
+              <span className="sb-top-k">🔥 상위</span>
+              {top.map((l, k) => (
+                <button
+                  key={l.id}
+                  className="sb-top-i"
+                  title={`${l.rows.length}종목 · ▲${l.up} ▼${l.dn}`}
+                  onClick={() => {
+                    if (sbFold.has(l.id)) toggleFold(l.id);
+                    document.querySelector(`[data-sb="${CSS.escape(l.id)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+                  }}
+                >
+                  <b>{k + 1}</b> <span className="sb-top-nm">{l.label}</span>{" "}
+                  <span className={l.avg > 0 ? "up" : l.avg < 0 ? "down" : ""}>
+                    {l.avg > 0 ? "+" : ""}
+                    {l.avg.toFixed(2)}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {sbOn && sbTop && (() => {
           /* 보는 쪽 레이블은 화면 값(실시간 먼저)으로 덮는다 — 띠 숫자와 위 숫자가 어긋나지 않게 */
           const live = new Map((sbBlocks ?? []).map((b) => [b.id, b] as const));
@@ -2454,7 +2551,7 @@ export function ScreenerPage({
                       if ("band" in q) {
                         return (
                           q.sb ? (
-                            <div key={q.key} className="scr-li-div etf sb-band" role="button" onClick={() => toggleFold(q.sbId ?? "")}>
+                            <div key={q.key} className="scr-li-div etf sb-band" role="button" data-sb={q.sbId} onClick={() => toggleFold(q.sbId ?? "")}>
                               {sbBand(sbBlocks!.find((x) => x.id === q.sbId)!)}
                             </div>
                           ) :
@@ -2637,13 +2734,13 @@ export function ScreenerPage({
               } else tDrawn.push(...drawn);
               const bandRows = (bs: NonNullable<typeof sbBlocks>[number][] | undefined) =>
                 (bs ?? []).map((b) => (
-                  <tr key={`sb-${b.id}`} className="sb-tr-band" onClick={() => toggleFold(b.id)}>
+                  <tr key={`sb-${b.id}`} className="sb-tr-band" data-sb={b.id} onClick={() => toggleFold(b.id)}>
                     <td colSpan={99}>
                       <div className="scr-li-div etf sb-band">{sbBand(b)}</div>
                     </td>
                   </tr>
                 ));
-              const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol;
+              const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol && !sbBlocks;
               const half = Math.ceil(drawn.length / 2);
               const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [tDrawn];
               /*
@@ -3366,7 +3463,7 @@ export function ScreenerPage({
                     {n}
                   </button>
                 ))}
-                {pageCount > 1 && !etfBlocks && !sbSections && (
+                {pageCount > 1 && !etfBlocks && !sbBlocks && (
                   <>
                     <span className="news-scope-sep" />
                     <button
