@@ -2229,6 +2229,11 @@ export const api = {
   /* 시세분석 › 전광판의 판(쪽·레이블·종목) — 시세는 `rank("signboard", …, codes)` 로 따로 (2026-12-10) */
   signboard: () => getJson<SignboardDto>("/api/rank/signboard/board"),
   signboardSave: (b: SignboardDto) => putJson<SignboardDto>("/api/rank/signboard/board", b),
+  signboardTop: () =>
+    getJson<{
+      at: string;
+      labels: { id: string; label: string; page: number; pageName: string; avg: number | null; up: number; dn: number; n: number }[];
+    }>("/api/rank/signboard/top"),
   sectorFlow: (subject = "foreign", window = 5) =>
     getJson<SectorFlowResult>(`/api/sector-flow?subject=${subject}&window=${window}`),
   sectorFlowStocks: (market: string, code: string) =>

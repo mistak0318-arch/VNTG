@@ -25073,3 +25073,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-tr-band .sb-band { font-size: 0.92rem; position: sticky; left: 0; max-width: min(100%, calc(100vw - 24px)); box-sizing: border-box; }
 .sb-band, .sb-tr-band { cursor: pointer; user-select: none; }
 .sb-band-cv { flex: none; width: 1em; opacity: 0.7; font-size: 0.9em; }
+/* 전광판 — 등락률 상위 레이블 셋 (2026-12-10) */
+.sb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.sb-top-k { font-size: 0.8rem; color: var(--muted); font-weight: 700; }
+.sb-top-i { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 3px 9px; border-radius: 14px; border: 1px solid color-mix(in srgb, #d6c94a 70%, transparent); background: color-mix(in srgb, #d6c94a 16%, transparent); color: inherit; font: inherit; font-size: 0.86rem; cursor: pointer; }
+.sb-top-i b { color: #d6c94a; }
+.sb-top-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
+.sb-top-i .up { color: var(--up, #e5484d); font-weight: 700; }
+.sb-top-i .down { color: var(--down, #3b82f6); font-weight: 700; }

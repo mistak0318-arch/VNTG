@@ -872,6 +872,52 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
       next(err);
     }
   });
+  /**
+   * **등락률 상위 레이블** (2026-12-10 — 벤티지: "전광판 위쪽에 현재 가장 등락률이 높은 레이블 상위 3개").
+   * 보는 쪽만이 아니라 **판 전체**에서 센다 — 그래서 모든 쪽의 종목을 한 번에 받는다(겹침 빼고 230 남짓,
+   * ka10095 50개씩 다섯 번). 30초 묶어 두므로 분당 열 번 남짓 — 화면 여럿이 열어도 늘지 않는다.
+   */
+  let sbTopCache: { at: number; body: unknown } | null = null;
+  router.get("/signboard/top", async (_req, res, next) => {
+    try {
+      if (sbTopCache && Date.now() - sbTopCache.at < 30_000) {
+        res.json(sbTopCache.body);
+        return;
+      }
+      const board = await loadSignboard(client);
+      const codes = [...new Set(board.pages.flatMap((p) => p.sections.flatMap((s) => s.codes)))].slice(0, 400);
+      const rate = new Map<string, number>();
+      for (let i = 0; i < codes.length; i += 50) {
+        const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10095", {
+          stk_cd: codes.slice(i, i + 50).map((c) => alCode(c)).join("|"),
+        });
+        for (const r of (data.atn_stk_infr ?? []) as Record<string, unknown>[]) {
+          const n = toNum(r.flu_rt);
+          if (n != null) rate.set(bare(r.stk_cd), n);
+        }
+      }
+      const labels = board.pages.flatMap((p, pi) =>
+        p.sections.map((s) => {
+          const rs = s.codes.map((c) => rate.get(c)).filter((x): x is number => x != null);
+          return {
+            id: s.id,
+            label: s.label,
+            page: pi,
+            pageName: p.name,
+            avg: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+            up: rs.filter((x) => x > 0).length,
+            dn: rs.filter((x) => x < 0).length,
+            n: rs.length,
+          };
+        }),
+      );
+      const body = { at: new Date().toISOString(), labels };
+      sbTopCache = { at: Date.now(), body };
+      res.json(body);
+    } catch (err) {
+      next(err);
+    }
+  });
   router.get("/signboard/board", async (_req, res, next) => {
     try {
       res.json(await loadSignboard(client));
@@ -881,6 +927,7 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
   });
   router.put("/signboard/board", async (req, res, next) => {
     try {
+      sbTopCache = null; /* 레이블이 바뀌었으니 상위 셋도 새로 */
       res.json(await saveSignboard(req.body as Signboard));
     } catch (err) {
       next(err);

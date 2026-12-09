@@ -892,6 +892,23 @@ export function ScreenerPage({
     };
   }, [sbOn, sb]);
   const sbSections = sbOn && sb ? (sb.pages[sbPage]?.sections ?? []) : null;
+  /* 판 전체 레이블 평균 — 「등락률 상위 레이블 셋」(2026-12-10). 서버가 30초 묶어 두므로 30초마다 */
+  const [sbTop, setSbTop] = useState<Awaited<ReturnType<typeof api.signboardTop>>["labels"] | null>(null);
+  useEffect(() => {
+    if (!sbOn || !sb) return;
+    let alive = true;
+    const pull = () =>
+      void api
+        .signboardTop()
+        .then((r) => alive && setSbTop(r.labels))
+        .catch(() => undefined);
+    pull();
+    const t = setInterval(pull, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [sbOn, sb]);
   const sbCodes = sbSections ? [...new Set(sbSections.flatMap((x) => x.codes))].join(",") : "";
   const watchIdx = new Map(wOrdered.filter((i) => !i.divider).map((i, k) => [i.code, k] as const));
   /*
@@ -1679,6 +1696,41 @@ export function ScreenerPage({
             )}
           </div>
         )}
+        {sbOn && sbTop && (() => {
+          /* 보는 쪽 레이블은 화면 값(실시간 먼저)으로 덮는다 — 띠 숫자와 위 숫자가 어긋나지 않게 */
+          const live = new Map((sbBlocks ?? []).map((b) => [b.id, b] as const));
+          const top = sbTop
+            .map((l) => {
+              const b = live.get(l.id);
+              return b && b.rows.length > 0 ? { ...l, avg: b.avg, up: b.up, dn: b.dn } : l;
+            })
+            .filter((l): l is typeof l & { avg: number } => l.avg != null && l.n > 0)
+            .sort((a, b) => b.avg - a.avg)
+            .slice(0, 3);
+          if (top.length === 0) return null;
+          return (
+            <div className="sb-top">
+              <span className="sb-top-k">🔥 상위 레이블</span>
+              {top.map((l, k) => (
+                <button
+                  key={l.id}
+                  className="sb-top-i"
+                  title={`${l.pageName} · ▲${l.up} ▼${l.dn} — 누르면 그 쪽으로`}
+                  onClick={() => {
+                    setSbPage(l.page);
+                    if (sbFold.has(l.id)) toggleFold(l.id);
+                  }}
+                >
+                  <b>{k + 1}</b> <span className="sb-top-nm">{l.label.replace(/\s*\(.*\)\s*$/, "")}</span>{" "}
+                  <span className={l.avg > 0 ? "up" : l.avg < 0 ? "down" : ""}>
+                    {l.avg > 0 ? "+" : ""}
+                    {l.avg.toFixed(2)}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {sbOn && sb && sbEdit && (
           <SignboardEditor
             board={sb}
