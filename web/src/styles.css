@@ -25039,3 +25039,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (min-width: 900px) {
   .uw-list .scr-li { grid-template-columns: minmax(0, 17em) var(--li-chart-w) 5.6em 5em; }
 }
+
+/* 실시간 점을 종목명 앞에 (2026-12-09) — 이름 칸이 flex 여도 줄지 않게 */
+.scr-nm-dot { flex: none; margin-right: 4px; }

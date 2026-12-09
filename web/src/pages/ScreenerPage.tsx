@@ -2288,6 +2288,12 @@ export function ScreenerPage({
                             <div className="scr-li-name">
                               {/* 이름은 **혼자 한 줄** — 표식이 이름을 밀어내 「셀트…」가 되던 것 (12-04 벤티지 폰) */}
                               <b className="scr-li-n1" title={r.name}>
+                                {/* 실시간 표시는 이름 앞에 (2026-12-09) */}
+                                {lv ? (
+                                  <span className="uw-live-dot scr-nm-dot" title="키움 실시간" />
+                                ) : (
+                                  subbed.has(r.code) && <span className="uw-live-dot idle scr-nm-dot" title="소켓에 붙어 있음 — 아직 체결 없음" />
+                                )}
                                 {r.name}
                               </b>
                               <div className="scr-li-n2">
@@ -2338,7 +2344,6 @@ export function ScreenerPage({
                             </div>
                             <div className="scr-li-px num">
                               <div className={`scr-li-p1 ${rc}`}>
-                                {lv && <span className="uw-live-dot" title="키움 실시간" />}
                                 {px > 0 ? fmtNum(px) : "-"}
                               </div>
                               <div className={`scr-li-p2 ${rc}`}>
@@ -2767,6 +2772,20 @@ export function ScreenerPage({
                             );
                           })()}
                         {/* 줄 전체가 눌리므로 여기선 글자만 — 버튼 모양은 남겨 둔다(눌리는 자리라는 표) */}
+                        {/*
+                          실시간 표시는 **이름 앞에** (2026-12-09 — 벤티지: "실시간 표시 종목명 앞에 조그맣게
+                          넣어줘 바로 알 수 있게"). 현재가 칸 끝에 있으면 폰에선 눈이 거기까지 안 간다.
+                        */}
+                        {liveOf(r.code) ? (
+                          <span className="uw-live-dot scr-nm-dot" title="키움 실시간 — 틱이 들어오는 중 (1.5초)" />
+                        ) : (
+                          subbed.has(r.code) && (
+                            <span
+                              className="uw-live-dot idle scr-nm-dot"
+                              title="소켓에 붙어 있습니다 — 아직 체결이 없어 값이 안 바뀝니다(거래가 없는 것이지 고장이 아닙니다)"
+                            />
+                          )
+                        )}
                         <span className="link-btn">{r.name}</span>
                         {/* 슈퍼신호등 표식 — 어느 화면에서든 같은 종목에 같은 표시 */}
                         <SuperMark code={r.code} />
@@ -2857,16 +2876,7 @@ export function ScreenerPage({
                             const lv = liveOf(r.code);
                             return (
                               <td key={c.key} className="num">
-                                {lv ? (
-                                  <span className="uw-live-dot" title="키움 실시간 — 틱이 들어오는 중 (1.5초)" />
-                                ) : (
-                                  subbed.has(r.code) && (
-                                    <span
-                                      className="uw-live-dot idle"
-                                      title="소켓에 붙어 있습니다 — 아직 체결이 없어 값이 안 바뀝니다(거래가 없는 것이지 고장이 아닙니다)"
-                                    />
-                                  )
-                                )}
+                                {/* 실시간 점은 이름 앞으로 옮겼다 (2026-12-09) */}
                                 {/* price stands out over cap/volume, colored by day change (2026-12-06) */}
                                 <b className={`scr-px${(() => { const rt = rateOf(r); return rt == null || rt === 0 ? "" : rt > 0 ? " up" : " down"; })()}`}>
                                   {lv ? fmtNum(lv.price) : v.text}

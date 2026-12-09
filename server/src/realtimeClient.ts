@@ -159,6 +159,24 @@ export class RealtimeClient {
     if (this.closed) return;
     const ws = new WebSocket(WS_URL);
     this.ws = ws;
+    /*
+     * **「연결 중」에 매달리지 않게** (2026-12-09 — 키움 쪽이 ECONNRESET·20초 무응답을 내던 아침,
+     * 소켓이 CONNECTING 으로 3분을 서 있었다). `this.ws` 가 있으니 connect() 는 그냥 돌아가고,
+     * 허브의 침묵 감시는 「연결됨」만 보므로 아무도 안 끊었다. 15초 안에 안 열리면 버리고 다시 건다.
+     */
+    const openTimer = setTimeout(() => {
+      if (this.ws !== ws || ws.readyState !== WebSocket.CONNECTING) return;
+      this.note("←", "(15초 안에 안 열림 — 버리고 다시)");
+      this.ws = null;
+      try {
+        ws.close();
+      } catch {
+        /* CONNECTING 에서 close 가 던질 수 있다 — 어차피 버린 소켓 */
+      }
+      this.scheduleRetry();
+    }, 15_000);
+    ws.addEventListener("open", () => clearTimeout(openTimer));
+    ws.addEventListener("close", () => clearTimeout(openTimer));
 
     ws.onopen = () => {
       this.retry = 0;
