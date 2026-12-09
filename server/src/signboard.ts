@@ -131,9 +131,8 @@ async function seed(client: KiwoomClient): Promise<Signboard> {
       id: newId(),
       label,
       codes: names.flatMap((n) => {
-        /* 키움 화면의 줄임 이름 → 상장 이름 */
-        const ALIAS: Record<string, string> = { NC: "엔씨소프트" };
-        const code = byName.get(norm(ALIAS[n] ?? n));
+        /* 엔씨소프트는 상장 이름이 이제 「NC」다 — 별칭 없이 그대로 맞는다 */
+        const code = byName.get(norm(n));
         if (!code) {
           missing.push({ page: p.name, label, name: n });
           return [];
