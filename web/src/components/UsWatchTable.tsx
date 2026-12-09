@@ -280,7 +280,20 @@ export function UsWatchTable({
       s.open != null && s.high != null && s.low != null && cNow != null
         ? { o: s.open, h: Math.max(s.high, cNow), l: Math.min(s.low, cNow), c: cNow, pc }
         : null;
-    return { lv, shownPrice, shownRate, side, cNow, pc, cd };
+    /*
+     * **크게 쓸 값 = 지금 움직이는 값** (2026-12-10 — 벤티지: "증권플러스처럼 정규장 마감은 작게, 애프터·프리장
+     * 때는 그게 움직이는 숫자니까 크게. 정규장 때는 당연히 정규장 크게"). 시간외 값(`side`)이 있으면 그게
+     * 큰 자리로 오고 정규장 종가는 작은 「정규장」 줄로 내려간다. 등락·대비는 **정규장 종가 대비**(증권플러스와 같다).
+     * 정규장 중엔 `side` 가 null 이라(sideQuote) 예전 그대로.
+     */
+    const main = side
+      ? {
+          price: side.price as number | null,
+          rate: side.changeRate,
+          diff: side.price != null && close != null && close > 0 ? side.price - close : null,
+        }
+      : { price: shownPrice, rate: shownRate, diff: cNow != null && pc > 0 ? cNow - pc : null };
+    return { lv, shownPrice, shownRate, side, cNow, pc, cd, main };
   };
 
   /*
@@ -316,14 +329,14 @@ export function UsWatchTable({
         {viewBar}
         <div className="scr-list has-chart has-candle uw-list">
           {rows.map((s) => {
-            const { lv, shownPrice, shownRate, side, cNow, pc, cd } = vals(s);
-            const rc = cls(shownRate);
-            const diff = cNow != null && pc > 0 ? cNow - pc : null;
+            const { lv, shownPrice, shownRate, side, cd, main } = vals(s);
+            const rc = cls(main.rate);
+            const diff = main.diff;
             return (
               <div
                 key={s.symbol}
                 className="scr-li clickable-row"
-                data-dir={shownRate == null || shownRate === 0 ? undefined : shownRate > 0 ? "up" : "down"}
+                data-dir={main.rate == null || main.rate === 0 ? undefined : main.rate > 0 ? "up" : "down"}
                 onClick={() => onOpen(s.symbol, s.name || s.symbol)}
               >
                 <div className="scr-li-name">
@@ -332,6 +345,8 @@ export function UsWatchTable({
                   </b>
                   <div className="scr-li-n2">
                     <span>{s.flag ?? flagOfSymbol(s.symbol)} {s.symbol.split(".")[0]}</span>
+                    {/* 큰 값이 어느 판 값인지 — 시간외일 때만 */}
+                    {side && <span className="uw-side-tag"> · {side.label}</span>}
                     {s.error && <span className="uw-err"> {s.error}</span>}
                   </div>
                 </div>
@@ -339,11 +354,16 @@ export function UsWatchTable({
                   <MiniCandle d={cd} />
                 </div>
                 <div className="scr-li-rt num">
-                  <div className={`scr-li-r1 ${rc} ${tick?.(s.symbol) ?? ""}`}>{pct(shownRate)}</div>
+                  <div
+                    className={`scr-li-r1 ${rc} ${tick?.(s.symbol) ?? ""}`}
+                    title={side ? `${side.label} — 정규장 종가 대비` : undefined}
+                  >
+                    {pct(main.rate)}
+                  </div>
                   <div className="scr-li-r2">
                     {side ? (
-                      <span className={(side.changeRate ?? 0) > 0 ? "positive" : (side.changeRate ?? 0) < 0 ? "negative" : ""} title={`${side.label}에서만 움직인 폭 — 정규장 종가 대비`}>
-                        {side.label} {pct(side.changeRate)}
+                      <span className={cls(shownRate)} title="정규장 등락률 — 전일 종가 대비">
+                        정규장 {pct(shownRate)}
                       </span>
                     ) : (
                       " "
@@ -352,12 +372,12 @@ export function UsWatchTable({
                 </div>
                 <div className="scr-li-px num">
                   <div className={`scr-li-p1 ${rc}`}>
-                    <span className={`uw-live-dot${lv ? (live(s.symbol) ? " rt" : "") : " off"}`} />
-                    {price(shownPrice, s.currency)}
+                    <span className={`uw-live-dot${live(s.symbol) ? " rt" : lv ? "" : " off"}`} />
+                    {price(main.price, s.currency)}
                   </div>
-                  <div className={`scr-li-p2 ${side ? "" : rc}`}>
+                  <div className={`scr-li-p2 ${side ? "" : rc}`} title={side ? "정규장 종가" : undefined}>
                     {side
-                      ? price(side.price, s.currency)
+                      ? price(shownPrice, s.currency)
                       : diff !== null && Math.abs(diff) > 1e-9
                         ? `${diff > 0 ? "▲" : "▼"}${Math.abs(diff).toFixed(2)}`
                         : " "}
@@ -400,8 +420,8 @@ export function UsWatchTable({
     ret: "편입 대비",
   };
   const headTitle: Partial<Record<UsColKey, string>> = {
-    price: regularNow ? "정규장 현재가 — 실시간(3초)이 붙은 줄은 초록 점" : `괄호는 ${sideName} — 정규장 밖에서 도는 세션입니다`,
-    rate: regularNow ? "전일 종가 대비 등락률입니다" : `전일 종가 대비 등락률입니다. 괄호는 ${sideName} 변동(정규장 종가 대비)`,
+    price: regularNow ? "정규장 현재가 — 실시간(3초)이 붙은 줄은 초록 점" : `큰 값이 ${sideName} 가격, 밑의 작은 줄이 정규장 종가입니다`,
+    rate: regularNow ? "전일 종가 대비 등락률입니다" : `큰 값이 ${sideName} 변동(정규장 종가 대비), 밑의 「정규장」 줄이 전일 종가 대비 정규장 등락률입니다`,
   };
 
   return (
@@ -496,7 +516,7 @@ export function UsWatchTable({
              * 소켓의 **가격만** 받아 `(틱 − 종가) / 종가` 로 새로 잰다. 정규장 중에는 예전처럼
              * 앞자리를 소켓이 맡는다(그때는 괄호가 없다).
              */
-            const { lv, shownPrice, shownRate, side } = vals(s);
+            const { lv, shownPrice, shownRate, side, main } = vals(s);
             return (
               /*
                 줄 아무 데나 눌러도 상세가 열린다 (2026-08-25) — 종목명만 버튼이라
@@ -579,13 +599,16 @@ export function UsWatchTable({
                             />
                           )}
                           {/* 국내처럼 굵게·등락 색 (2026-12-06) */}
-                          <b className={`scr-px${(shownRate ?? 0) > 0 ? " up" : (shownRate ?? 0) < 0 ? " down" : ""}`}>
-                            {price(shownPrice, s.currency)}
+                          {/* 시간외면 그 값이 크게, 정규장 종가는 밑에 작게 (2026-12-10 — 증권플러스처럼) */}
+                          <b
+                            className={`scr-px${(main.rate ?? 0) > 0 ? " up" : (main.rate ?? 0) < 0 ? " down" : ""}`}
+                            title={side ? side.label : undefined}
+                          >
+                            {price(main.price, s.currency)}
                           </b>
-                          {/* 시간외 값은 국내 「시간외」 줄처럼 밑에 작게 — 실시간이 끊겨도 자리는 그대로 */}
                           {side && (
-                            <span className="uw-side-line" title={side.label}>
-                              {side.label} {price(side.price, s.currency)}
+                            <span className="uw-side-line" title="정규장 종가">
+                              정규장 {price(shownPrice, s.currency)}
                             </span>
                           )}
                         </td>
@@ -601,7 +624,8 @@ export function UsWatchTable({
                        * `MiniCandle`. 시·고·저는 한투 본 시세(정규장), 종가는 지금 값(빠른 시세가 붙었으면 그것)이고 고·저도
                        * 거기까지 늘린다. 전일 종가는 정규장 현재가와 등락률에서 되짚는다. 시·고·저가 없으면(임시 줄) 「-」.
                        */
-                      const { cNow, pc, cd } = vals(s);
+                      const { cd } = vals(s);
+                      const d = main.diff;
                       return (
                         <td
                           key={c.key}
@@ -611,26 +635,28 @@ export function UsWatchTable({
                            * 둘째 줄로 밀리면 그 26px 이 윗줄 글자를 타고 올라가 겹쳐 보인다.
                            * 한 줄로 두면 줄 상자가 봉 높이만큼 커져서 겹칠 일이 없다.
                            */
-                          className={`num tickable uw-rate ${cls(shownRate)} ${tick?.(s.symbol) ?? ""}`}
+                          className={`num tickable uw-rate ${cls(main.rate)} ${tick?.(s.symbol) ?? ""}`}
                         >
                           {/*
-                            국내 시세분석 등락률 칸과 같은 꼴 (2026-12-06 — 벤티지 "해외쪽 부분도 시세분석 국내
-                            기준에 최대한 맞춰서"): 굵은 등락률 / 시간외 줄 / ▲▼ 전일 대비, 봉은 오른쪽.
+                            국내 시세분석 등락률 칸과 같은 꼴 (2026-12-06): 굵은 등락률 / 작은 줄 / ▲▼ 대비, 봉은 오른쪽.
+                            시간외면 굵은 쪽이 시간외(정규장 종가 대비), 작은 줄이 「정규장 ±%」 (2026-12-10 — 증권플러스처럼).
                           */}
                           <span className="uw-rate-stack">
-                            <span className="scr-rate">{pct(shownRate)}</span>
+                            <span className="scr-rate" title={side ? `${side.label} — 정규장 종가 대비` : undefined}>
+                              {pct(main.rate)}
+                            </span>
                             {side && (
                               <span
-                                className={`scr-after ${(side.changeRate ?? 0) > 0 ? "up" : (side.changeRate ?? 0) < 0 ? "down" : ""}`}
-                                title={`${side.label}에서만 움직인 폭 — 정규장 종가 대비`}
+                                className={`scr-after ${(shownRate ?? 0) > 0 ? "up" : (shownRate ?? 0) < 0 ? "down" : ""}`}
+                                title="정규장 등락률 — 전일 종가 대비"
                               >
-                                {side.label} {pct(side.changeRate)}
+                                정규장 {pct(shownRate)}
                               </span>
                             )}
-                            {cNow != null && pc > 0 && Math.abs(cNow - pc) > 1e-9 && (
-                              <i className={`scr-diff ${cls(shownRate)}`}>
-                                {cNow > pc ? "▲" : "▼"}
-                                {Math.abs(cNow - pc).toFixed(2)}
+                            {d != null && Math.abs(d) > 1e-9 && (
+                              <i className={`scr-diff ${cls(main.rate)}`}>
+                                {d > 0 ? "▲" : "▼"}
+                                {Math.abs(d).toFixed(2)}
                               </i>
                             )}
                           </span>

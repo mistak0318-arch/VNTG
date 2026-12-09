@@ -25042,3 +25042,5 @@ tr.gv-strong td:first-child { color: var(--text); }
 
 /* 실시간 점을 종목명 앞에 (2026-12-09) — 이름 칸이 flex 여도 줄지 않게 */
 .scr-nm-dot { flex: none; margin-right: 4px; }
+/* 목록 둘째 줄 — 큰 값이 어느 판 값인지 (2026-12-10) */
+.uw-list .uw-side-tag { color: var(--muted); font-size: 0.92em; }

@@ -1038,9 +1038,8 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
           )}
           <b>관심종목(해외)</b> 와 같은 목록입니다 — 여기서 넣고 빼면 거기서도 바뀝니다.
           종목을 누르면 <b>상세</b>가 열립니다.
-          등락률은 <b>전일 종가 대비</b>고, 괄호는 지금 도는{" "}
-          <b>{sideNameOf(current?.stocks ?? [])}</b> 입니다.
-          정규장 중에는 괄호가 사라집니다(그때는 지금 값이 곧 정규장입니다).
+          정규장 밖에는 지금 도는 <b>{sideNameOf(current?.stocks ?? [])}</b> 값이 <b>크게</b>(정규장 종가 대비),
+          정규장 종가·등락률은 밑에 작은 「정규장」 줄로 뜹니다. 정규장 중에는 정규장 값만 크게(전일 종가 대비).
         </div>
       </div>
     </section>
