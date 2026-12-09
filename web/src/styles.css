@@ -25065,3 +25065,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-chip .sb-chip-x { color: #b3121f; opacity: 0.8; }
 .sb-edit-add { max-width: 22em; }
 .sb-del { color: #b3121f; }
+/* 전광판 띠는 작게 (2026-12-10 — 벤티지: "레이블 글자크기랑 사이즈 좀 줄여줘") — 종목 줄이 주인공 */
+.scr-li-div.etf.sb-band { padding: 3px 10px; font-size: calc(var(--li-font, 0.95rem) - 0.15rem); font-weight: 700; line-height: 1.25; }
+.scr-li-div.etf.sb-band .scr-li-div-rt { font-size: 1em; min-width: 3.8em; }
+.sb-band-st { font-size: 0.95em; gap: 5px; }
+.sb-tr-band > td { padding: 0 !important; border: none; }
+.sb-tr-band .sb-band { font-size: 0.82rem; position: sticky; left: 0; max-width: min(100%, calc(100vw - 24px)); box-sizing: border-box; }

@@ -1409,6 +1409,41 @@ export function ScreenerPage({
           return sigSort === "desc" ? bv - av : av - bv;
         })
       : shown;
+  /*
+   * **전광판 묶음** (2026-12-10) — 레이블마다 그 밑 종목과 평균·상승/하락 수. 목록·표가 같이 쓴다.
+   * 머리를 눌러 정렬했으면 **레이블 안에서** 그 순서로 선다(레이블을 넘나들면 띠가 거짓말이 된다).
+   */
+  const sbBlocks = sbSections
+    ? (() => {
+        const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
+        const pos = new Map(sort.sorted.map((x, k) => [x.code, k] as const));
+        return sbSections.map((sec) => {
+          let rows = sec.codes.map((c) => byCode.get(c)).filter((x): x is NonNullable<typeof x> => !!x);
+          if (sort.sortKey && sort.sortDir) rows = [...rows].sort((a, b) => (pos.get(a.code) ?? 0) - (pos.get(b.code) ?? 0));
+          const rates = rows.map((x) => rateOf(x)).filter((x): x is number => x != null);
+          return {
+            id: sec.id,
+            label: sec.label,
+            rows,
+            avg: rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null,
+            up: rates.filter((x) => x > 0).length,
+            dn: rates.filter((x) => x < 0).length,
+          };
+        });
+      })()
+    : null;
+  const sbBand = (b: NonNullable<typeof sbBlocks>[number]) => (
+    <>
+      <span className="sb-band-nm">{b.label}</span>
+      <span className="sb-band-st num">
+        <span className="up">▲{b.up}</span>
+        <span className="down">▼{b.dn}</span>
+        <b className={`scr-li-div-rt ${b.avg == null ? "" : b.avg > 0 ? "up" : b.avg < 0 ? "down" : ""}`}>
+          {b.avg == null ? "-" : `${b.avg > 0 ? "+" : ""}${b.avg.toFixed(2)}%`}
+        </b>
+      </span>
+    </>
+  );
   const estimated = capped.some((r) => r.tvEst);
   const on = filterOn;
 
@@ -2204,7 +2239,7 @@ export function ScreenerPage({
                * 도로 한 단으로 쌓는다(폰은 예전 그대로).
                * ⚠️ 클래스는 scr-two — scr-split 은 NXT 서브줄이 선점(grep 확인).
                */
-              if (view === "list" || etfBlocks || sbSections) {
+              if (view === "list" || etfBlocks) {
                 /*
                  * **목록 보기** — 증권사 관심 화면의 문법: 왼쪽 이름(위 크게)·코드(아래 작게),
                  * 가운데 지금 흐름(있으면), 오른쪽 현재가(위)·대비(아래), 맨 끝 등락률(위)·거래대금(아래).
@@ -2234,20 +2269,11 @@ export function ScreenerPage({
                   /* 미국 구성종목 (2026-12-07) — 국내 조회에 없으므로 서버가 붙인 야후 시세로 그린다 */
                   | { us: EtfExpandItem; label?: string; key: string };
                 const seq: Seq[] = [];
-                if (sbSections) {
-                  /*
-                   * 전광판 — 레이블마다 노란 띠, 띠 옆에 **그 밑 종목들의 등락률 평균과 상승·하락 수**.
-                   * 값은 표와 같은 자리(`rateOf`, 실시간 먼저)에서 센다. 시장 단추에 걸러진 종목은 빠진다.
-                   */
-                  const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
-                  for (const sec of sbSections) {
-                    const rows = sec.codes.map((c) => byCode.get(c)).filter((x): x is NonNullable<typeof x> => !!x);
-                    const rates = rows.map((x) => rateOf(x)).filter((x): x is number => x != null);
-                    const avg = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
-                    const up = rates.filter((x) => x > 0).length;
-                    const dn = rates.filter((x) => x < 0).length;
-                    seq.push({ band: sec.label, rate: avg, up, dn, sb: true, key: `sb-${sec.id}` });
-                    for (const rr of rows) seq.push({ r: rr, key: `${sec.id}-${rr.code}` });
+                if (sbBlocks) {
+                  /* 전광판 — 레이블마다 노란 띠(평균·상승/하락 수), 그 밑에 종목. 시장 단추에 걸러진 종목은 빠진다 */
+                  for (const b of sbBlocks) {
+                    seq.push({ band: b.label, rate: b.avg, up: b.up, dn: b.dn, sb: true, key: `sb-${b.id}` });
+                    for (const rr of b.rows) seq.push({ r: rr, key: `${b.id}-${rr.code}` });
                   }
                 } else if (etfBlocks) {
                   const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
@@ -2300,14 +2326,7 @@ export function ScreenerPage({
                         return (
                           q.sb ? (
                             <div key={q.key} className="scr-li-div etf sb-band" role="separator">
-                              <span className="sb-band-nm">{q.band}</span>
-                              <span className="sb-band-st num">
-                                <span className="up">▲{q.up ?? 0}</span>
-                                <span className="down">▼{q.dn ?? 0}</span>
-                                <b className={`scr-li-div-rt ${q.rate == null ? "" : q.rate > 0 ? "up" : q.rate < 0 ? "down" : ""}`}>
-                                  {q.rate == null ? "-" : `${q.rate > 0 ? "+" : ""}${q.rate.toFixed(2)}%`}
-                                </b>
-                              </span>
+                              {sbBand({ id: q.key, label: q.band, rows: [], avg: q.rate ?? null, up: q.up ?? 0, dn: q.dn ?? 0 })}
                             </div>
                           ) :
                           <div key={q.key} className={`scr-li-div${q.rate !== undefined ? " etf" : ""}`} role="separator">
@@ -2477,9 +2496,17 @@ export function ScreenerPage({
                   </>
                 );
               }
+              /* 전광판 표 — 레이블 차례대로 줄을 펴고, 레이블 첫 줄 앞에 띠 줄을 끼운다 (2026-12-10) */
+              const sbBandAt = new Map<number, NonNullable<typeof sbBlocks>[number]>();
+              const tDrawn = sbBlocks
+                ? sbBlocks.flatMap((b, k, all) => {
+                    sbBandAt.set(all.slice(0, k).reduce((n, x) => n + x.rows.length, 0), b);
+                    return b.rows;
+                  })
+                : drawn;
               const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol;
               const half = Math.ceil(drawn.length / 2);
-              const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [drawn];
+              const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [tDrawn];
               /*
                * 순위를 **종목명 앞에 얇게** (2026-08-27 사용자 지정) — 거래대금 상위는
                * 순위·전일순위 칸을 표에서 빼서 이름 앞 접두로, 시가총액 상위는 줄
@@ -2827,8 +2854,15 @@ export function ScreenerPage({
                     으로 막는다. 여기서 안 막으면 신호등을 눌렀는데 상세가 열린다.
                   */}
                   {part.map((r, i) => (
+                    <Fragment key={`${r.code}-${i}`}>
+                    {sbBandAt.has(i) && (
+                      <tr className="sb-tr-band">
+                        <td colSpan={99}>
+                          <div className="scr-li-div etf sb-band">{sbBand(sbBandAt.get(i)!)}</div>
+                        </td>
+                      </tr>
+                    )}
                     <tr
-                      key={`${r.code}-${i}`}
                       /*
                        * **보이는 줄을 실시간에 붙인다** (2026-10-21 — 벤티지: "내 화면에
                        * 보이는 애들, 걔네를 실시간으로 붙이는 거야"). 스크롤이 멈추면
@@ -3157,6 +3191,7 @@ export function ScreenerPage({
                         </td>
                       )}
                     </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
