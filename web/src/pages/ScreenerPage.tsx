@@ -1094,6 +1094,24 @@ export function ScreenerPage({
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
+  /*
+   * 틀고정 켬/끔 (2026-12-09 — 벤티지: "모바일에서는 틀고정 기능 꺼주라 화면도 작은데 답답하네
+   * 아니면 켰다 껐다 하는 거 더보기 설정에 넣어주는 게 낫겠다"). 기기마다 따로 기억하고,
+   * 한 번도 안 골랐으면 폰(768px 아래)은 끔·그 위는 켬.
+   */
+  const [freeze, setFreezeRaw] = useState(() => {
+    try {
+      const v = localStorage.getItem("vntg.scr.freeze");
+      if (v === "1" || v === "0") return v === "1";
+    } catch {}
+    return window.matchMedia("(min-width: 768px)").matches;
+  });
+  const setFreeze = (n: boolean) => {
+    setFreezeRaw(n);
+    try {
+      localStorage.setItem("vntg.scr.freeze", n ? "1" : "0");
+    } catch {}
+  };
   const [wrapW, setWrapW] = useState(0);
   useEffect(() => {
     /*
@@ -1691,6 +1709,13 @@ export function ScreenerPage({
             onClick={() => setEditTabs((v) => !v)}
           >
             {editTabs ? "탭 편집 끝" : "탭 순서·구성"}
+          </button>
+          <button
+            className={`filter-btn${freeze ? " active" : ""}`}
+            onClick={() => setFreeze(!freeze)}
+            title="틀고정 — 표 머리줄을 위에 붙여 두고 표 안에서 굴립니다. 끄면 페이지째 내려갑니다"
+          >
+            틀고정 {freeze ? "켬" : "끔"}
           </button>
           <button
             className={`refresh-auto${auto.on ? " on" : ""}`}
@@ -3026,9 +3051,9 @@ export function ScreenerPage({
               </>
               );
               return (
-                <div className={splitTwo ? "scr-two scr-freeze-two" : undefined}>
+                <div className={splitTwo ? `scr-two${freeze ? " scr-freeze-two" : ""}` : undefined}>
                   {parts.map((p, k) => (
-                    <div className={`data-table-wrap${splitTwo ? "" : " scr-freeze"}`} key={k} ref={k === 0 ? wrapRef : undefined}>
+                    <div className={`data-table-wrap${!splitTwo && freeze ? " scr-freeze" : ""}`} key={k} ref={k === 0 ? wrapRef : undefined}>
                       {tableOf(p, k === 0 ? 0 : parts[0].length)}
                     </div>
                   ))}
