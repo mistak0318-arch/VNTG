@@ -122,6 +122,55 @@ export class KiwoomClient {
   static queueDepth(): number {
     return KiwoomClient.waiting;
   }
+  /*
+   * **시세·차트 칸 통 — 초당 3회** (2026-12-09 키움 공지 「국내주식 시세/차트 카테고리 API 유량 일시 감축」,
+   * i.kiwoom.com/restapi_261209). 사용자 급증으로 `/api/dostk/mrkcond`(시세)·`/api/dostk/chart`(차트)
+   * 만 초당 5 → 3 으로 내렸다(복구 시점 미정). 둘을 **한 통**으로 묶는다 — 공지가 「시세/차트 카테고리」로
+   * 한데 적었고, 따로 3씩이라 해도 합쳐 3 이면 안 걸린다. 여유를 두고 2.7, 통 4.
+   * 이 통을 먼저 지난 다음 전체 통(4.5)을 지난다. 다른 칸(종목정보·순위·계좌…)은 전처럼 4.5.
+   * 복구 공지가 오면 QUOTE_PER_SEC 만 올리면 된다(5 로 돌리면 사실상 전체 통만 남는다).
+   */
+  private quoteBucket = { tokens: 4, at: Date.now() };
+  private static readonly QUOTE_CAP = 4;
+  private static readonly QUOTE_PER_SEC = 2.7;
+  private static quoteWaiting = 0;
+  private static isQuoteUrl(url: string): boolean {
+    return url === "/api/dostk/mrkcond" || url === "/api/dostk/chart";
+  }
+  private async takeQuoteToken(): Promise<void> {
+    const b = this.quoteBucket;
+    const cap = KiwoomClient.QUOTE_CAP;
+    const rate = KiwoomClient.QUOTE_PER_SEC;
+    const now = Date.now();
+    b.tokens = Math.min(cap, b.tokens + ((now - b.at) / 1000) * rate);
+    b.at = now;
+    if (b.tokens >= 1) {
+      b.tokens -= 1;
+      return;
+    }
+    const etaMs = ((KiwoomClient.quoteWaiting + 1) / rate) * 1000;
+    if (etaMs > KiwoomClient.MAX_QUEUE_WAIT_MS) {
+      throw new KiwoomApiError(
+        429,
+        `시세·차트 조회가 몰려 있습니다 — 앞에 ${KiwoomClient.quoteWaiting}건 (약 ${Math.round(etaMs / 1000)}초). 잠시 뒤 다시 받습니다`,
+        { queued: KiwoomClient.quoteWaiting },
+      );
+    }
+    const waitMs = Math.ceil(((1 - b.tokens) / rate) * 1000);
+    KiwoomClient.waited.calls += 1;
+    KiwoomClient.waited.waitedMs += waitMs;
+    if (waitMs > KiwoomClient.waited.maxWaitMs) KiwoomClient.waited.maxWaitMs = waitMs;
+    KiwoomClient.quoteWaiting += 1;
+    KiwoomClient.waiting += 1;
+    try {
+      await sleep(waitMs);
+    } finally {
+      KiwoomClient.quoteWaiting -= 1;
+      KiwoomClient.waiting -= 1;
+    }
+    b.tokens = Math.max(0, b.tokens + (waitMs / 1000) * rate - 1);
+    b.at = Date.now();
+  }
   private async takeToken(): Promise<void> {
     const now = Date.now();
     this.bucket.tokens = Math.min(KiwoomClient.BUCKET_CAP, this.bucket.tokens + ((now - this.bucket.at) / 1000) * KiwoomClient.BUCKET_PER_SEC);
@@ -275,7 +324,10 @@ export class KiwoomClient {
     let token = await this.getToken();
     const maxRetries = 6;
     /* 주문(kt100xx)은 통을 안 거친다 — 아래 주석 */
-    if (!/^kt100\d\d$/.test(apiId)) await this.takeToken();
+    if (!/^kt100\d\d$/.test(apiId)) {
+      if (KiwoomClient.isQuoteUrl(resourceUrl)) await this.takeQuoteToken();
+      await this.takeToken();
+    }
     /*
      * 토큰을 다시 받아 본 횟수.
      *
