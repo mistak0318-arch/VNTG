@@ -844,6 +844,32 @@ export function ScreenerPage({
   const [sb, setSb] = useState<SignboardDto | null>(null);
   const [sbErr, setSbErr] = useState<string | null>(null);
   const [sbEdit, setSbEdit] = useState(false);
+  /*
+   * **접은 레이블** (2026-12-10 — 벤티지: "레이블 접었다 폈다 할수있게도 하자. 레이블만 보고도 알수있게끔").
+   * 접어도 띠의 평균·상승/하락 수는 그대로 센다 — 띠만 늘어놓고 섹터 흐름을 읽는 쓰임이다. 이 기기에 남는다.
+   */
+  const [sbFold, setSbFold] = useState<Set<string>>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("vntg.scr.sbFold") ?? "[]") as unknown;
+      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const saveFold = (next: Set<string>) => {
+    setSbFold(next);
+    try {
+      localStorage.setItem("vntg.scr.sbFold", JSON.stringify([...next]));
+    } catch {
+      /* 못 적어도 이번엔 접힌 채 */
+    }
+  };
+  const toggleFold = (id: string) => {
+    const n = new Set(sbFold);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    saveFold(n);
+  };
   const [sbPageRaw, setSbPageRaw] = useState(() => Number(localStorage.getItem("vntg.scr.sbPage") ?? 0) || 0);
   const sbPage = sb ? Math.min(sbPageRaw, Math.max(0, sb.pages.length - 1)) : 0;
   const setSbPage = (k: number) => {
@@ -1434,6 +1460,7 @@ export function ScreenerPage({
     : null;
   const sbBand = (b: NonNullable<typeof sbBlocks>[number]) => (
     <>
+      <span className="sb-band-cv">{sbFold.has(b.id) ? "▸" : "▾"}</span>
       <span className="sb-band-nm">{b.label}</span>
       <span className="sb-band-st num">
         <span className="up">▲{b.up}</span>
@@ -1624,6 +1651,24 @@ export function ScreenerPage({
             {sb && (
               <button className={`filter-btn${sbEdit ? " active" : ""}`} onClick={() => setSbEdit(!sbEdit)} title="쪽·레이블·종목 넣고 빼기">
                 ✎ 편집
+              </button>
+            )}
+            {sbSections && sbSections.length > 0 && (
+              <button
+                className="filter-btn"
+                onClick={() => {
+                  const ids = sbSections.map((x) => x.id);
+                  const allFolded = ids.every((id) => sbFold.has(id));
+                  const n = new Set(sbFold);
+                  for (const id of ids) {
+                    if (allFolded) n.delete(id);
+                    else n.add(id);
+                  }
+                  saveFold(n);
+                }}
+                title="이 쪽 레이블을 모두 접거나 펼칩니다 — 접으면 띠(평균·상승/하락)만 남습니다"
+              >
+                {sbSections.every((x) => sbFold.has(x.id)) ? "⌄ 모두 펼치기" : "⌃ 모두 접기"}
               </button>
             )}
             {sb && sb.pages.length === 0 && <span className="pt-n">쪽이 없습니다 — 「편집」에서 만드세요.</span>}
@@ -2264,7 +2309,7 @@ export function ScreenerPage({
                  * 펼치기는 쪽을 나누지 않는다(띠가 쪽 경계에서 잘리면 섹터가 끊긴다).
                  */
                 type Seq =
-                  | { band: string; sub?: string; rate?: number | null; up?: number; dn?: number; sb?: boolean; key: string }
+                  | { band: string; sub?: string; rate?: number | null; up?: number; dn?: number; sb?: boolean; sbId?: string; key: string }
                   | { r: (typeof drawn)[number]; label?: string; key: string }
                   /* 미국 구성종목 (2026-12-07) — 국내 조회에 없으므로 서버가 붙인 야후 시세로 그린다 */
                   | { us: EtfExpandItem; label?: string; key: string };
@@ -2272,8 +2317,8 @@ export function ScreenerPage({
                 if (sbBlocks) {
                   /* 전광판 — 레이블마다 노란 띠(평균·상승/하락 수), 그 밑에 종목. 시장 단추에 걸러진 종목은 빠진다 */
                   for (const b of sbBlocks) {
-                    seq.push({ band: b.label, rate: b.avg, up: b.up, dn: b.dn, sb: true, key: `sb-${b.id}` });
-                    for (const rr of b.rows) seq.push({ r: rr, key: `${b.id}-${rr.code}` });
+                    seq.push({ band: b.label, rate: b.avg, up: b.up, dn: b.dn, sb: true, sbId: b.id, key: `sb-${b.id}` });
+                    if (!sbFold.has(b.id)) for (const rr of b.rows) seq.push({ r: rr, key: `${b.id}-${rr.code}` });
                   }
                 } else if (etfBlocks) {
                   const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
@@ -2325,8 +2370,8 @@ export function ScreenerPage({
                       if ("band" in q) {
                         return (
                           q.sb ? (
-                            <div key={q.key} className="scr-li-div etf sb-band" role="separator">
-                              {sbBand({ id: q.key, label: q.band, rows: [], avg: q.rate ?? null, up: q.up ?? 0, dn: q.dn ?? 0 })}
+                            <div key={q.key} className="scr-li-div etf sb-band" role="button" onClick={() => toggleFold(q.sbId ?? "")}>
+                              {sbBand({ id: q.sbId ?? "", label: q.band, rows: [], avg: q.rate ?? null, up: q.up ?? 0, dn: q.dn ?? 0 })}
                             </div>
                           ) :
                           <div key={q.key} className={`scr-li-div${q.rate !== undefined ? " etf" : ""}`} role="separator">
@@ -2497,13 +2542,23 @@ export function ScreenerPage({
                 );
               }
               /* 전광판 표 — 레이블 차례대로 줄을 펴고, 레이블 첫 줄 앞에 띠 줄을 끼운다 (2026-12-10) */
-              const sbBandAt = new Map<number, NonNullable<typeof sbBlocks>[number]>();
-              const tDrawn = sbBlocks
-                ? sbBlocks.flatMap((b, k, all) => {
-                    sbBandAt.set(all.slice(0, k).reduce((n, x) => n + x.rows.length, 0), b);
-                    return b.rows;
-                  })
-                : drawn;
+              /* 접힌 레이블은 줄이 없으니 띠가 다음 줄 앞에 몰린다 — 한 자리에 여럿, 맨 끝에 남는 것은 표 끝에 */
+              const sbBandAt = new Map<number, NonNullable<typeof sbBlocks>[number][]>();
+              const tDrawn: typeof drawn = [];
+              if (sbBlocks) {
+                for (const b of sbBlocks) {
+                  sbBandAt.set(tDrawn.length, [...(sbBandAt.get(tDrawn.length) ?? []), b]);
+                  if (!sbFold.has(b.id)) tDrawn.push(...b.rows);
+                }
+              } else tDrawn.push(...drawn);
+              const bandRows = (bs: NonNullable<typeof sbBlocks>[number][] | undefined) =>
+                (bs ?? []).map((b) => (
+                  <tr key={`sb-${b.id}`} className="sb-tr-band" onClick={() => toggleFold(b.id)}>
+                    <td colSpan={99}>
+                      <div className="scr-li-div etf sb-band">{sbBand(b)}</div>
+                    </td>
+                  </tr>
+                ));
               const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol;
               const half = Math.ceil(drawn.length / 2);
               const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [tDrawn];
@@ -2855,13 +2910,7 @@ export function ScreenerPage({
                   */}
                   {part.map((r, i) => (
                     <Fragment key={`${r.code}-${i}`}>
-                    {sbBandAt.has(i) && (
-                      <tr className="sb-tr-band">
-                        <td colSpan={99}>
-                          <div className="scr-li-div etf sb-band">{sbBand(sbBandAt.get(i)!)}</div>
-                        </td>
-                      </tr>
-                    )}
+                    {bandRows(sbBandAt.get(i))}
                     <tr
                       /*
                        * **보이는 줄을 실시간에 붙인다** (2026-10-21 — 벤티지: "내 화면에
@@ -3193,6 +3242,7 @@ export function ScreenerPage({
                     </tr>
                     </Fragment>
                   ))}
+                  {bandRows(sbBandAt.get(part.length))}
                 </tbody>
               </table>
               </>

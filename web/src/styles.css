@@ -25071,3 +25071,5 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-band-st { font-size: 0.95em; gap: 5px; }
 .sb-tr-band > td { padding: 0 !important; border: none; }
 .sb-tr-band .sb-band { font-size: 0.82rem; position: sticky; left: 0; max-width: min(100%, calc(100vw - 24px)); box-sizing: border-box; }
+.sb-band, .sb-tr-band { cursor: pointer; user-select: none; }
+.sb-band-cv { flex: none; width: 1em; opacity: 0.7; font-size: 0.9em; }
