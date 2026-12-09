@@ -844,6 +844,19 @@ export function ScreenerPage({
   const [sb, setSb] = useState<SignboardDto | null>(null);
   const [sbErr, setSbErr] = useState<string | null>(null);
   const [sbEdit, setSbEdit] = useState(false);
+  /** 레이블 차례 — 정해 둔 순서 · 평균 등락률 높은 순 · 거래대금 합 큰 순. 이 기기에 남는다 */
+  const [sbOrder, setSbOrderRaw] = useState<"manual" | "rate" | "tv">(() => {
+    const v = localStorage.getItem("vntg.scr.sbOrder");
+    return v === "rate" || v === "tv" ? v : "manual";
+  });
+  const setSbOrder = (v: "manual" | "rate" | "tv") => {
+    setSbOrderRaw(v);
+    try {
+      localStorage.setItem("vntg.scr.sbOrder", v);
+    } catch {
+      /* 이번엔 그 순서 */
+    }
+  };
   /*
    * **접은 레이블** (2026-12-10 — 벤티지: "레이블 접었다 폈다 할수있게도 하자. 레이블만 보고도 알수있게끔").
    * 접어도 띠의 평균·상승/하락 수는 그대로 센다 — 띠만 늘어놓고 섹터 흐름을 읽는 쓰임이다. 이 기기에 남는다.
@@ -1460,7 +1473,7 @@ export function ScreenerPage({
     ? (() => {
         const byCode = new Map(sort.sorted.map((x) => [x.code, x] as const));
         const pos = new Map(sort.sorted.map((x, k) => [x.code, k] as const));
-        return sbSections.map((sec) => {
+        const blocks = sbSections.map((sec) => {
           let rows = sec.codes.map((c) => byCode.get(c)).filter((x): x is NonNullable<typeof x> => !!x);
           if (sort.sortKey && sort.sortDir) rows = [...rows].sort((a, b) => (pos.get(a.code) ?? 0) - (pos.get(b.code) ?? 0));
           const rates = rows.map((x) => rateOf(x)).filter((x): x is number => x != null);
@@ -1471,8 +1484,14 @@ export function ScreenerPage({
             avg: rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null,
             up: rates.filter((x) => x > 0).length,
             dn: rates.filter((x) => x < 0).length,
+            /* 레이블 거래대금 합(억) — 겹치는 종목은 레이블마다 센다(그 섹터의 돈이다) */
+            tv: rows.reduce((n, x) => n + (typeof x.tv === "number" ? x.tv : 0), 0),
           };
         });
+        /* 레이블 정렬 (2026-12-10 — 벤티지: "레이블 정렬기준도 넣어줘 등락률이라던지 거래대금이라던지") */
+        if (sbOrder === "rate") blocks.sort((a, b) => (b.avg ?? -999) - (a.avg ?? -999));
+        else if (sbOrder === "tv") blocks.sort((a, b) => b.tv - a.tv);
+        return blocks;
       })()
     : null;
   const sbBand = (b: NonNullable<typeof sbBlocks>[number]) => (
@@ -1482,6 +1501,7 @@ export function ScreenerPage({
       <span className="sb-band-st num">
         <span className="up">▲{b.up}</span>
         <span className="down">▼{b.dn}</span>
+        {sbOrder === "tv" && <span className="sb-band-tv">{eok(b.tv)}</span>}
         <b className={`scr-li-div-rt ${b.avg == null ? "" : b.avg > 0 ? "up" : b.avg < 0 ? "down" : ""}`}>
           {b.avg == null ? "-" : `${b.avg > 0 ? "+" : ""}${b.avg.toFixed(2)}%`}
         </b>
@@ -1687,6 +1707,18 @@ export function ScreenerPage({
               >
                 {sbSections.every((x) => sbFold.has(x.id)) ? "⌄ 모두 펼치기" : "⌃ 모두 접기"}
               </button>
+            )}
+            {sb && sb.pages.length > 0 && (
+              <select
+                className="group-select sb-order"
+                value={sbOrder}
+                onChange={(e) => setSbOrder(e.target.value as "manual" | "rate" | "tv")}
+                title="레이블 차례 — 종목 줄 순서는 표 머리를 눌러 바꿉니다"
+              >
+                <option value="manual">정한 순서</option>
+                <option value="rate">등락률순</option>
+                <option value="tv">거래대금순</option>
+              </select>
             )}
             {sb && sb.pages.length === 0 && <span className="pt-n">쪽이 없습니다 — 「편집」에서 만드세요.</span>}
             {sb && (sb.missing?.length ?? 0) > 0 && (
@@ -2423,7 +2455,7 @@ export function ScreenerPage({
                         return (
                           q.sb ? (
                             <div key={q.key} className="scr-li-div etf sb-band" role="button" onClick={() => toggleFold(q.sbId ?? "")}>
-                              {sbBand({ id: q.sbId ?? "", label: q.band, rows: [], avg: q.rate ?? null, up: q.up ?? 0, dn: q.dn ?? 0 })}
+                              {sbBand(sbBlocks!.find((x) => x.id === q.sbId)!)}
                             </div>
                           ) :
                           <div key={q.key} className={`scr-li-div${q.rate !== undefined ? " etf" : ""}`} role="separator">
