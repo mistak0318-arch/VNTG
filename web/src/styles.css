@@ -24729,7 +24729,7 @@ tr.gv-strong td:first-child { color: var(--text); }
   .scr-li-chart .scr-li-spark { display: none; }
   .scr-li-px { position: relative; }
   .scr-li-px > :not(.scr-li-rtbg) { position: relative; z-index: 1; }
-  .scr-li-rtbg { display: block; position: absolute; inset: 2px 0; z-index: 0; opacity: 0.3; pointer-events: none; }
+  .scr-li-rtbg { display: block; position: absolute; inset: 2px 0; z-index: 0; opacity: 0.5; pointer-events: none; }
   .scr-li-rtbg .msp { width: 100%; height: 100%; }
   /* 코드는 빼고 그 자리를 표식(무지개·뉴스·자석)에 — 코드가 자리를 다 먹어 표식이 잘렸다. 누르면 상세에 코드가 있다 */
   .scr-li-n2 .scr-li-code { display: none; }
