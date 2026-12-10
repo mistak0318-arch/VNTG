@@ -1864,7 +1864,19 @@ export function CandleChart({
               if (!param.time) other.ch.clearCrosshairPosition();
               else {
                 const ser = other.ser();
-                if (ser) other.ch.setCrosshairPosition(0, param.time, ser);
+                /*
+                 * 라이브러리가 「Value is null」을 던진다 (2026-12-10 — 벤티지: 확대·축소하다 종목 상세가 멈춤).
+                 * 그 칸 시간축에 이 날이 없거나, 보이는 구간에 그 선 값이 하나도 없으면(지분 선이 빈 구간)
+                 * 안에서 ensureNotNull 이 터진다. 데이터 갱신 중에 불리면 React 가 받아 화면이 통째로 멈춘다.
+                 * 십자선 하나 못 옮긴다고 화면을 죽일 일은 아니다 — 그 칸만 지운다.
+                 */
+                if (ser) {
+                  try {
+                    other.ch.setCrosshairPosition(0, param.time, ser);
+                  } catch {
+                    other.ch.clearCrosshairPosition();
+                  }
+                }
               }
             }
             /*
