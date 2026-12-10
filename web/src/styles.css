@@ -25124,3 +25124,49 @@ tr.gv-strong td:first-child { color: var(--text); }
   display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 6px 10px; font-size: 0.85rem;
   background: var(--surface-2, transparent); border: 1px solid var(--border); border-radius: 6px; color: var(--text); cursor: pointer;
 }
+
+/* 종가 베팅 — 서브탭·담기·종배 테스트 (2026-12-11) */
+.cbp-sub { display: flex; gap: 0; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.cbp-sub button {
+  flex: 1; padding: 8px 6px; background: none; border: none; border-bottom: 2px solid transparent;
+  color: var(--muted); font-weight: 600; font-size: 0.9rem; cursor: pointer;
+}
+.cbp-sub button.on { color: var(--text); border-bottom-color: var(--accent, #e6a23c); }
+.cbp-add {
+  flex: none; width: 20px; height: 18px; padding: 0; border-radius: 4px; line-height: 16px; font-size: 0.8rem;
+  border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer;
+}
+.cbp-add.on { background: var(--accent, #e6a23c); border-color: var(--accent, #e6a23c); color: #1a1a1a; font-weight: 800; }
+.cbt-empty { padding: 20px 4px; line-height: 1.6; }
+.cbt-clear { margin-left: auto; }
+.cbt-sum { margin: 8px 0 4px; padding: 8px 10px; border-radius: 6px; background: var(--panel-2); font-size: 0.88rem; }
+.cbt-card { padding: 10px 12px; margin-bottom: 10px; }
+.cbt-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cbt-name { background: none; border: none; padding: 0; color: var(--text); cursor: pointer; text-align: left; font-size: 0.98rem; }
+.cbt-x { margin-left: auto; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; width: 24px; height: 22px; cursor: pointer; }
+.cbt-pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 0.82rem; margin-bottom: 8px; }
+.cbt-c { display: inline-flex; gap: 4px; align-items: baseline; }
+.cbt-c i { font-style: normal; color: var(--muted); font-size: 0.74rem; }
+.cbt-c b { font-size: 0.95rem; }
+.cbt-tw { overflow-x: auto; }
+.cbt-t { width: 100%; border-collapse: collapse; font-size: 0.78rem; white-space: nowrap; }
+.cbt-t th, .cbt-t td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--border); }
+.cbt-t th:first-child { text-align: left; }
+.cbt-t thead th { color: var(--muted); font-weight: 600; font-size: 0.72rem; }
+.cbt-dots { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 8px; }
+.cbt-dot {
+  display: inline-flex; flex-direction: column; align-items: center; min-width: 40px; padding: 2px 3px;
+  border-radius: 4px; font-size: 0.7rem; background: var(--panel-2); font-variant-numeric: tabular-nums;
+}
+.cbt-dot i { font-style: normal; font-size: 0.62rem; color: var(--muted); }
+.cbt-dot.positive { background: rgba(224, 86, 75, 0.16); }
+.cbt-dot.negative { background: rgba(80, 140, 230, 0.16); }
+/* 폰 — 담기 버튼이 들어오며 꼬리표 일곱 칸이 25px 넘쳤다. 순위 숫자는 줄 순서로 보이니 숨기고 간격을 좁힌다 */
+@media (max-width: 420px) {
+  .cbp-list .scr-li-n2 > .num { display: none; }
+  .cbp-tags { gap: 1px; }
+  .cbp-tag { padding: 2px 2px; }
+}
+@media (max-width: 420px) { .cbt-t th, .cbt-t td { padding: 4px 3px; } .cbt-t { font-size: 0.74rem; } }
+.cbt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 10px; }
+.cbt-cards .cbt-card { margin-bottom: 0; min-width: 0; }

@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { loadSignboard, saveSignboard, type Signboard } from "../signboard.js";
 import { isIndexLikeTheme, loadThemes, themesOfStock } from "../naverThemes.js";
 import { closeBetPick } from "../closeBetPick.js";
+import { closeBetTest } from "../closeBetTest.js";
 
 /**
  * **새벽에 0 으로 초기화된 순위 대신 어제 마감 값** (2026-09-10 — 벤티지 "어제 그 전날
@@ -1325,6 +1326,25 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    * **종가 베팅 후보** (2026-12-10) — 체결강도·회전율·거래량 갱신·조회 상위 50씩, 신고가 20.
    * 재료는 90초 캐시(closeBetPick.ts), 거르기는 그 위에서 — 조건을 바꿔도 조회가 안 는다.
    */
+  /*
+   * 종배 테스트 (2026-12-11) — 고른 종목들의 「종가에 샀다면 다음날」. 일봉 원장만 읽는다(키움 조회 0).
+   * picks = `005930:삼성전자:20261211,000660::20261210` (이름·날짜는 비어도 된다)
+   */
+  router.get("/closebet-test", async (req, res, next) => {
+    try {
+      const picks = String(req.query.picks ?? "")
+        .split(",")
+        .map((x) => x.split(":"))
+        .map(([code, name, date]) => ({ code: (code ?? "").trim(), name: (name ?? "").trim(), date: (date ?? "").trim() }))
+        .filter((p) => /^[0-9A-Z]{6}$/.test(p.code))
+        .slice(0, 40);
+      const days = Math.min(Math.max(Number(req.query.days) || 60, 10), 250);
+      res.json(await closeBetTest(client, picks, days));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/closebet-pick", async (req, res, next) => {
     try {
       const num = (v: unknown, d: number) => {

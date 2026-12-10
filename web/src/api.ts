@@ -2233,6 +2233,11 @@ export const api = {
   themesOf: (codes: string[]) =>
     getJson<{ themes: Record<string, string[]>; sizes: Record<string, number> }>(`/api/rank/themes-of?codes=${encodeURIComponent(codes.join(","))}`),
   /** 종가 베팅 후보 (2026-12-10) — 다섯 칸 + 거르기. 서버 90초 캐시 위에서 거른다 */
+  /** 종배 테스트 (2026-12-11) — 고른 종목의 「종가에 샀다면 다음날」. 일봉 원장만 읽는다 */
+  closeBetTest: (picks: { code: string; name: string; date: string }[], days: number) =>
+    getJson<CloseBetTestResult>(
+      `/api/rank/closebet-test?days=${days}&picks=${encodeURIComponent(picks.map((p) => `${p.code}:${p.name.replace(/[:,]/g, " ")}:${p.date}`).join(","))}`,
+    ),
   closeBetPick: (q: { minCap: number; minTv: number; minVol: number; minRate: number | null; commonOnly: boolean }) =>
     getJson<CloseBetPickResult>(
       `/api/rank/closebet-pick?minCap=${q.minCap}&minTv=${q.minTv}&minVol=${q.minVol}&minRate=${q.minRate ?? ""}&commonOnly=${q.commonOnly ? 1 : 0}`,
@@ -9441,4 +9446,41 @@ export interface CloseBetPickResult {
   inqError: string | null;
   cases: Record<CloseBetCase, string[]>;
   rows: CloseBetPickRow[];
+}
+
+/* 종배 테스트 (2026-12-11) — server/src/closeBetTest.ts */
+export interface BetTrade {
+  d: string;
+  entry: number;
+  nd: string | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  live: boolean;
+}
+export interface BetStats {
+  n: number;
+  openWin: number;
+  openAvg: number;
+  highAvg: number;
+  high2: number;
+  lowAvg: number;
+  closeWin: number;
+  closeAvg: number;
+}
+export interface BetTestRow {
+  code: string;
+  name: string;
+  pick: BetTrade | null;
+  pickPending: boolean;
+  all: BetStats;
+  strong: BetStats;
+  recent: (BetTrade & { strong: boolean; rate: number | null })[];
+  bars: number;
+}
+export interface CloseBetTestResult {
+  at: number;
+  today: string;
+  rows: BetTestRow[];
 }

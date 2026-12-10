@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type CloseBetCase, type CloseBetPickResult, type CloseBetPickRow } from "../api";
 import { MiniSpark } from "../components/MiniSpark";
 import { setPref } from "../prefs";
+import { CloseBetTestTab, type BetPick } from "../components/CloseBetTestTab";
 
 /**
  * **종가 베팅** (2026-12-10 — 벤티지: "종가 베팅이라는 메뉴 안에 넣어줘. 내가 바로바로 검색해서 그날 장 마감하거나
@@ -47,6 +48,22 @@ const TABS: { key: TabKey; label: string; tag: string; hint: string }[] = [
 const CASES = TABS.filter((t) => t.key !== "overlap") as { key: CloseBetCase; label: string; tag: string; hint: string }[];
 
 const TAB_KEY = "vntg.cbp.tab";
+/* 종배 테스트에 담은 종목 — 기기 사이에 같이 보이게 setPref(서버) 로 */
+const PICKS_KEY = "vntg.cbp.picks";
+const SUB_KEY = "vntg.cbp.sub";
+
+function loadPicks(): BetPick[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PICKS_KEY) ?? "[]") as BetPick[];
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.code === "string") : [];
+  } catch {
+    return [];
+  }
+}
+/** 오늘(KST) YYYYMMDD — 담은 날 = 그날 종가에 산다 */
+function kstYmd(): string {
+  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+}
 
 function eok(v: number | null): string {
   if (v === null) return "-";
@@ -66,6 +83,26 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
   const [tick, setTick] = useState(0);
   const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [openF, setOpenF] = useState(false);
+  /* 서브탭 — 후보 고르기 | 종배 테스트 (2026-12-11) */
+  const [sub, setSub] = useState<"pick" | "test">(() => (localStorage.getItem(SUB_KEY) === "test" ? "test" : "pick"));
+  const pickSub = (v: "pick" | "test") => {
+    setSub(v);
+    try {
+      localStorage.setItem(SUB_KEY, v);
+    } catch {
+      /* 무시 */
+    }
+  };
+  const [picks, setPicks] = useState<BetPick[]>(loadPicks);
+  const savePicks = (next: BetPick[]) => {
+    setPicks(next);
+    setPref(PICKS_KEY, JSON.stringify(next));
+  };
+  const picked = useMemo(() => new Set(picks.map((x) => x.code)), [picks]);
+  const togglePick = (code: string, name: string) => {
+    if (picked.has(code)) savePicks(picks.filter((x) => x.code !== code));
+    else savePicks([{ code, name, date: kstYmd() }, ...picks].slice(0, 40));
+  };
   /* 겹친 종목 — 몇 칸 이상, 외국인·기관 둘 다만 */
   const [minHits, setMinHits] = useState(2);
   const [pairOnly, setPairOnly] = useState(false);
@@ -90,6 +127,8 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
 
   /* 조건이 바뀌면 0.4초 뒤에 묻는다 — 입력 칸을 칠 때마다 묻지 않게. 서버는 캐시 위에서 거르므로 조회는 안 는다 */
   useEffect(() => {
+    /* 테스트 탭에선 후보를 안 받는다 — 키움 조회를 아낀다 */
+    if (sub === "test") return;
     let dead = false;
     const t = setTimeout(() => {
       setLoading(true);
@@ -113,7 +152,7 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
       dead = true;
       clearTimeout(t);
     };
-  }, [filter, tick]);
+  }, [filter, tick, sub]);
 
   /* 90초마다 새로 — 서버 캐시와 같은 박자 */
   useEffect(() => {
@@ -214,10 +253,29 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
           {data ? `${new Date(data.at + 9 * 3600_000).toISOString().slice(11, 19)} 기준` : ""}
           {loading ? " · 받는 중…" : ""}
         </span>
-        <button className="filter-btn" onClick={() => setTick((n) => n + 1)} disabled={loading}>
-          ↻ 새로
+        {sub === "pick" && (
+          <button className="filter-btn" onClick={() => setTick((n) => n + 1)} disabled={loading}>
+            ↻ 새로
+          </button>
+        )}
+      </div>
+      <div className="cbp-sub" role="tablist">
+        <button className={sub === "pick" ? "on" : ""} onClick={() => pickSub("pick")}>
+          후보 고르기
+        </button>
+        <button className={sub === "test" ? "on" : ""} onClick={() => pickSub("test")}>
+          종배 테스트 <span className="cbp-n">{picks.length || ""}</span>
         </button>
       </div>
+      {sub === "test" ? (
+        <CloseBetTestTab
+          picks={picks}
+          onRemove={(c) => savePicks(picks.filter((x) => x.code !== c))}
+          onClear={() => savePicks([])}
+          onSelectStock={onSelectStock}
+        />
+      ) : (
+      <>
 
       {/* 거르기는 접어 둔다 — 폰에서 네 줄이 화면 절반을 먹었다. 걸린 조건은 한 줄로 보인다 */}
       <button className="cbp-sum" onClick={() => setOpenF((v) => !v)} aria-expanded={openF}>
@@ -350,6 +408,16 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
                   {r.name}
                 </b>
                 <div className="scr-li-n2">
+                  <button
+                    className={`cbp-add${picked.has(r.code) ? " on" : ""}`}
+                    title={picked.has(r.code) ? "종배 테스트에서 빼기" : "종배 테스트에 담기"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePick(r.code, r.name);
+                    }}
+                  >
+                    {picked.has(r.code) ? "✓" : "＋"}
+                  </button>
                   <span className="num">{i + 1}</span>
                   <span className="cbp-tags">
                     {CASES.map((c) => (
@@ -387,6 +455,8 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }
