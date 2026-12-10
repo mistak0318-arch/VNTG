@@ -20,6 +20,7 @@ import { attachPrevTv } from "./prevTradeValue.js";
  * | 거래량 갱신 | ka10024 250일 · 60일 갱신 | 2~4 |
  * | 조회 상위 | 1분마다 쌓는 조회순위 표본(최근 6시간) | 0 |
  * | 신고가 | ka10016 250일 신고가 | 1 |
+ * | 외국인·기관 | ka90009 외국인기관매매상위(당일, 통합) — 한 응답에 외국인·기관 순매수 상위가 나란히 온다 | 1~2 |
  *
  * ⚠️ 체결강도는 **오르는 종목 300개 안에서**만 잰다 — 전종목 체결강도를 주는 순위 TR 이 없다.
  * 종배 후보는 어차피 오른 종목이라 대부분 걸리지만, 보합·하락 종목의 체결강도는 안 보인다.
@@ -50,6 +51,10 @@ export interface PickRow {
   inqHits: number | null;
   inqBest: number | null;
   newHigh: boolean;
+  /** 외국인 당일 순매수(억원) — ka90009 상위에 든 종목만 */
+  forNet: number | null;
+  /** 기관 당일 순매수(억원) */
+  instNet: number | null;
   common: boolean;
   etf: boolean;
   mkt: string;
@@ -119,6 +124,8 @@ async function build(client: KiwoomClient): Promise<Raw> {
         inqHits: null,
         inqBest: null,
         newHigh: false,
+        forNet: null,
+        instNet: null,
         common: ex.common,
         etf: ex.etf,
         mkt: ex.mkt,
@@ -195,6 +202,27 @@ async function build(client: KiwoomClient): Promise<Raw> {
     r.newHigh = true;
   }
 
+  /*
+   * 외국인·기관 — ka90009 (2026-12-10 — 벤티지: "외국인 기관 수급도 봐야겠다").
+   * 한 줄에 「외국인 순매수 n위 종목」과 「기관 순매수 n위 종목」이 나란히 온다(서로 다른 종목). 금액 단위 천원(명세) → 억 = ÷1e5.
+   * ⚠️ 단위는 명세 기준 — 실측 대조 전이다([[number-units-verify-by-product]]). 순위만 쓰고 금액은 참고로 보인다.
+   */
+  const fi = await pages(client, "rkinfo", "ka90009", "frgnr_orgn_trde_upper", { mrkt_tp: "000", amt_qty_tp: "1", qry_dt_tp: "0", stex_tp: "3" }, 2).catch(() => []);
+  for (const x of fi) {
+    const fc = bare(x.for_netprps_stk_cd);
+    const fa = toNum(x.for_netprps_amt);
+    if (fc && fa !== null && fa > 0) {
+      const r = ensure(fc, String(x.for_netprps_stk_nm ?? "").trim());
+      if (r.forNet === null) r.forNet = Math.round(fa / 1e3) / 100;
+    }
+    const oc = bare(x.orgn_netprps_stk_cd);
+    const oa = toNum(x.orgn_netprps_amt);
+    if (oc && oa !== null && oa > 0) {
+      const r = ensure(oc, String(x.orgn_netprps_stk_nm ?? "").trim());
+      if (r.instNet === null) r.instNet = Math.round(oa / 1e3) / 100;
+    }
+  }
+
   /* 조회 상위 — 표본(최근 6시간, 조회 0) */
   const inq = cumulative(6 * 60);
   for (const c of inq.rows) {
@@ -231,9 +259,9 @@ export interface PickFilter {
   commonOnly: boolean;
 }
 
-export type CaseKey = "strength" | "turn" | "volume" | "inquiry" | "newHigh";
+export type CaseKey = "strength" | "turn" | "volume" | "inquiry" | "newHigh" | "foreign" | "inst";
 
-export const CASE_SIZE: Record<CaseKey, number> = { strength: 50, turn: 50, volume: 50, inquiry: 50, newHigh: 20 };
+export const CASE_SIZE: Record<CaseKey, number> = { strength: 50, turn: 50, volume: 50, inquiry: 50, newHigh: 20, foreign: 50, inst: 50 };
 
 export async function closeBetPick(client: KiwoomClient, f: PickFilter) {
   const r = await raw(client);
@@ -263,6 +291,8 @@ export async function closeBetPick(client: KiwoomClient, f: PickFilter) {
       .slice(0, CASE_SIZE.inquiry)
       .map((x) => x.code),
     newHigh: by((x) => (x.newHigh ? x.tv ?? 0 : null)).slice(0, CASE_SIZE.newHigh).map((x) => x.code),
+    foreign: by((x) => x.forNet).slice(0, CASE_SIZE.foreign).map((x) => x.code),
+    inst: by((x) => x.instNet).slice(0, CASE_SIZE.inst).map((x) => x.code),
   };
   const used = new Set(Object.values(cases).flat());
   const picked = attachPrevTv(ok.filter((x) => used.has(x.code)));

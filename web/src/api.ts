@@ -9425,13 +9425,15 @@ export interface CloseBetPickRow {
   inqHits: number | null;
   inqBest: number | null;
   newHigh: boolean;
+  forNet: number | null;
+  instNet: number | null;
   common: boolean;
   etf: boolean;
   mkt: string;
   prevTv: number | null;
   pvr: number | null;
 }
-export type CloseBetCase = "strength" | "turn" | "volume" | "inquiry" | "newHigh";
+export type CloseBetCase = "strength" | "turn" | "volume" | "inquiry" | "newHigh" | "foreign" | "inst";
 export interface CloseBetPickResult {
   at: number;
   inqSamples: number;

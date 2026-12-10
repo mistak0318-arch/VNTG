@@ -35,12 +35,14 @@ function loadFilter(): Filter {
 
 type TabKey = "overlap" | CloseBetCase;
 const TABS: { key: TabKey; label: string; tag: string; hint: string }[] = [
-  { key: "overlap", label: "겹친 종목", tag: "", hint: "아래 다섯 칸 중 두 칸 이상에 걸린 종목 — 걸린 칸 수, 그다음 거래대금 순" },
+  { key: "overlap", label: "겹친 종목", tag: "", hint: "아래 일곱 칸 중 여러 칸에 걸린 종목 — 걸린 칸 수, 그다음 거래대금 순" },
   { key: "strength", label: "체결강도", tag: "강", hint: "체결강도 높은 순 50 — 오르는 종목 300개 안에서 잽니다(전종목 체결강도 순위 조회가 없습니다)" },
   { key: "turn", label: "회전율", tag: "회", hint: "거래량 ÷ 상장주식수 높은 순 50 — 전종목 스냅샷이라 장중엔 몇 분 늦을 수 있습니다" },
   { key: "volume", label: "거래량 갱신", tag: "량", hint: "오늘 거래량이 250일(1년) 최대를 넘은 종목 먼저, 그다음 60일 최대 — 거래대금 순 50" },
   { key: "inquiry", label: "조회 상위", tag: "조", hint: "키움 실시간 조회순위(1분마다 받는 표본, 최근 6시간)에 많이 오른 순 50" },
   { key: "newHigh", label: "신고가", tag: "신", hint: "250일 신고가 — 거래대금 순 20" },
+  { key: "foreign", label: "외국인", tag: "외", hint: "외국인 오늘 순매수 금액 상위 50 (통합) — 장중엔 잠정치입니다" },
+  { key: "inst", label: "기관", tag: "기", hint: "기관 오늘 순매수 금액 상위 50 (통합) — 장중엔 잠정치입니다" },
 ];
 const CASES = TABS.filter((t) => t.key !== "overlap") as { key: CloseBetCase; label: string; tag: string; hint: string }[];
 
@@ -64,6 +66,9 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
   const [tick, setTick] = useState(0);
   const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [openF, setOpenF] = useState(false);
+  /* 겹친 종목 — 몇 칸 이상, 외국인·기관 둘 다만 */
+  const [minHits, setMinHits] = useState(2);
+  const [pairOnly, setPairOnly] = useState(false);
 
   const set = (patch: Partial<Filter>) => {
     const next = { ...filter, ...patch };
@@ -129,13 +134,13 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
     if (!data) return [];
     if (tab === "overlap") {
       return [...hitsOf.entries()]
-        .filter(([, h]) => h.length >= 2)
+        .filter(([, h]) => h.length >= minHits && (!pairOnly || (h.includes("foreign") && h.includes("inst"))))
         .map(([code]) => byCode.get(code))
         .filter((r): r is CloseBetPickRow => !!r)
         .sort((a, b) => (hitsOf.get(b.code)?.length ?? 0) - (hitsOf.get(a.code)?.length ?? 0) || (b.tv ?? 0) - (a.tv ?? 0));
     }
     return (data.cases[tab] ?? []).map((c) => byCode.get(c)).filter((r): r is CloseBetPickRow => !!r);
-  }, [data, tab, hitsOf, byCode]);
+  }, [data, tab, hitsOf, byCode, minHits, pairOnly]);
 
   /* 장중 선 — 서버가 체결로 쌓아 둔 것만(조회 0). 가격 칸 뒤에 옅게 깐다(시세분석 목록과 같은 모양) */
   const sparkCodes = list.map((r) => r.code).join(",");
@@ -158,6 +163,8 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
     volume: data?.cases.volume.length ?? 0,
     inquiry: data?.cases.inquiry.length ?? 0,
     newHigh: data?.cases.newHigh.length ?? 0,
+    foreign: data?.cases.foreign?.length ?? 0,
+    inst: data?.cases.inst?.length ?? 0,
   };
   const cur = TABS.find((t) => t.key === tab)!;
 
@@ -173,6 +180,10 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
         return r.inqHits !== null ? `조회 ${r.inqHits}회 · 최고 ${r.inqBest}위` : "";
       case "newHigh":
         return "250일 신고가";
+      case "foreign":
+        return r.forNet !== null ? `외국인 +${eok(r.forNet)}` : "";
+      case "inst":
+        return r.instNet !== null ? `기관 +${eok(r.instNet)}` : "";
       default:
         return r.turn !== null ? `회전율 ${r.turn.toFixed(1)}%` : "";
     }
@@ -287,6 +298,36 @@ export function CloseBetPickPage({ onSelectStock }: { onSelectStock?: (code: str
         {tab === "inquiry" && data && data.inqSamples === 0 ? " — 아직 조회순위 표본이 없습니다." : ""}
         {tab === "inquiry" && data?.inqError ? ` ⚠️ 마지막 수집 실패: ${data.inqError}` : ""}
       </p>
+
+      {data && tab === "overlap" && (
+        <div className="cbp-frow cbp-ov">
+          {[2, 3, 4, 5].map((n) => {
+            const c = [...hitsOf.values()].filter((h) => h.length >= n).length;
+            return (
+              <button key={n} className={`filter-btn ${minHits === n ? "active" : ""}`} onClick={() => setMinHits(n)}>
+                {n}칸↑ <span className="cbp-n">{c}</span>
+              </button>
+            );
+          })}
+          <button className={`filter-btn ${pairOnly ? "active" : ""}`} onClick={() => setPairOnly((v) => !v)} title="외국인·기관 둘 다 순매수 상위">
+            외+기 쌍끌이 <span className="cbp-n">{[...hitsOf.values()].filter((h) => h.includes("foreign") && h.includes("inst")).length}</span>
+          </button>
+        </div>
+      )}
+      {data && tab !== "overlap" && (
+        <p className="muted cbp-hint">
+          이 칸 {counts[tab]}개 중 다른 칸에도 걸린 종목 {(data.cases[tab] ?? []).filter((c) => (hitsOf.get(c)?.length ?? 0) >= 2).length}개
+          {" · "}
+          {CASES.filter((c) => c.key !== tab)
+            .map((c) => {
+              const mine = new Set(data.cases[tab] ?? []);
+              const n = (data.cases[c.key] ?? []).filter((x) => mine.has(x)).length;
+              return n > 0 ? `${c.tag}${n}` : "";
+            })
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
 
       {err && <div className="error-banner">{err}</div>}
       {data && list.length === 0 && <p className="muted">조건에 맞는 종목이 없습니다 — 거르기를 느슨하게 해 보세요.</p>}
