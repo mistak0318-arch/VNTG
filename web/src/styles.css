@@ -24094,7 +24094,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sld-h i { font-style: normal; font-weight: 400; font-size: 0.68rem; color: var(--muted); }
 /* 셋이 나란히, 폰에서는 세로로 — 카드가 좁아지면 뉴스 제목이 한 글자씩 끊긴다 */
 .sld-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 760px) { .sld-row { grid-template-columns: 1fr; } }
+/* 폰 한 단 — 그냥 1fr 이면 한 줄짜리 뉴스 제목(nowrap)만큼 칸이 넓어져 등락률이 화면 밖으로 밀렸다(12/10) */
+@media (max-width: 760px) { .sld-row { grid-template-columns: minmax(0, 1fr); } }
+.sld-card { min-width: 0; }
+.sld-top { min-width: 0; }
+.sld-top em { flex: none; }
 .sld-card {
   display: block; width: 100%; text-align: left; cursor: pointer;
   border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
