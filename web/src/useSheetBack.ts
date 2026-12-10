@@ -65,6 +65,9 @@ let pendingBack: ReturnType<typeof setTimeout> | null = null;
  */
 let stack: symbol[] = [];
 
+/** 시트가 쌓은 칸마다 붙이는 번호 — 뒤로가기 뒤에 「내 칸이 아직 있나」를 가른다 */
+let seq = 0;
+
 /**
  * **시트가 떠 있는 동안 위장 껍데기의 바닥 줄을 내린다** (2026-10-16 — 벤티지:
  * "메모모드 종목 상세 밑에 바가 안 나와. 밑에 해놓은 거 지우고 서브메뉴 보이게 해줘").
@@ -99,12 +102,16 @@ export function useSheetBack(open: boolean, close: () => void): void {
     stack.push(token);
     markSheets();
 
+    let myId: number | null;
     if (pendingBack !== null) {
       /* 방금 해제된 인스턴스의 칸이 아직 살아 있다 — 그걸 그대로 쓴다 */
       clearTimeout(pendingBack);
       pendingBack = null;
+      const st = window.history.state;
+      myId = st?.vntgSheet && typeof st.vntgId === "number" ? st.vntgId : null;
     } else {
-      window.history.pushState({ vntgSheet: true }, "");
+      myId = ++seq;
+      window.history.pushState({ vntgSheet: true, vntgId: myId }, "");
     }
 
     const onPop = () => {
@@ -114,6 +121,16 @@ export function useSheetBack(open: boolean, close: () => void): void {
       }
       /* 유통기한이 지난 억제는 안 온 것이다 — 버리고 사용자의 뒤로가기로 받는다 */
       suppress = 0;
+      /*
+       * **내 칸이 아직 그대로면 내가 닫힐 차례가 아니다** (2026-12-10 — 벤티지: "etf 정보에서
+       * 각 종목 눌렀다가 뒤로가기 누르면 다시 etf 정보로 가야하는데 창이 아예 닫혀버린다").
+       *
+       * 열린 시트 안에서 종목을 바꾸면 해시 라우터가 **내 칸 위에** 한 칸을 더 쌓는다.
+       * 뒤로가기는 그 위 칸을 빼고 내 칸에 내려앉는데, popstate 는 똑같이 오니 여태 그걸
+       * 「내 칸이 빠졌다」로 읽고 시트를 닫았다. 해시가 되돌아가며 ETF 로 돌아가는 일은
+       * 라우터가 이미 하므로, 여기선 **아무것도 안 하면** 된다. 다음 뒤로가기가 내 칸을 빼면 그때 닫힌다.
+       */
+      if (myId !== null && window.history.state?.vntgId === myId) return;
       /* 겹쳐 있으면 **맨 위 한 겹만** 닫는다 — 밑에 깔린 시트는 제 차례를 기다린다 */
       if (stack[stack.length - 1] !== token) return;
       stack.pop();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { api, pickList, type RawRecord } from "../api";
 import { ChartPanel } from "./ChartPanel";
@@ -203,6 +203,24 @@ export function StockTabsSection({
   const [investorChart, setInvestorChart] = useState<RawRecord | null>(null);
   const [daily, setDaily] = useState<RawRecord | null>(null);
   const [isEtf, setIsEtf] = useState(false);
+  /*
+   * **ETF 로 돌아오면 ETF 정보 탭으로** (2026-12-10 — 벤티지: ETF 정보에서 종목을 눌렀다가
+   * 뒤로가기 하면 ETF 정보로 돌아가야 한다).
+   *
+   * 구성종목을 누르면 같은 시트에서 종목만 바뀌고, 일반 종목엔 ETF 탭이 없어 차트로 빠진다.
+   * 뒤로가기로 ETF 가 돌아와도 탭은 차트에 남아 있어 「돌아간 곳」이 ETF 정보가 아니었다.
+   * 종목마다 마지막 탭을 기억해 두고, ETF 탭이었으면 ETF 판정이 난 뒤 그 탭을 다시 연다.
+   * (ETF 판정이 0.9초 늦게 오므로 바로 켜면 아래 「사라진 탭」 정리가 차트로 되돌린다.)
+   * ⚠️ 이 effect 는 아래 「기억」 effect 보다 **먼저** 있어야 한다 — 같은 커밋에서 기억이 옛 탭으로 덮인다.
+   */
+  const lastTabRef = useRef(new Map<string, StockTab>());
+  const wantEtfRef = useRef(false);
+  useEffect(() => {
+    wantEtfRef.current = lastTabRef.current.get(code) === "etf";
+  }, [code]);
+  useEffect(() => {
+    lastTabRef.current.set(code, tab);
+  }, [code, tab]);
 
   /*
    * ETF 인가 — 맞으면 「ETF 정보」 탭이 종합 옆에 나타나고 기업 전용 탭이 빠진다.
@@ -217,7 +235,12 @@ export function StockTabsSection({
     const t = setTimeout(() => {
     api
       .etfInfo(code)
-      .then((r) => alive && setIsEtf(r.etf))
+      .then((r) => {
+        if (!alive) return;
+        setIsEtf(r.etf);
+        if (r.etf && wantEtfRef.current) setTab("etf");
+        wantEtfRef.current = false;
+      })
       .catch(() => undefined);
     }, 900);
     return () => {
