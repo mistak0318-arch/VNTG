@@ -2723,15 +2723,6 @@ export function ScreenerPage({
                             </div>
                             {hasChart && <div className="scr-li-chart">{chartIn}</div>}
                             <div className="scr-li-rt num">
-                              {/*
-                               * 좁은 폰에선 흐름선을 **등락률 칸 배경에 옅게** (2026-12-10 — 벤티지가 고름).
-                               * 칸을 따로 잡거나 이름 아랫줄에 넣으면 이름이 좁아지거나 줄이 높아졌다. CSS 가 좁은 폰에서만 켠다.
-                               */}
-                              {hasSpark && line && line.length >= 2 && (
-                                <span className="scr-li-rtbg" aria-hidden>
-                                  <MiniSpark line={line} base={sBase} />
-                                </span>
-                              )}
                               {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
@@ -2752,6 +2743,16 @@ export function ScreenerPage({
                               </div>
                             </div>
                             <div className="scr-li-px num">
+                              {/*
+                               * 좁은 폰에선 흐름선을 **가격 칸 배경에 옅게** (2026-12-10 — 벤티지: 등락률 뒤 → "가격 뒤가 낫겠다,
+                               * 지금은 너무 가려지네"). 등락률 칸은 세 줄(등락률·애프터·거래대금)이라 선이 글자를 덮었다.
+                               * 가격 칸은 두 줄이고 오른쪽 정렬이라 왼쪽이 비어 선이 보인다. CSS 가 좁은 폰에서만 켠다.
+                               */}
+                              {hasSpark && line && line.length >= 2 && (
+                                <span className="scr-li-rtbg" aria-hidden>
+                                  <MiniSpark line={line} base={sBase} />
+                                </span>
+                              )}
                               <div className={`scr-li-p1 ${rc}`}>
                                 {px > 0 ? fmtNum(px) : "-"}
                               </div>
