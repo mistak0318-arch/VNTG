@@ -351,8 +351,39 @@ export async function nightFutures(): Promise<UsMajorRow | null> {
  */
 let lastGoodCode: string | null = null;
 
+/**
+ * **이 월물이 이 판에서 이미 죽었나** (2026-12-11 — 벤티지: "야간 선물 시세가 왜 차이나지?").
+ *
+ * 12/10(12월물 만기일) 밤, 우리는 829.85 를, 키움 영웅문은 3월물(202703) 812.70 을 보였다.
+ * 위 `lastGoodCode` 는 「만기가 지나면 빈 값을 준다」고 믿었는데 **아니었다** — 죽은 월물도
+ * `CM` 현재가에 숫자를 준다. 그래서 기억해 둔 12월물을 놓지 않았다.
+ *
+ * 이제 코드(A01YMM)에서 만기일(그 달 둘째 목요일)을 셈해, 야간 판의 날짜(`session`, 판이 시작한 날)이
+ * 만기일보다 뒤면 그 월물은 건너뛴다. ⚠️ 둘째 목요일이 휴장이면 만기가 하루 앞당겨지는데 그건 안 본다 —
+ * 그날 하루는 예전처럼 죽은 월물의 값이 나올 수 있다.
+ */
+export function futuresExpiredFor(code: string, session: string): boolean {
+  const m = /^A01(\d)(\d\d)$/.exec(code);
+  if (!m || !/^\d{8}$/.test(session)) return false;
+  const nowYear = Number(session.slice(0, 4));
+  /* 한 자리 해 — 지금 해와 가장 가까운 것으로 (2026 → 6) */
+  let year = nowYear - (nowYear % 10) + Number(m[1]);
+  if (year < nowYear - 5) year += 10;
+  if (year > nowYear + 5) year -= 10;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return false;
+  const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0=일
+  const firstThu = 1 + ((4 - first + 7) % 7);
+  const expiry = `${year}${String(month).padStart(2, "0")}${String(firstThu + 7).padStart(2, "0")}`;
+  /* 판 날짜는 판이 **시작한 날**(만기일 18시 판 = 만기일)이다 — 만기일 밤부터 이미 다음 월물이다 */
+  return session >= expiry;
+}
+
 async function fetchNight(dates: string[]): Promise<{ row: UsMajorRow | null; 길: string }> {
   try {
+    const session = dates[0] ?? "";
+    /* 만기 지난 월물은 기억에서 버린다 — 죽은 월물도 값을 주므로 「값 없음」으로는 못 알아챈다 */
+    if (lastGoodCode && futuresExpiredFor(lastGoodCode, session)) lastGoodCode = null;
     /*
      * 후보 월물: 기억해 둔 것 → (그게 없거나 안 되면) 전광판 목록.
      * 만기일 저녁엔 전광판 맨 앞이 **죽은 월물**이다 (2026-09-10 실측 — 9월물 만기일
@@ -365,7 +396,7 @@ async function fetchNight(dates: string[]): Promise<{ row: UsMajorRow | null; �
     let codes: string[] = lastGoodCode ? [lastGoodCode] : [];
     if (codes.length === 0) {
       const got = await kospi200FuturesCodesWhy();
-      codes = got.codes;
+      codes = got.codes.filter((c) => !futuresExpiredFor(c, session));
       why = got.why;
       if (codes.length === 0) return { row: null, 길: why || "코드없음" };
     }
