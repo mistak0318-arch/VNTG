@@ -24719,10 +24719,20 @@ tr.gv-strong td:first-child { color: var(--text); }
   color: #1b1b1b; background: color-mix(in srgb, #d6c94a 88%, transparent);
   border-bottom: 1px solid var(--border);
 }
-/* 폰에서도 흐름선은 남긴다 — 좁게 30px (2026-12-10 — 벤티지: "목록에서 흐름 작게라도 표시해줄 수 있나?") */
+/*
+ * 폰에서도 흐름선은 남긴다 — 단, **이름 아랫줄(코드 자리)로** (2026-12-10 — 벤티지: "흐름 작게라도" →
+ * "종목명이 너무 안보인다"). 칸을 따로 잡았더니 이름 칸이 두 글자로 줄었다. 좁은 폰에서는 그림 칸을 없애고
+ * 순위 옆에 봉·선을 둔다. 코드는 그때 뺀다(목록에선 거의 안 본다 — 누르면 상세에 있다).
+ */
+.scr-li-n2chart { display: none; }
 @media (max-width: 380px) {
-  .scr-li-spark { width: 30px; }
-  .scr-li-spark .msp { width: 30px; height: 16px; }
+  .scr-li-chart { display: none; }
+  .has-chart .scr-li.scr-li { grid-template-columns: minmax(0, 1fr) 5.4em 6.8em; }
+  .has-chart .scr-li.scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) 5.4em 6.8em; }
+  .scr-li-n2chart { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .scr-li-n2 .scr-li-code { display: none; }
+  .scr-li-n2chart .scr-li-spark { width: 40px; }
+  .scr-li-n2chart .msp { width: 40px; height: 15px; }
 }
 /*
  * **넓으면 여러 단** (2026-12-04 — 벤티지: "탭이나 pc에서는 … 2줄 3줄로도 표현가능하지 않을까?").
