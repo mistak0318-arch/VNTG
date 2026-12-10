@@ -24719,8 +24719,10 @@ tr.gv-strong td:first-child { color: var(--text); }
   color: #1b1b1b; background: color-mix(in srgb, #d6c94a 88%, transparent);
   border-bottom: 1px solid var(--border);
 }
+/* 폰에서도 흐름선은 남긴다 — 좁게 30px (2026-12-10 — 벤티지: "목록에서 흐름 작게라도 표시해줄 수 있나?") */
 @media (max-width: 380px) {
-  .scr-li-spark { display: none; }
+  .scr-li-spark { width: 30px; }
+  .scr-li-spark .msp { width: 30px; height: 16px; }
 }
 /*
  * **넓으면 여러 단** (2026-12-04 — 벤티지: "탭이나 pc에서는 … 2줄 3줄로도 표현가능하지 않을까?").
@@ -24786,7 +24788,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 .scr-list.has-candle { --li-chart-w: 12px; }
 .scr-list.has-spark { --li-chart-w: 48px; }
 .scr-list.has-candle.has-spark { --li-chart-w: 64px; }
-@media (max-width: 380px) { .scr-list.has-spark { --li-chart-w: 0px; } .scr-list.has-candle.has-spark { --li-chart-w: 12px; } }
+@media (max-width: 380px) { .scr-list.has-spark { --li-chart-w: 30px; } .scr-list.has-candle.has-spark { --li-chart-w: 46px; } }
 .scr-li { grid-template-columns: minmax(0, 1fr) 5.4em 6.8em; font-size: var(--li-font); column-gap: 8px; }
 .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 1fr) 5.4em 6.8em; }
 .has-chart .scr-li { grid-template-columns: minmax(0, 1fr) var(--li-chart-w) 5.4em 6.8em; }
