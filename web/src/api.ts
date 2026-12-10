@@ -2229,6 +2229,9 @@ export const api = {
   /* 시세분석 › 전광판의 판(쪽·레이블·종목) — 시세는 `rank("signboard", …, codes)` 로 따로 (2026-12-10) */
   signboard: () => getJson<SignboardDto>("/api/rank/signboard/board"),
   signboardSave: (b: SignboardDto) => putJson<SignboardDto>("/api/rank/signboard/board", b),
+  /* 종목 → 네이버 테마(지수·제도 묶음 뺌) — 시세분석 「테마로 묶기」(2026-12-10) */
+  themesOf: (codes: string[]) =>
+    getJson<{ themes: Record<string, string[]>; sizes: Record<string, number> }>(`/api/rank/themes-of?codes=${encodeURIComponent(codes.join(","))}`),
   signboardTop: () =>
     getJson<{
       at: string;

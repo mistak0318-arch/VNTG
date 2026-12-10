@@ -17,6 +17,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSignboard, saveSignboard, type Signboard } from "../signboard.js";
+import { isIndexLikeTheme, loadThemes, themesOfStock } from "../naverThemes.js";
 
 /**
  * **새벽에 0 으로 초기화된 순위 대신 어제 마감 값** (2026-09-10 — 벤티지 "어제 그 전날
@@ -877,6 +878,28 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    * 보는 쪽만이 아니라 **판 전체**에서 센다 — 그래서 모든 쪽의 종목을 한 번에 받는다(겹침 빼고 230 남짓,
    * ka10095 50개씩 다섯 번). 30초 묶어 두므로 분당 열 번 남짓 — 화면 여럿이 열어도 늘지 않는다.
    */
+  /**
+   * **종목 → 네이버 테마** (2026-12-10 — 벤티지: "묶는 기준을 네이버테마 기준으로 하자 그게 더 정확해").
+   * 시세분석 탭의 「테마로 묶기」가 쓴다. 지수·제도 묶음(밸류업·MSCI…)은 빼고 준다 — 그건 섹터가 아니다.
+   * 파일에서 읽기만 한다(네이버·키움 호출 0).
+   */
+  router.get("/themes-of", async (req, res, next) => {
+    try {
+      const codes = [...new Set(String(req.query.codes ?? "").split(",").map((c) => c.trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))].slice(0, 400);
+      const out: Record<string, string[]> = {};
+      for (const c of codes) {
+        const ts = (await themesOfStock(c)).filter((t) => !isIndexLikeTheme(t.name)).map((t) => t.name);
+        if (ts.length) out[c] = ts;
+      }
+      /* 테마 크기(전체 종목 수) — 화면이 「넓은 테마가 다 삼키지 않게」 점수에 쓴다 */
+      const want = new Set(Object.values(out).flat());
+      const sizes: Record<string, number> = {};
+      for (const t of (await loadThemes()).themes) if (want.has(t.name)) sizes[t.name] = t.stocks.length;
+      res.json({ themes: out, sizes });
+    } catch (err) {
+      next(err);
+    }
+  });
   let sbTopCache: { at: number; body: unknown } | null = null;
   router.get("/signboard/top", async (_req, res, next) => {
     try {

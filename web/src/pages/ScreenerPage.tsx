@@ -853,10 +853,11 @@ export function ScreenerPage({
    * **다른 탭은 업종으로 묶는다** (2026-12-10 — 벤티지: "이거 필터랑 상위3개 시세분석 각 서브메뉴에도 달아주자").
    * 레이블이 없는 탭이라 키움 업종명(ka10099)으로 띠를 만든다 — 정렬·접기·상위 3 은 전광판과 같은 부품.
    */
-  const [grpBy, setGrpByRaw] = useState<"none" | "sector">(() =>
-    localStorage.getItem("vntg.scr.group") === "sector" ? "sector" : "none",
+  /* (같은 날) 업종은 굵어서 네이버 테마로 바꿨다 — 「업종으로 묶기」를 골라 두었던 기기도 테마로 */
+  const [grpBy, setGrpByRaw] = useState<"none" | "theme">(() =>
+    ["sector", "theme"].includes(localStorage.getItem("vntg.scr.group") ?? "") ? "theme" : "none",
   );
-  const setGrpBy = (v: "none" | "sector") => {
+  const setGrpBy = (v: "none" | "theme") => {
     setGrpByRaw(v);
     try {
       localStorage.setItem("vntg.scr.group", v);
@@ -1484,17 +1485,68 @@ export function ScreenerPage({
    * **전광판 묶음** (2026-12-10) — 레이블마다 그 밑 종목과 평균·상승/하락 수. 목록·표가 같이 쓴다.
    * 머리를 눌러 정렬했으면 **레이블 안에서** 그 순서로 선다(레이블을 넘나들면 띠가 거짓말이 된다).
    */
-  const grpOn = !sbOn && !etfOn && grpBy === "sector";
-  /* 업종 묶음 — 탭이 준 순서에서 처음 나온 차례대로. 업종이 비는 줄(ETF 등)은 「기타」 */
+  const grpOn = !sbOn && !etfOn && grpBy === "theme";
+  /*
+   * **네이버 테마로 묶기.** 한 종목이 테마 여럿에 든다(삼성전자는 열 개가 넘는다). 띠마다 다 넣으면 같은 줄이
+   * 열 번 나오므로 **한 종목은 한 테마에만** — 지금 이 표에서 종목을 가장 많이 품은 테마부터 차례로 가져간다
+   * (탐욕적 묶기). 그래서 같은 종목도 탭에 따라 다른 테마로 갈 수 있다 — 「지금 이 목록의 무리」가 뜻이다.
+   * 혼자 남는 종목(그 테마에 이 표 종목이 하나뿐)은 「기타」로.
+   */
+  const grpCodes = grpOn ? sort.sorted.map((r) => r.code) : [];
+  const grpKey = [...grpCodes].sort().join(",");
+  const [themeOf, setThemeOf] = useState<Record<string, string[]>>({});
+  const [themeSize, setThemeSize] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!grpOn || !grpKey) return;
+    const need = grpKey.split(",").filter((c) => !(c in themeOf));
+    if (need.length === 0) return;
+    let alive = true;
+    void api
+      .themesOf(need)
+      .then((r) => {
+        if (!alive) return;
+        setThemeOf((prev) => {
+          const n = { ...prev };
+          for (const c of need) n[c] = r.themes[c] ?? [];
+          return n;
+        });
+        setThemeSize((prev) => ({ ...prev, ...r.sizes }));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grpOn, grpKey]);
   const grpSections = grpOn
     ? (() => {
-        const m = new Map<string, string[]>();
-        for (const r of sort.sorted) {
-          const sec = String((r as Record<string, unknown>).sector ?? "").trim() || "기타";
-          if (!m.has(sec)) m.set(sec, []);
-          m.get(sec)!.push(r.code);
+        const left = new Set(grpCodes);
+        const groups: { id: string; label: string; codes: string[] }[] = [];
+        for (;;) {
+          const cnt = new Map<string, number>();
+          for (const c of left) for (const t of themeOf[c] ?? []) cnt.set(t, (cnt.get(t) ?? 0) + 1);
+          /*
+           * 점수 = 이 표에서 든 수 ÷ √(테마 전체 크기). 수만 세면 「자율주행차」처럼 넓은 테마가 삼성전자·
+           * 하이닉스·현대차를 한 띠에 삼켰다(실측). 크기로 나누면 「조선」「은행」「S7」 같은 좁은 무리가 먼저 선다.
+           */
+          let best: string | null = null;
+          let bestS = 0;
+          for (const [t, n] of cnt) {
+            if (n < 2) continue;
+            const sc = n / Math.sqrt(themeSize[t] ?? 50);
+            if (sc > bestS) [best, bestS] = [t, sc];
+          }
+          if (!best) break;
+          const codes = grpCodes.filter((c) => left.has(c) && (themeOf[c] ?? []).includes(best!));
+          codes.forEach((c) => left.delete(c));
+          groups.push({ id: `테:${best}`, label: best, codes });
         }
-        return [...m].map(([label, codes]) => ({ id: `업:${label}`, label, codes }));
+        /* 기본 순서 = 탭 순위에서 먼저 나온 종목이 든 테마부터 */
+        const first = new Map(grpCodes.map((c, k) => [c, k] as const));
+        groups.sort((a, b) => (first.get(a.codes[0]) ?? 0) - (first.get(b.codes[0]) ?? 0));
+        const rest = grpCodes.filter((c) => left.has(c));
+        if (rest.length) groups.push({ id: "테:기타", label: "기타", codes: rest });
+        return groups;
       })()
     : null;
   const blockSrc = sbSections ?? grpSections;
@@ -1763,11 +1815,11 @@ export function ScreenerPage({
             <select
               className="group-select sb-order"
               value={grpBy}
-              onChange={(e) => setGrpBy(e.target.value as "none" | "sector")}
-              title="업종으로 묶으면 업종마다 노란 띠(평균 등락률·상승/하락 수)가 서고, 위에 상위 3 업종이 뜹니다"
+              onChange={(e) => setGrpBy(e.target.value as "none" | "theme")}
+              title="네이버 테마로 묶으면 테마마다 노란 띠(평균 등락률·상승/하락 수)가 서고, 위에 상위 3 테마가 뜹니다. 한 종목은 이 표에서 가장 큰 무리 하나에만 듭니다"
             >
               <option value="none">묶지 않기</option>
-              <option value="sector">업종으로 묶기</option>
+              <option value="theme">테마로 묶기</option>
             </select>
             {grpOn && (
               <select className="group-select sb-order" value={sbOrder} onChange={(e) => setSbOrder(e.target.value as "manual" | "rate" | "tv")}>
