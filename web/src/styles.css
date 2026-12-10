@@ -25098,3 +25098,25 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-top-nm { max-width: 5.5em; }
 .sb-band-tv { font-weight: 600; opacity: 0.85; font-size: 0.92em; }
 .sb-order { width: auto; }
+
+/* 종가 베팅 (2026-12-10) — CloseBetPickPage. 목록은 시세분석 목록(.scr-list/.scr-li)을 그대로 쓴다 */
+.cbp { --li-font: calc(var(--tbl-font, 0.78rem) + 0.18rem); }
+.cbp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cbp-head h2 { margin: 0; font-size: 1.15rem; }
+.cbp-filter { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.cbp-frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cbp-fl { min-width: 4.2em; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.cbp-in { width: 5.5em; padding: 4px 6px; font-size: 0.85rem; }
+.cbp-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.cbp-n { font-size: 0.75em; opacity: 0.75; margin-left: 2px; }
+.cbp-hint { font-size: 0.78rem; margin: 4px 0 8px; }
+.cbp-tags { display: inline-flex; gap: 2px; }
+.cbp-tag {
+  font-style: normal; font-size: 0.62rem; line-height: 1; padding: 2px 3px; border-radius: 3px;
+  color: var(--muted); opacity: 0.35; border: 1px solid var(--border);
+}
+.cbp-tag.on { opacity: 1; color: #1b1b1b; background: #d6c94a; border-color: #d6c94a; font-weight: 700; }
+.cbp-sum {
+  display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 6px 10px; font-size: 0.85rem;
+  background: var(--surface-2, transparent); border: 1px solid var(--border); border-radius: 6px; color: var(--text); cursor: pointer;
+}

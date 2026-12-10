@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSignboard, saveSignboard, type Signboard } from "../signboard.js";
 import { isIndexLikeTheme, loadThemes, themesOfStock } from "../naverThemes.js";
+import { closeBetPick } from "../closeBetPick.js";
 
 /**
  * **새벽에 0 으로 초기화된 순위 대신 어제 마감 값** (2026-09-10 — 벤티지 "어제 그 전날
@@ -1315,6 +1316,31 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
         return;
       }
       res.json(await buzzDetail(code, name, clampDays(req.query.days ?? 1)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **종가 베팅 후보** (2026-12-10) — 체결강도·회전율·거래량 갱신·조회 상위 50씩, 신고가 20.
+   * 재료는 90초 캐시(closeBetPick.ts), 거르기는 그 위에서 — 조건을 바꿔도 조회가 안 는다.
+   */
+  router.get("/closebet-pick", async (req, res, next) => {
+    try {
+      const num = (v: unknown, d: number) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? n : d;
+      };
+      const rateQ = String(req.query.minRate ?? "");
+      res.json(
+        await closeBetPick(client, {
+          minCap: num(req.query.minCap, 500),
+          minTv: num(req.query.minTv, 0),
+          minVol: num(req.query.minVol, 0),
+          minRate: rateQ === "" || !Number.isFinite(Number(rateQ)) ? null : Number(rateQ),
+          commonOnly: String(req.query.commonOnly ?? "1") !== "0",
+        }),
+      );
     } catch (err) {
       next(err);
     }

@@ -2232,6 +2232,11 @@ export const api = {
   /* 종목 → 네이버 테마(지수·제도 묶음 뺌) — 시세분석 「테마로 묶기」(2026-12-10) */
   themesOf: (codes: string[]) =>
     getJson<{ themes: Record<string, string[]>; sizes: Record<string, number> }>(`/api/rank/themes-of?codes=${encodeURIComponent(codes.join(","))}`),
+  /** 종가 베팅 후보 (2026-12-10) — 다섯 칸 + 거르기. 서버 90초 캐시 위에서 거른다 */
+  closeBetPick: (q: { minCap: number; minTv: number; minVol: number; minRate: number | null; commonOnly: boolean }) =>
+    getJson<CloseBetPickResult>(
+      `/api/rank/closebet-pick?minCap=${q.minCap}&minTv=${q.minTv}&minVol=${q.minVol}&minRate=${q.minRate ?? ""}&commonOnly=${q.commonOnly ? 1 : 0}`,
+    ),
   signboardTop: () =>
     getJson<{
       at: string;
@@ -9402,4 +9407,36 @@ export interface BasketJob {
   status: "idle" | "running" | "done" | "error";
   at: string;
   msg: string;
+}
+
+/** 종가 베팅 후보 한 줄 (server/src/closeBetPick.ts PickRow) */
+export interface CloseBetPickRow {
+  code: string;
+  name: string;
+  price: number;
+  rate: number | null;
+  cap: number | null;
+  tv: number | null;
+  vol: number | null;
+  turn: number | null;
+  strength: number | null;
+  volRenew: number | null;
+  volRenewX: number | null;
+  inqHits: number | null;
+  inqBest: number | null;
+  newHigh: boolean;
+  common: boolean;
+  etf: boolean;
+  mkt: string;
+  prevTv: number | null;
+  pvr: number | null;
+}
+export type CloseBetCase = "strength" | "turn" | "volume" | "inquiry" | "newHigh";
+export interface CloseBetPickResult {
+  at: number;
+  inqSamples: number;
+  inqFrom: number | null;
+  inqError: string | null;
+  cases: Record<CloseBetCase, string[]>;
+  rows: CloseBetPickRow[];
 }

@@ -71,6 +71,7 @@ import { SameNetTradeRankingPage } from "./pages/SameNetTradeRankingPage";
 import { StockAnalysisPage } from "./pages/StockAnalysisPage";
 import { StockDetail } from "./components/StockDetail";
 import { CondSearchPage } from "./pages/CondSearchPage";
+import { CloseBetPickPage } from "./pages/CloseBetPickPage";
 import { StockDiscoveryPage } from "./pages/StockDiscoveryPage";
 import { VolumeRankingPage } from "./pages/VolumeRankingPage";
 import { BriefingPage } from "./pages/BriefingPage";
@@ -120,6 +121,7 @@ type Tab =
   | "customTheme"
   | "signalScreen"
   | "condSearch"
+  | "closeBetPick"
   | "superSignal"
   | "listTrack"
   | "journal"
@@ -281,6 +283,8 @@ export const MENU: {
        */
       { key: "boardWin", label: "보드 새창 열기", icon: "🗔" },
       { key: "screener", label: "시세분석", icon: "🔬" },
+      /* 종가 베팅 (2026-12-10 — 벤티지: "시세분석에 넣지 말고 종가 베팅이라는 메뉴 안에") — 체결강도·회전율·거래량 갱신·조회 상위·신고가 */
+      { key: "closeBetPick", label: "종가 베팅", icon: "🌙" },
       /*
        * 조건 검색 (2026-09-01) — 증권사 조건검색식처럼 신호등 기준을 통과/미달로 쓴다.
        *
@@ -1011,6 +1015,7 @@ export default function App() {
       case "customTheme": return <CustomThemePage onSelectStock={onSelectStock} />;
       case "signalScreen": return <ScreenPage onSelectStock={onSelectStock} />;
       case "condSearch": return <CondSearchPage onSelectStock={onSelectStock} />;
+      case "closeBetPick": return <CloseBetPickPage onSelectStock={onSelectStock} />;
       case "superSignal": return <SuperDashboardPage onSelectStock={onSelectStock} />;
       case "listTrack": return <ListTrackPage onSelectStock={onSelectStock} />;
       case "cis": return <CisPage onSelectStock={onSelectStock} />;
