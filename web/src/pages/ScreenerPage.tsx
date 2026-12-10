@@ -2709,12 +2709,7 @@ export function ScreenerPage({
                               <div className="scr-li-n2">
                                 {/* 펼치기에선 순위 대신 ETF 안의 비중 */}
                                 <span className="num" title={q.label ? "ETF 안에서의 비중" : undefined}>{q.label ?? rankNo}</span>
-                                <span className={hasChart ? "scr-li-code" : undefined}>{r.code}</span>
-                                {/*
-                                 * 좁은 폰에선 봉·흐름을 **여기(코드 자리)**로 내린다 (2026-12-10 — 벤티지: "종목명이 너무 안보인다").
-                                 * 칸을 따로 잡으면 이름 칸이 두 글자로 줄었다. CSS 가 둘 중 하나만 보인다.
-                                 */}
-                                {hasChart && <span className="scr-li-n2chart">{chartIn}</span>}
+                                <span className="scr-li-code">{r.code}</span>
                                 {/* 표식은 작게, 이름 아래로 */}
                                 <span className="scr-li-marks">
                                   <SuperMark code={r.code} />
@@ -2728,6 +2723,15 @@ export function ScreenerPage({
                             </div>
                             {hasChart && <div className="scr-li-chart">{chartIn}</div>}
                             <div className="scr-li-rt num">
+                              {/*
+                               * 좁은 폰에선 흐름선을 **등락률 칸 배경에 옅게** (2026-12-10 — 벤티지가 고름).
+                               * 칸을 따로 잡거나 이름 아랫줄에 넣으면 이름이 좁아지거나 줄이 높아졌다. CSS 가 좁은 폰에서만 켠다.
+                               */}
+                              {hasSpark && line && line.length >= 2 && (
+                                <span className="scr-li-rtbg" aria-hidden>
+                                  <MiniSpark line={line} base={sBase} />
+                                </span>
+                              )}
                               {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
                               <div className={`scr-li-r1 ${rc}`}>
                                 {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
