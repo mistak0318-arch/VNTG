@@ -24733,6 +24733,13 @@ tr.gv-strong td:first-child { color: var(--text); }
   .scr-li-n2 .scr-li-code { display: none; }
   .scr-li-n2chart .scr-li-spark { width: 40px; }
   .scr-li-n2chart .msp { width: 40px; height: 15px; }
+  /*
+   * 표식(무지개·뉴스·자석…)은 **눌리지 말고 통째로 다음 줄로** (2026-12-10 — 벤티지: "아예 뭉개지네").
+   * 봉·선이 아랫줄에 들어오면서 남는 자리가 줄어 표식이 반쯤 잘렸다. 자리가 모자라면 그 줄만 한 줄 는다.
+   */
+  .has-chart .scr-li-n2 { flex-wrap: wrap; row-gap: 3px; overflow: visible; }
+  .has-chart .scr-li-n2 .scr-li-marks { flex-shrink: 0; min-width: auto; }
+  .has-chart .scr-li-n2 .scr-li-marks:empty { display: none; }
 }
 /*
  * **넓으면 여러 단** (2026-12-04 — 벤티지: "탭이나 pc에서는 … 2줄 3줄로도 표현가능하지 않을까?").
