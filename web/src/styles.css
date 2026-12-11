@@ -25196,3 +25196,27 @@ tr.gv-strong td:first-child { color: var(--text); }
   .sbo-nm { font-size: 0.92rem; }
   .sbo-rt { font-size: 1.25rem; }
 }
+
+/* 전광판 레이블 팝업 (2026-12-11) */
+.sbl-sheet { max-width: 560px; }
+.sbl-sum { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 4px 2px 10px; font-variant-numeric: tabular-nums; }
+.sbl-avg { font-size: 1.5rem; font-weight: 800; }
+.sbl-sum .up, .sbl-avg.up, .sbl-rt.up { color: #c8102e; }
+.sbl-sum .down, .sbl-avg.down, .sbl-rt.down { color: #0b56c9; }
+.sbl-sum .up, .sbl-sum .down { font-weight: 700; }
+.sbl-n { color: var(--muted, #888); font-size: 0.85rem; }
+.sbl-open { margin-left: auto; }
+.sbl-empty { padding: 18px 4px; color: var(--muted, #888); }
+.sbl-list { list-style: none; margin: 0; padding: 0; }
+.sbl-list li button { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 5.2em; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; border: 0; border-bottom: 1px solid var(--border, rgba(127,127,127,0.18)); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.sbl-list li button:hover { background: rgba(127,127,127,0.08); }
+.sbl-nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; z-index: 1; }
+.sbl-px, .sbl-tv { font-size: 0.85rem; color: var(--muted, #999); text-align: right; position: relative; z-index: 1; }
+.sbl-rt { font-size: 1.05rem; text-align: right; position: relative; z-index: 1; }
+.sbl-bar { position: absolute; right: 0; top: 0; bottom: 0; opacity: 0.16; pointer-events: none; }
+.sbl-bar.up { background: #dc2626; }
+.sbl-bar.down { background: #2563eb; }
+@media (max-width: 420px) {
+  .sbl-list li button { grid-template-columns: minmax(0, 1fr) auto 4.8em; gap: 8px; }
+  .sbl-tv { display: none; }
+}

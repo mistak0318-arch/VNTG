@@ -30,6 +30,7 @@ import { afterMarketEra, krPhase } from "../marketSession";
 import { etfOpenGroups, setEtfOpenGroup } from "../components/EtfExpandView";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { createPortal } from "react-dom";
+import { SignboardLabelSheet } from "../components/SignboardLabelSheet";
 import { SignalCell, useSignalColumn } from "../components/SignalColumn";
 import { BuzzDaysButtons, useBuzz } from "../components/BuzzBadge";
 import { TableFontButtons, useTableFont } from "../components/TableFont";
@@ -929,6 +930,16 @@ export function ScreenerPage({
    */
   const sbAllIds = sbOn && sb ? sb.pages.flatMap((p) => p.sections.map((x) => x.id)) : [];
   const sbOverview = sbAllIds.length > 0 && sbAllIds.every((id) => sbFold.has(id));
+  /** 한 판에서 누른 레이블 — 팝업으로 그 레이블 종목 등락률 (2026-12-11) */
+  const [sbPop, setSbPop] = useState<string | null>(null);
+  const sbPopAt = (() => {
+    if (!sbPop || !sb) return null;
+    for (let pi = 0; pi < sb.pages.length; pi++) {
+      const sec = sb.pages[pi].sections.find((x) => x.id === sbPop);
+      if (sec) return { page: pi, pageName: sb.pages[pi].name, sec };
+    }
+    return null;
+  })();
   /* 판 전체 레이블 평균 — 「등락률 상위 레이블 셋」(2026-12-10). 서버가 30초 묶어 두므로 30초마다 */
   const [sbTop, setSbTop] = useState<Awaited<ReturnType<typeof api.signboardTop>>["labels"] | null>(null);
   useEffect(() => {
@@ -1927,6 +1938,22 @@ export function ScreenerPage({
             </div>
           );
         })()}
+        {sbOn && sbPopAt && (
+          <SignboardLabelSheet
+            label={sbPopAt.sec.label}
+            pageName={sbPopAt.pageName}
+            codes={sbPopAt.sec.codes}
+            onClose={() => setSbPop(null)}
+            onSelectStock={onSelectStock}
+            onOpenInPage={() => {
+              setSbPage(sbPopAt.page);
+              const n = new Set(sbFold);
+              n.delete(sbPopAt.sec.id);
+              saveFold(n);
+              setSbPop(null);
+            }}
+          />
+        )}
         {sbOn && sb && sbEdit && (
           <SignboardEditor
             board={sb}
@@ -2544,13 +2571,8 @@ export function ScreenerPage({
                       type="button"
                       className="sbo-tile"
                       style={{ background: bg }}
-                      title={`${l.pageName} · ${l.label} — 누르면 그 쪽으로 가서 이 레이블만 펼칩니다`}
-                      onClick={() => {
-                        setSbPage(l.page);
-                        const n = new Set(sbFold);
-                        n.delete(l.id);
-                        saveFold(n);
-                      }}
+                      title={`${l.pageName} · ${l.label} — 누르면 종목별 등락률 팝업`}
+                      onClick={() => setSbPop(l.id)}
                     >
                       <span className="sbo-nm">{l.label}</span>
                       <b className={`sbo-rt ${a == null ? "" : a > 0 ? "up" : a < 0 ? "down" : ""}`}>
