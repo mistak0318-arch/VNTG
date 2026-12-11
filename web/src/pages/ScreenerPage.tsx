@@ -921,6 +921,14 @@ export function ScreenerPage({
     };
   }, [sbOn, sb]);
   const sbSections = sbOn && sb ? (sb.pages[sbPage]?.sections ?? []) : null;
+  /*
+   * **모두 접으면 한 판** (2026-12-11 — 벤티지: "모두 접기 했을때에는 다른거 레이블도 한페이지에서 다 볼수있게.
+   * 펼치면 다시 나눠지고. 접었을때 좀 더 잘보이게 칸을 좀 더 늘려주던지").
+   * 쪽마다 띠만 남기면 쪽을 넘겨 가며 봐야 했다. 판 전체 레이블이 다 접혀 있으면 쪽 구분 없이 타일로 깐다.
+   * 재료는 🔥상위 셋과 같은 `signboard/top`(30초) — 키움 조회는 늘지 않는다. 타일을 누르면 그 쪽으로 가서 그 레이블만 편다.
+   */
+  const sbAllIds = sbOn && sb ? sb.pages.flatMap((p) => p.sections.map((x) => x.id)) : [];
+  const sbOverview = sbAllIds.length > 0 && sbAllIds.every((id) => sbFold.has(id));
   /* 판 전체 레이블 평균 — 「등락률 상위 레이블 셋」(2026-12-10). 서버가 30초 묶어 두므로 30초마다 */
   const [sbTop, setSbTop] = useState<Awaited<ReturnType<typeof api.signboardTop>>["labels"] | null>(null);
   useEffect(() => {
@@ -1759,8 +1767,16 @@ export function ScreenerPage({
               sb.pages.map((pg, k) => (
                 <button
                   key={pg.id}
-                  className={`filter-btn${k === sbPage ? " active" : ""}`}
-                  onClick={() => setSbPage(k)}
+                  className={`filter-btn${k === sbPage && !sbOverview ? " active" : ""}`}
+                  onClick={() => {
+                    setSbPage(k);
+                    /* 한 판(모두 접힘)에서 쪽을 누르면 그 쪽을 펴서 보여 준다 — 안 그러면 눌러도 그대로라 고장처럼 보인다 */
+                    if (sbOverview) {
+                      const n = new Set(sbFold);
+                      for (const x of pg.sections) n.delete(x.id);
+                      saveFold(n);
+                    }
+                  }}
                   title={pg.sections.map((x) => x.label).join(" · ")}
                 >
                   {pg.name}
@@ -1775,18 +1791,17 @@ export function ScreenerPage({
               <button
                 className="filter-btn"
                 onClick={() => {
-                  const ids = sbSections.map((x) => x.id);
-                  const allFolded = ids.every((id) => sbFold.has(id));
+                  /* 판 전체를 접고 편다 — 다 접히면 모든 쪽 레이블이 한 판 타일로 (2026-12-11) */
                   const n = new Set(sbFold);
-                  for (const id of ids) {
-                    if (allFolded) n.delete(id);
+                  for (const id of sbAllIds) {
+                    if (sbOverview) n.delete(id);
                     else n.add(id);
                   }
                   saveFold(n);
                 }}
-                title="이 쪽 레이블을 모두 접거나 펼칩니다 — 접으면 띠(평균·상승/하락)만 남습니다"
+                title={sbOverview ? "모든 레이블을 펼쳐 쪽마다 나눠 봅니다" : "모든 쪽의 레이블을 접어 한 화면 타일로 봅니다 — 타일을 누르면 그 레이블만 펼쳐집니다"}
               >
-                {sbSections.every((x) => sbFold.has(x.id)) ? "⌄ 모두 펼치기" : "⌃ 모두 접기"}
+                {sbOverview ? "⌄ 모두 펼치기" : "⌃ 모두 접기"}
               </button>
             )}
             {sb && sb.pages.length > 0 && (
@@ -2510,6 +2525,74 @@ export function ScreenerPage({
               )}
             </h3>
             {(() => {
+              if (sbOverview) {
+                /* 모두 접힘 — 판 전체 레이블 타일. 보는 쪽은 화면 값(실시간)으로 덮어 띠·위 숫자와 맞춘다 */
+                if (!sbTop) return <div className="sbo-empty">레이블 평균을 모으는 중…</div>;
+                const live = new Map((sbBlocks ?? []).map((b) => [b.id, b] as const));
+                const tiles = sbTop.map((l) => {
+                  const b = live.get(l.id);
+                  return b && b.avg != null ? { ...l, avg: b.avg, up: b.up, dn: b.dn, n: b.rows.length } : l;
+                });
+                const tile = (l: (typeof tiles)[number], showPage: boolean) => {
+                  const a = l.avg;
+                  const k = a == null ? 0 : Math.min(1, Math.abs(a) / 3);
+                  const bg = a == null || a === 0 ? undefined : a > 0 ? `rgba(220,38,38,${0.06 + k * 0.26})` : `rgba(37,99,235,${0.06 + k * 0.26})`;
+                  const breadth = l.up + l.dn > 0 ? (l.up / (l.up + l.dn)) * 100 : 50;
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="sbo-tile"
+                      style={{ background: bg }}
+                      title={`${l.pageName} · ${l.label} — 누르면 그 쪽으로 가서 이 레이블만 펼칩니다`}
+                      onClick={() => {
+                        setSbPage(l.page);
+                        const n = new Set(sbFold);
+                        n.delete(l.id);
+                        saveFold(n);
+                      }}
+                    >
+                      <span className="sbo-nm">{l.label}</span>
+                      <b className={`sbo-rt ${a == null ? "" : a > 0 ? "up" : a < 0 ? "down" : ""}`}>
+                        {a == null ? "-" : `${a > 0 ? "+" : ""}${a.toFixed(2)}%`}
+                      </b>
+                      <span className="sbo-st">
+                        <span className="up">▲{l.up}</span>
+                        <span className="down">▼{l.dn}</span>
+                        <span className="sbo-n">/{l.n}</span>
+                        {showPage && <span className="sbo-pg">{l.pageName}</span>}
+                      </span>
+                      <i className="sbo-bar">
+                        <i style={{ width: `${breadth}%` }} />
+                      </i>
+                    </button>
+                  );
+                };
+                if (sbOrder !== "manual") {
+                  /* 등락률순 — 쪽을 넘어 한 줄로. 거래대금은 판 전체 값이 없어 등락률로 세운다 */
+                  const sorted = [...tiles].sort((x, y) => (y.avg ?? -999) - (x.avg ?? -999));
+                  return (
+                    <div className="sbo">
+                      {sbOrder === "tv" && <div className="sbo-note">모두 접힌 판은 거래대금 합이 없어 등락률순으로 세웠습니다</div>}
+                      <div className="sbo-grid">{sorted.map((l) => tile(l, true))}</div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="sbo">
+                    {(sb?.pages ?? []).map((p, pi) => {
+                      const ts = tiles.filter((l) => l.page === pi);
+                      if (ts.length === 0) return null;
+                      return (
+                        <section key={p.id} className="sbo-page">
+                          <h4 className="sbo-ph">{p.name}</h4>
+                          <div className="sbo-grid">{ts.map((l) => tile(l, false))}</div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                );
+              }
               /*
                * 시가총액 상위 — 넓은 화면에서 **반으로 갈라 2단** (2026-08-27 —
                * "태블릿·PC 에선 표의 공백이 너무 크거든"). 열이 적은 조회라 오른쪽이

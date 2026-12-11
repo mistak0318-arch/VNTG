@@ -25170,3 +25170,29 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 420px) { .cbt-t th, .cbt-t td { padding: 4px 3px; } .cbt-t { font-size: 0.74rem; } }
 .cbt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 10px; }
 .cbt-cards .cbt-card { margin-bottom: 0; min-width: 0; }
+
+/* 전광판 「모두 접기」 — 판 전체 레이블 타일 (2026-12-11) */
+.sbo { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 10px; }
+.sbo-empty { padding: 18px; color: var(--muted, #888); }
+.sbo-note { font-size: 0.8rem; color: var(--muted, #888); }
+.sbo-ph { margin: 0 0 6px; font-size: 0.95rem; font-weight: 800; padding-left: 8px; border-left: 4px solid #e8b400; }
+.sbo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.sbo-tile { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; text-align: left; padding: 10px 12px 9px; border: 1px solid var(--border, rgba(127,127,127,0.25)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.sbo-tile:hover { border-color: #e8b400; }
+.sbo-nm { font-size: 1rem; font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.5em; }
+.sbo-rt { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sbo-rt.up { color: #c8102e; }
+.sbo-rt.down { color: #0b56c9; }
+.sbo-st { display: flex; align-items: baseline; gap: 6px; font-size: 0.85rem; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.sbo-st .up { color: #c8102e; font-weight: 700; }
+.sbo-st .down { color: #0b56c9; font-weight: 700; }
+.sbo-n { color: var(--muted, #888); }
+.sbo-pg { margin-left: auto; color: var(--muted, #888); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sbo-bar { display: block; height: 4px; border-radius: 2px; background: rgba(37,99,235,0.45); overflow: hidden; }
+.sbo-bar > i { display: block; height: 100%; background: rgba(220,38,38,0.75); }
+@media (max-width: 520px) {
+  .sbo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .sbo-tile { padding: 8px 9px 7px; }
+  .sbo-nm { font-size: 0.92rem; }
+  .sbo-rt { font-size: 1.25rem; }
+}
