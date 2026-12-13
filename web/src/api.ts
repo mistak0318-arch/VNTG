@@ -4152,7 +4152,7 @@ export interface RankSpecGroup {
 
 /** 시세분석 › 전광판 (2026-12-10) — 쪽 → 레이블 → 종목 코드. 같은 종목이 여러 레이블에 겹쳐도 된다 */
 export interface SignboardDto {
-  pages: { id: string; name: string; sections: { id: string; label: string; codes: string[] }[] }[];
+  pages: { id: string; name: string; sections: { id: string; label: string; codes: string[]; color?: string }[] }[];
   missing?: { page: string; label: string; name: string }[];
   updatedAt?: string;
   packed?: number;

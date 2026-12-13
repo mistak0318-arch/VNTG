@@ -28,7 +28,11 @@ export interface SignSection {
   id: string;
   label: string;
   codes: string[];
+  /** 띠 색 (2026-12-14 — 벤티지: "레이블 색깔도 좀 바꿀 수 있게"). 없으면 노랑. 화면 팔레트 키만 받는다 */
+  color?: string;
 }
+/** 화면 `signboardColors.ts` 의 키와 같아야 한다 — 모르는 값은 버린다(노랑) */
+const LABEL_COLORS = new Set(["yellow", "orange", "red", "pink", "purple", "blue", "sky", "green", "gray"]);
 export interface SignPage {
   id: string;
   name: string;
@@ -195,6 +199,7 @@ export async function saveSignboard(input: Signboard): Promise<Signboard> {
     sections: (Array.isArray(p?.sections) ? p.sections : []).slice(0, 60).map((s) => ({
       id: String(s?.id || newId()).slice(0, 20),
       label: String(s?.label ?? "").trim().slice(0, 80) || "새 레이블",
+      ...(LABEL_COLORS.has(String(s?.color)) && s?.color !== "yellow" ? { color: String(s.color) } : {}),
       /* ETF 코드는 숫자만이 아니다(0091P0) — 여섯 자리 영숫자 */
       codes: [...new Set((Array.isArray(s?.codes) ? s.codes : []).map((c) => String(c).trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))].slice(0, 80),
     })),

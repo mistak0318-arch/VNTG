@@ -25224,3 +25224,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 전광판 편집 — 레이블 끌기 손잡이 (2026-12-14) */
 .sb-edit-grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 30px; font-size: 1.15rem; color: var(--muted, #999); cursor: grab; touch-action: none; user-select: none; border-radius: 6px; }
 .sb-edit-grip:hover { background: rgba(127,127,127,0.15); color: inherit; }
+
+/* 전광판 편집 — 띠 색·쪽 이동 (2026-12-14) */
+.sb-color-btn { display: inline-flex; align-items: center; gap: 5px; }
+.sb-color-btn > i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.3); }
+.sb-move-page { max-width: 9em; }
+.sb-color-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; }
+.sb-swatch { min-width: 46px; padding: 5px 9px; border-radius: 6px; border: 2px solid transparent; color: #1b1b1b; font-weight: 700; font-size: 0.82rem; cursor: pointer; }
+.sb-swatch.on { border-color: var(--text, #fff); box-shadow: 0 0 0 1px rgba(0,0,0,0.4) inset; }

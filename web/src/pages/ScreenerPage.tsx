@@ -31,6 +31,7 @@ import { etfOpenGroups, setEtfOpenGroup } from "../components/EtfExpandView";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { createPortal } from "react-dom";
 import { SignboardLabelSheet } from "../components/SignboardLabelSheet";
+import { sbColor } from "../signboardColors";
 import { SignalCell, useSignalColumn } from "../components/SignalColumn";
 import { BuzzDaysButtons, useBuzz } from "../components/BuzzBadge";
 import { TableFontButtons, useTableFont } from "../components/TableFont";
@@ -1591,6 +1592,8 @@ export function ScreenerPage({
           return {
             id: sec.id,
             label: sec.label,
+            /* 띠 색 (2026-12-14) — 전광판 레이블만. 테마 묶음은 없다 */
+            color: "color" in sec ? (sec as { color?: string }).color : undefined,
             rows,
             avg: rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null,
             up: rates.filter((x) => x > 0).length,
@@ -2572,6 +2575,7 @@ export function ScreenerPage({
                   const b = live.get(l.id);
                   return b && b.avg != null ? { ...l, avg: b.avg, up: b.up, dn: b.dn, n: b.rows.length } : l;
                 });
+                const colorOf = new Map((sb?.pages ?? []).flatMap((p) => p.sections.map((x) => [x.id, x.color] as const)));
                 const tile = (l: (typeof tiles)[number], showPage: boolean) => {
                   const a = l.avg;
                   const k = a == null ? 0 : Math.min(1, Math.abs(a) / 3);
@@ -2582,7 +2586,7 @@ export function ScreenerPage({
                       key={l.id}
                       type="button"
                       className="sbo-tile"
-                      style={{ background: bg }}
+                      style={{ background: bg, borderLeft: `5px solid ${sbColor(colorOf.get(l.id)).edge}` }}
                       title={`${l.pageName} · ${l.label} — 누르면 종목별 등락률 팝업`}
                       onClick={() => setSbPop(l.id)}
                     >
@@ -2659,7 +2663,7 @@ export function ScreenerPage({
                  * 펼치기는 쪽을 나누지 않는다(띠가 쪽 경계에서 잘리면 섹터가 끊긴다).
                  */
                 type Seq =
-                  | { band: string; sub?: string; rate?: number | null; up?: number; dn?: number; sb?: boolean; sbId?: string; key: string }
+                  | { band: string; sub?: string; rate?: number | null; up?: number; dn?: number; sb?: boolean; sbId?: string; color?: string; key: string }
                   | { r: (typeof drawn)[number]; label?: string; key: string }
                   /* 미국 구성종목 (2026-12-07) — 국내 조회에 없으므로 서버가 붙인 야후 시세로 그린다 */
                   | { us: EtfExpandItem; label?: string; key: string };
@@ -2667,7 +2671,7 @@ export function ScreenerPage({
                 if (sbBlocks) {
                   /* 전광판 — 레이블마다 노란 띠(평균·상승/하락 수), 그 밑에 종목. 시장 단추에 걸러진 종목은 빠진다 */
                   for (const b of sbBlocks) {
-                    seq.push({ band: b.label, rate: b.avg, up: b.up, dn: b.dn, sb: true, sbId: b.id, key: `sb-${b.id}` });
+                    seq.push({ band: b.label, rate: b.avg, up: b.up, dn: b.dn, sb: true, sbId: b.id, color: b.color, key: `sb-${b.id}` });
                     if (!sbFold.has(b.id)) for (const rr of b.rows) seq.push({ r: rr, key: `${b.id}-${rr.code}` });
                   }
                 } else if (etfBlocks) {
@@ -2720,7 +2724,7 @@ export function ScreenerPage({
                       if ("band" in q) {
                         return (
                           q.sb ? (
-                            <div key={q.key} className="scr-li-div etf sb-band" role="button" data-sb={q.sbId} onClick={() => toggleFold(q.sbId ?? "")}>
+                            <div key={q.key} className="scr-li-div etf sb-band" role="button" data-sb={q.sbId} style={q.color ? { background: sbColor(q.color).bg } : undefined} onClick={() => toggleFold(q.sbId ?? "")}>
                               {sbBand(sbBlocks!.find((x) => x.id === q.sbId)!)}
                             </div>
                           ) :
@@ -2916,7 +2920,7 @@ export function ScreenerPage({
                 (bs ?? []).map((b) => (
                   <tr key={`sb-${b.id}`} className="sb-tr-band" data-sb={b.id} onClick={() => toggleFold(b.id)}>
                     <td colSpan={99}>
-                      <div className="scr-li-div etf sb-band">{sbBand(b)}</div>
+                      <div className="scr-li-div etf sb-band" style={b.color ? { background: sbColor(b.color).bg } : undefined}>{sbBand(b)}</div>
                     </td>
                   </tr>
                 ));

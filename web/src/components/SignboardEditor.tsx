@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useDragOrder } from "../useDragOrder";
+import { SB_COLORS, sbColor } from "../signboardColors";
 import type { SignboardDto } from "../api";
 import { StockSearchBox } from "./StockSearchBox";
 
@@ -33,6 +34,17 @@ export function SignboardEditor({
   /* 이번에 새로 넣은 종목의 이름 — 아직 조회 전이라 표에서 못 꺼낸다 */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const nm = (c: string) => picked[c] ?? nameOf(c);
+  /** 색 고르개가 열린 레이블 */
+  const [colorOpen, setColorOpen] = useState<string | null>(null);
+  /* 레이블을 다른 쪽 맨 끝으로 (2026-12-14 — 벤티지: "레이블 쪽 이동도 가능하게") */
+  const moveToPage = (si: number, to: number) =>
+    setPages((ps) => {
+      const sec = ps[at]?.sections[si];
+      if (!sec || to === at || !ps[to]) return ps;
+      return ps.map((p, i) =>
+        i === at ? { ...p, sections: p.sections.filter((_, k) => k !== si) } : i === to ? { ...p, sections: [...p.sections, sec] } : p,
+      );
+    });
   const page = pages[at];
 
   const setPage = (fn: (p: Page) => Page) => setPages((ps) => ps.map((p, i) => (i === at ? fn(p) : p)));
@@ -108,9 +120,37 @@ export function SignboardEditor({
                 </span>
                 <input
                   className="sb-edit-in sb-edit-label"
+                  style={{ background: sbColor(s.color).bg }}
                   value={s.label}
                   onChange={(e) => setSec(si, (x) => ({ ...x, label: e.target.value }))}
                 />
+                <button
+                  className={`filter-btn sb-color-btn${colorOpen === s.id ? " active" : ""}`}
+                  onClick={() => setColorOpen(colorOpen === s.id ? null : s.id)}
+                  title="띠 색 바꾸기"
+                >
+                  <i style={{ background: sbColor(s.color).edge }} /> 색
+                </button>
+                {pages.length > 1 && (
+                  <select
+                    className="group-select sb-move-page"
+                    value=""
+                    onChange={(e) => {
+                      const to = Number(e.target.value);
+                      if (Number.isFinite(to)) moveToPage(si, to);
+                    }}
+                    title="이 레이블을 다른 쪽 맨 끝으로 옮깁니다"
+                  >
+                    <option value="">쪽 이동…</option>
+                    {pages.map((p, pi) =>
+                      pi === at ? null : (
+                        <option key={p.id} value={pi}>
+                          → {p.name}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                )}
                 <button className="filter-btn" disabled={si === 0} onClick={() => moveSec(si, -1)} title="위로">▲</button>
                 <button className="filter-btn" disabled={si === page.sections.length - 1} onClick={() => moveSec(si, 1)} title="아래로">▼</button>
                 <button
@@ -123,6 +163,24 @@ export function SignboardEditor({
                   레이블 삭제
                 </button>
               </div>
+              {colorOpen === s.id && (
+                <div className="sb-color-row">
+                  {SB_COLORS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      className={`sb-swatch${(s.color ?? "yellow") === c.key ? " on" : ""}`}
+                      style={{ background: c.bg }}
+                      onClick={() => {
+                        setSec(si, (x) => ({ ...x, color: c.key === "yellow" ? undefined : c.key }));
+                        setColorOpen(null);
+                      }}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="sb-edit-chips">
                 {s.codes.map((c, ci) => (
                   <span key={c} className="sb-chip">
