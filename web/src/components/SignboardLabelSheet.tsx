@@ -1,86 +1,53 @@
-import { useEffect, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api } from "../api";
 import { useSheetBack } from "../useSheetBack";
-import { useTabActive } from "../tabActive";
+import { sbColor } from "../signboardColors";
 
 /**
  * **전광판 레이블 팝업** (2026-12-11 — 벤티지: "접힌 상태에서 각 레이블 눌렀을때 팝업으로 그 레이블의
  * 종목들 등락률 현황 보여줄래?").
  *
- * 모두 접힌 한 판에서 타일을 누르면 뜬다. 다른 쪽 레이블 종목은 화면에 시세가 없으므로 **그 레이블 코드만**
- * 전광판 표 길(`rank("signboard", codes)`)로 받는다 — ka10095 50개씩이라 보통 1회. 열려 있는 동안 10초마다.
- * 「이 쪽에서 펼치기」는 예전 타일 동작(그 쪽으로 가서 이 레이블만 편다)이다.
+ * 줄은 **시세분석 목록 줄 그대로** (2026-12-14 — 벤티지: "시세분석의 이런식으로 보여줄 수 있을까?").
+ * 그래서 이 팝업은 껍데기만 갖는다 — 시세는 ScreenerPage 의 표 조회가 그 레이블 코드로 받고(10초 + 실시간),
+ * 줄은 같은 `liRow` 로 그려 `body` 로 넘어온다. 실시간 점·봉·애프터·거래대금·전일대비·표식이 다 따라온다.
+ *
+ * 포털로 body 에 붙으므로 표 글자 크기 변수(`--tbl-font`)를 받아 다시 건다.
  */
-type Row = { code: string; name: string; price: number | null; rate: number | null; tv: number | null };
-
-const num = (v: unknown): number | null => {
-  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[+,]/g, ""));
-  return Number.isFinite(n) ? n : null;
-};
-
 export function SignboardLabelSheet({
   label,
   pageName,
-  codes,
+  color,
+  total,
+  rates,
+  body,
+  fontClass,
+  fontStyle,
   onClose,
-  onSelectStock,
   onOpenInPage,
 }: {
   label: string;
   pageName: string;
-  codes: string[];
+  color?: string;
+  total: number;
+  /** 받은 줄의 등락률 — 머리의 평균·상승/하락 수 */
+  rates: (number | null)[] | null;
+  body: ReactNode | null;
+  fontClass?: string;
+  fontStyle?: CSSProperties;
   onClose: () => void;
-  onSelectStock?: (code: string, name: string) => void;
   onOpenInPage: () => void;
 }) {
   useSheetBack(true, onClose);
-  const tabActive = useTabActive();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const key = codes.join(",");
-
-  useEffect(() => {
-    if (!tabActive || !key) return;
-    let alive = true;
-    const pull = () =>
-      void api
-        .rank("signboard", "000", "3", 200, undefined, false, key.split(","))
-        .then((r) => {
-          if (!alive) return;
-          setErr(null);
-          setRows(
-            r.rows.map((x) => ({
-              code: x.code,
-              name: x.name,
-              price: num(x.cur_prc) == null ? null : Math.abs(num(x.cur_prc)!),
-              rate: num(x.flu_rt),
-              tv: typeof x.tv === "number" ? x.tv : null,
-            })),
-          );
-        })
-        .catch((e: Error) => alive && setErr(e.message));
-    pull();
-    const t = setInterval(pull, 10_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [key, tabActive]);
-
-  const sorted = rows ? [...rows].sort((a, b) => (b.rate ?? -999) - (a.rate ?? -999)) : null;
-  const rates = (rows ?? []).map((r) => r.rate).filter((x): x is number => x != null);
-  const avg = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
-  const up = rates.filter((x) => x > 0).length;
-  const dn = rates.filter((x) => x < 0).length;
-  const maxAbs = Math.max(1, ...rates.map((x) => Math.abs(x)));
+  const rs = (rates ?? []).filter((x): x is number => x != null);
+  const avg = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
+  const up = rs.filter((x) => x > 0).length;
+  const dn = rs.filter((x) => x < 0).length;
   const cls = (x: number | null) => (x == null ? "" : x > 0 ? "up" : x < 0 ? "down" : "");
-  const pct = (x: number | null) => (x == null ? "-" : `${x > 0 ? "+" : ""}${x.toFixed(2)}%`);
 
   return createPortal(
     <div className="overlay" onClick={onClose}>
-      <div className="sheet sbl-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-header">
+      <div className={`sheet sbl-sheet ${fontClass ?? ""}`} style={fontStyle} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header" style={{ borderLeft: `5px solid ${sbColor(color).edge}`, paddingLeft: 10 }}>
           <h2>
             {label}
             <span className="sheet-sub">{pageName}</span>
@@ -90,37 +57,15 @@ export function SignboardLabelSheet({
           </button>
         </div>
         <div className="sbl-sum">
-          <b className={`sbl-avg ${cls(avg)}`}>{pct(avg)}</b>
+          <b className={`sbl-avg ${cls(avg)}`}>{avg == null ? "-" : `${avg > 0 ? "+" : ""}${avg.toFixed(2)}%`}</b>
           <span className="up">▲{up}</span>
           <span className="down">▼{dn}</span>
-          <span className="sbl-n">/{codes.length}종목</span>
+          <span className="sbl-n">/{total}종목</span>
           <button type="button" className="filter-btn sbl-open" onClick={onOpenInPage} title="그 쪽으로 가서 이 레이블만 펼칩니다">
             이 쪽에서 펼치기
           </button>
         </div>
-        {!sorted && !err && <div className="sbl-empty">시세를 받는 중…</div>}
-        {err && !sorted && <div className="sbl-empty">못 받았습니다 — {err}</div>}
-        {sorted && (
-          <ul className="sbl-list">
-            {sorted.map((r) => (
-              <li key={r.code}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectStock?.(r.code, r.name);
-                    onClose();
-                  }}
-                >
-                  <span className="sbl-nm">{r.name}</span>
-                  <span className="sbl-px num">{r.price == null ? "-" : r.price.toLocaleString()}</span>
-                  <span className="sbl-tv num">{r.tv == null ? "" : r.tv >= 10_000 ? `${(r.tv / 10_000).toFixed(1)}조` : `${Math.round(r.tv).toLocaleString()}억`}</span>
-                  <b className={`sbl-rt num ${cls(r.rate)}`}>{pct(r.rate)}</b>
-                  <i className={`sbl-bar ${cls(r.rate)}`} style={{ width: `${r.rate == null ? 0 : (Math.abs(r.rate) / maxAbs) * 100}%` }} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {body ?? <div className="sbl-empty">시세를 받는 중…</div>}
       </div>
     </div>,
     document.body,

@@ -13,7 +13,7 @@ import { useViewingCodes } from "../useViewingCodes";
 import { diffFromRate } from "../krxTick";
 import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { removePref, setPref } from "../prefs";
 import { api, fmtNum, type EtfExpand, type EtfExpandItem, type FlowSum, type RankResult, type RankSpecGroup, type SignboardDto } from "../api";
 import { SignboardEditor } from "../components/SignboardEditor";
@@ -969,7 +969,16 @@ export function ScreenerPage({
       clearInterval(t);
     };
   }, [sbOn, sb]);
-  const sbCodes = sbSections ? [...new Set(sbSections.flatMap((x) => x.codes))].join(",") : "";
+  /*
+   * 한 판(모두 접힘)에서 팝업이 열려 있으면 **그 레이블 종목만** 받는다 (2026-12-14) — 팝업 줄을 시세분석 목록 줄
+   * 그대로(실시간·봉·애프터) 그리려면 표 조회 길에 올라타야 한다. 한 판의 타일은 서버 평균(30초)을 쓰므로 잃는 게 없다.
+   */
+  const sbCodes =
+    sbOverview && sbPopAt
+      ? [...new Set(sbPopAt.sec.codes)].join(",")
+      : sbSections
+        ? [...new Set(sbSections.flatMap((x) => x.codes))].join(",")
+        : "";
   const watchIdx = new Map(wOrdered.filter((i) => !i.divider).map((i, k) => [i.code, k] as const));
   /*
    * ── 옛 응답이 새 화면에 앉지 않게 (2026-12-03) ──
@@ -1622,6 +1631,125 @@ export function ScreenerPage({
       </span>
     </>
   );
+  /*
+   * **목록 한 줄** — 시세분석 목록과 전광판 레이블 팝업이 같이 쓴다 (2026-12-14 — 벤티지: 팝업을 "시세분석의 이런식으로").
+   * 실시간·봉·흐름선·애프터·거래대금·표식이 한 자리에서 나온다. 두 군데 따로 그리면 언젠가 한쪽만 고쳐진다.
+   */
+  const liRow = (r: (typeof sort.sorted)[number], key: string, rankLabel: ReactNode, isWeight = false) => {
+    const hasChart = hasCandle || hasSpark;
+      const lv = liveOf(r.code);
+      const rate = rateOf(r);
+      const rc = rate === null ? "" : rate > 0 ? "positive" : rate < 0 ? "negative" : "";
+      const px = lv?.price ?? Math.abs(Number(r.cur_prc));
+      const diff = diffFromRate(px, rate, { etf: !!r.etf });
+      const line = sparks[r.code];
+      const sBase = rate != null && rate > -100 && px > 0 ? px / (1 + rate / 100) : null;
+      /* 봉의 종가도 실시간으로 — 표의 봉 칸과 같은 손질 */
+      const cd =
+        r.cd && lv && lv.price > 0
+          ? { ...r.cd, c: lv.price, h: Math.max(r.cd.h, lv.price), l: Math.min(r.cd.l, lv.price) }
+          : r.cd;
+      /* 흐름 선이 있으면 선, 없어도 봉은 — 「오늘 어떻게 온 등락률인가」. 칸에도, 좁은 폰에선 이름 아랫줄에도 */
+      const chartIn = (
+        <>
+          {hasCandle && <MiniCandle d={cd} />}
+          {hasSpark && (
+            <span className="scr-li-spark">
+              {line && line.length >= 2 && <MiniSpark line={line} base={sBase} />}
+            </span>
+          )}
+        </>
+      );
+      return (
+        <Fragment key={key}>
+          <div
+            ref={viewRef(r.code)}
+            className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
+            data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
+            onClick={() => onSelectStock?.(r.code, r.name)}
+          >
+            {sigOn && (
+              <span className="scr-li-sig" onClick={(e) => e.stopPropagation()}>
+                <SignalCell code={r.code} name={r.name} signal={signals[r.code]} onSelectStock={onSelectStock} />
+              </span>
+            )}
+            <div className="scr-li-name">
+              {/* 이름은 **혼자 한 줄** — 표식이 이름을 밀어내 「셀트…」가 되던 것 (12-04 벤티지 폰) */}
+              <b className="scr-li-n1" title={r.name}>
+                {/* 실시간 표시는 이름 앞에 (2026-12-09) */}
+                {lv ? (
+                  <span className="uw-live-dot scr-nm-dot" title="키움 실시간" />
+                ) : (
+                  subbed.has(r.code) && <span className="uw-live-dot idle scr-nm-dot" title="소켓에 붙어 있음 — 아직 체결 없음" />
+                )}
+                {r.name}
+              </b>
+              <div className="scr-li-n2">
+                {/* 펼치기에선 순위 대신 ETF 안의 비중 */}
+                <span className="num" title={isWeight ? "ETF 안에서의 비중" : undefined}>{rankLabel}</span>
+                <span className="scr-li-code">{r.code}</span>
+                {/* 표식은 작게, 이름 아래로 */}
+                <span className="scr-li-marks">
+                  <SuperMark code={r.code} />
+                  {viNow.get(r.code) && <ViMark vi={viNow.get(r.code)!} compact />}
+                  {!viNow.get(r.code) && viToday.get(r.code) && <ViTodayMark v={viToday.get(r.code)!} />}
+                  {isFgn3(r) && <i className={`scr-fgn3${isTwin(r) ? " twin" : ""}`}>{isTwin(r) ? "🧲🧲" : "🧲"}</i>}
+                  {r.enteredAt && <i className="scr-new">NEW</i>}
+                  {buzz.badge(r.code, r.name)}
+                </span>
+              </div>
+            </div>
+            {hasChart && <div className="scr-li-chart">{chartIn}</div>}
+            <div className="scr-li-rt num">
+              {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
+              <div className={`scr-li-r1 ${rc}`}>
+                {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
+                <AfterPct reg={(r as Record<string, unknown>).regClose} px={px} etf={!!r.etf} />
+              </div>
+              {/* 둘째 줄 = 거래대금 · 전일 대비 (2026-12-04 — 벤티지: "3줄이니깐 … 높이 좀 줄일래?
+                  거래대금을 다른데에 표시해봐"). 오른쪽은 현재가·대비 두 줄로 끝난다.
+                  「전일」은 우리가 낸 **전일 거래대금 대비**(prevTradeValue.ts) — 키움 칸이 틀려서 걷어냈다 */}
+              <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : typeof r.pvr === "number" ? `거래대금 · 전일 거래대금 대비 ${r.pvr > 0 ? "+" : ""}${Math.round(r.pvr)}%` : "거래대금"}>
+                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
+                {typeof r.pvr === "number" && (
+                  <span className={`scr-li-pv ${r.pvr > 0 ? "up" : r.pvr < 0 ? "down" : ""}`}>
+                    {" "}
+                    {r.pvr > 0 ? "+" : ""}
+                    {Math.round(r.pvr)}%
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="scr-li-px num">
+              {/*
+               * 좁은 폰에선 흐름선을 **가격 칸 배경에 옅게** (2026-12-10 — 벤티지: 등락률 뒤 → "가격 뒤가 낫겠다,
+               * 지금은 너무 가려지네"). 등락률 칸은 세 줄(등락률·애프터·거래대금)이라 선이 글자를 덮었다.
+               * 가격 칸은 두 줄이고 오른쪽 정렬이라 왼쪽이 비어 선이 보인다. CSS 가 좁은 폰에서만 켠다.
+               */}
+              {hasSpark && line && line.length >= 2 && (
+                <span className="scr-li-rtbg" aria-hidden>
+                  <MiniSpark line={line} base={sBase} />
+                </span>
+              )}
+              <div className={`scr-li-p1 ${rc}`}>
+                {px > 0 ? fmtNum(px) : "-"}
+              </div>
+              <div className={`scr-li-p2 ${rc}`}>
+                {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
+              </div>
+            </div>
+          </div>
+        </Fragment>
+      );
+  };
+  /* 팝업 줄 — 이번 조회가 팝업 코드의 것일 때만(탭을 막 연 순간의 옛 표는 안 쓴다). 등락률 높은 순 */
+  const popRows =
+    sbPopAt && !switching && dataKey !== null
+      ? (() => {
+          const want = new Set(sbPopAt.sec.codes);
+          return sort.sorted.filter((r) => want.has(r.code)).sort((a, b) => (rateOf(b) ?? -999) - (rateOf(a) ?? -999));
+        })()
+      : null;
   const estimated = capped.some((r) => r.tvEst);
   const on = filterOn;
 
@@ -1957,9 +2085,20 @@ export function ScreenerPage({
           <SignboardLabelSheet
             label={sbPopAt.sec.label}
             pageName={sbPopAt.pageName}
-            codes={sbPopAt.sec.codes}
+            color={sbPopAt.sec.color}
+            total={sbPopAt.sec.codes.length}
+            rates={popRows ? popRows.map((r) => rateOf(r)) : null}
+            fontClass={font.className}
+            fontStyle={font.style}
+            body={
+              popRows ? (
+                /* 종목을 누르면 상세로 가니 팝업은 닫는다(줄의 onClick 뒤에 거품으로) */
+                <div onClick={() => setSbPop(null)} className={`scr-list sbl-scr${hasCandle || hasSpark ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`}>
+                  {popRows.map((r, i) => liRow(r, `pop-${r.code}`, i + 1))}
+                </div>
+              ) : null
+            }
             onClose={() => setSbPop(null)}
-            onSelectStock={onSelectStock}
             onOpenInPage={() => {
               setSbPage(sbPopAt.page);
               const n = new Set(sbFold);
@@ -2780,110 +2919,7 @@ export function ScreenerPage({
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
                       const rankNo = Number.isFinite(now) && now > 0 ? now : base + i + 1;
-                      const lv = liveOf(r.code);
-                      const rate = rateOf(r);
-                      const rc = rate === null ? "" : rate > 0 ? "positive" : rate < 0 ? "negative" : "";
-                      const px = lv?.price ?? Math.abs(Number(r.cur_prc));
-                      const diff = diffFromRate(px, rate, { etf: !!r.etf });
-                      const line = sparks[r.code];
-                      const sBase = rate != null && rate > -100 && px > 0 ? px / (1 + rate / 100) : null;
-                      /* 봉의 종가도 실시간으로 — 표의 봉 칸과 같은 손질 */
-                      const cd =
-                        r.cd && lv && lv.price > 0
-                          ? { ...r.cd, c: lv.price, h: Math.max(r.cd.h, lv.price), l: Math.min(r.cd.l, lv.price) }
-                          : r.cd;
-                      /* 흐름 선이 있으면 선, 없어도 봉은 — 「오늘 어떻게 온 등락률인가」. 칸에도, 좁은 폰에선 이름 아랫줄에도 */
-                      const chartIn = (
-                        <>
-                          {hasCandle && <MiniCandle d={cd} />}
-                          {hasSpark && (
-                            <span className="scr-li-spark">
-                              {line && line.length >= 2 && <MiniSpark line={line} base={sBase} />}
-                            </span>
-                          )}
-                        </>
-                      );
-                      return (
-                        <Fragment key={q.key}>
-                          <div
-                            ref={viewRef(r.code)}
-                            className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
-                            data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
-                            onClick={() => onSelectStock?.(r.code, r.name)}
-                          >
-                            {sigOn && (
-                              <span className="scr-li-sig" onClick={(e) => e.stopPropagation()}>
-                                <SignalCell code={r.code} name={r.name} signal={signals[r.code]} onSelectStock={onSelectStock} />
-                              </span>
-                            )}
-                            <div className="scr-li-name">
-                              {/* 이름은 **혼자 한 줄** — 표식이 이름을 밀어내 「셀트…」가 되던 것 (12-04 벤티지 폰) */}
-                              <b className="scr-li-n1" title={r.name}>
-                                {/* 실시간 표시는 이름 앞에 (2026-12-09) */}
-                                {lv ? (
-                                  <span className="uw-live-dot scr-nm-dot" title="키움 실시간" />
-                                ) : (
-                                  subbed.has(r.code) && <span className="uw-live-dot idle scr-nm-dot" title="소켓에 붙어 있음 — 아직 체결 없음" />
-                                )}
-                                {r.name}
-                              </b>
-                              <div className="scr-li-n2">
-                                {/* 펼치기에선 순위 대신 ETF 안의 비중 */}
-                                <span className="num" title={q.label ? "ETF 안에서의 비중" : undefined}>{q.label ?? rankNo}</span>
-                                <span className="scr-li-code">{r.code}</span>
-                                {/* 표식은 작게, 이름 아래로 */}
-                                <span className="scr-li-marks">
-                                  <SuperMark code={r.code} />
-                                  {viNow.get(r.code) && <ViMark vi={viNow.get(r.code)!} compact />}
-                                  {!viNow.get(r.code) && viToday.get(r.code) && <ViTodayMark v={viToday.get(r.code)!} />}
-                                  {isFgn3(r) && <i className={`scr-fgn3${isTwin(r) ? " twin" : ""}`}>{isTwin(r) ? "🧲🧲" : "🧲"}</i>}
-                                  {r.enteredAt && <i className="scr-new">NEW</i>}
-                                  {buzz.badge(r.code, r.name)}
-                                </span>
-                              </div>
-                            </div>
-                            {hasChart && <div className="scr-li-chart">{chartIn}</div>}
-                            <div className="scr-li-rt num">
-                              {/* 퍼센트 둘은 봉 옆 가운데로 (2026-12-04 — 벤티지: "퍼센티지가 가운데에 오는게 낫지않을까? 봉 옆에") */}
-                              <div className={`scr-li-r1 ${rc}`}>
-                                {rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}
-                                <AfterPct reg={(r as Record<string, unknown>).regClose} px={px} etf={!!r.etf} />
-                              </div>
-                              {/* 둘째 줄 = 거래대금 · 전일 대비 (2026-12-04 — 벤티지: "3줄이니깐 … 높이 좀 줄일래?
-                                  거래대금을 다른데에 표시해봐"). 오른쪽은 현재가·대비 두 줄로 끝난다.
-                                  「전일」은 우리가 낸 **전일 거래대금 대비**(prevTradeValue.ts) — 키움 칸이 틀려서 걷어냈다 */}
-                              <div className="scr-li-r2" title={r.tvEst ? "어림값 — 거래량 × 현재가" : typeof r.pvr === "number" ? `거래대금 · 전일 거래대금 대비 ${r.pvr > 0 ? "+" : ""}${Math.round(r.pvr)}%` : "거래대금"}>
-                                {r.tv === null ? " " : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`}
-                                {typeof r.pvr === "number" && (
-                                  <span className={`scr-li-pv ${r.pvr > 0 ? "up" : r.pvr < 0 ? "down" : ""}`}>
-                                    {" "}
-                                    {r.pvr > 0 ? "+" : ""}
-                                    {Math.round(r.pvr)}%
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="scr-li-px num">
-                              {/*
-                               * 좁은 폰에선 흐름선을 **가격 칸 배경에 옅게** (2026-12-10 — 벤티지: 등락률 뒤 → "가격 뒤가 낫겠다,
-                               * 지금은 너무 가려지네"). 등락률 칸은 세 줄(등락률·애프터·거래대금)이라 선이 글자를 덮었다.
-                               * 가격 칸은 두 줄이고 오른쪽 정렬이라 왼쪽이 비어 선이 보인다. CSS 가 좁은 폰에서만 켠다.
-                               */}
-                              {hasSpark && line && line.length >= 2 && (
-                                <span className="scr-li-rtbg" aria-hidden>
-                                  <MiniSpark line={line} base={sBase} />
-                                </span>
-                              )}
-                              <div className={`scr-li-p1 ${rc}`}>
-                                {px > 0 ? fmtNum(px) : "-"}
-                              </div>
-                              <div className={`scr-li-p2 ${rc}`}>
-                                {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
-                              </div>
-                            </div>
-                          </div>
-                        </Fragment>
-                      );
+                      return liRow(r, q.key, q.label ?? rankNo, q.label != null);
                     })}
                   </div>
                   {/* 끝까지 내려 읽은 자리에서 바로 다음 쪽으로 — 위로 다시 올라가지 않게 */}

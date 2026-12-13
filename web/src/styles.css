@@ -25232,3 +25232,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sb-color-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; }
 .sb-swatch { min-width: 46px; padding: 5px 9px; border-radius: 6px; border: 2px solid transparent; color: #1b1b1b; font-weight: 700; font-size: 0.82rem; cursor: pointer; }
 .sb-swatch.on { border-color: var(--text, #fff); box-shadow: 0 0 0 1px rgba(0,0,0,0.4) inset; }
+/* 레이블 팝업 안의 시세분석 목록 — 한 단, 시트 안에서 스크롤 (2026-12-14) */
+.sbl-scr { columns: 1 !important; max-height: min(70vh, 640px); overflow-y: auto; }
+.sbl-sheet { max-width: 620px; }
+.sbl-scr { --li-font: calc(var(--tbl-font, 0.78rem) + 0.18rem); }
