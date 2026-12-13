@@ -122,6 +122,7 @@ type Tab =
   | "signalScreen"
   | "condSearch"
   | "closeBetPick"
+  | "signboard"
   | "superSignal"
   | "listTrack"
   | "journal"
@@ -283,6 +284,8 @@ export const MENU: {
        */
       { key: "boardWin", label: "보드 새창 열기", icon: "🗔" },
       { key: "screener", label: "시세분석", icon: "🔬" },
+      /* 섹터 전광판 (2026-12-14 — 벤티지: "시세분석의 전광판 부분 따로 메뉴로") — 「전광판」(시장)과 이름이 겹쳐 「섹터」를 붙였다 */
+      { key: "signboard", label: "섹터 전광판", icon: "🟨" },
       /* 종가 베팅 (2026-12-10 — 벤티지: "시세분석에 넣지 말고 종가 베팅이라는 메뉴 안에") — 체결강도·회전율·거래량 갱신·조회 상위·신고가 */
       { key: "closeBetPick", label: "종가 베팅", icon: "🌙" },
       /*
@@ -1030,6 +1033,7 @@ export default function App() {
       case "calendar": return <CalendarPage />;
       case "telegram": return <TelegramPage onSelectStock={onSelectStock} />;
       case "screener": return <ScreenerPage onSelectStock={onSelectStock} />;
+      case "signboard": return <ScreenerPage key="signboard" signboardOnly onSelectStock={onSelectStock} />;
       case "usScreener": return <UsScreenerPage />;
       case "usStock": return <UsStockPage />;
       case "usSectorMap": return <UsSectorMapPage />;

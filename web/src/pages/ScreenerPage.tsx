@@ -317,6 +317,12 @@ const spanLabel = (n: number) => (n === 1 ? "당일" : `${n}일`);
  * 지우지 않고 뒤에 남긴다 — 원장을 쌓는 자리가 아니라 그냥 조회라 지울 이유가
  * 없고, 탭 순서는 어차피 끌어서 바꿀 수 있다(「기본 순서」 단추도 있다).
  */
+/*
+ * **전광판은 따로 메뉴** (2026-12-14 — 벤티지: "시세분석의 전광판 부분 따로 메뉴로 만들자").
+ * 같은 화면 부품(이 파일)을 `signboardOnly` 로 띄운다 — 표·목록·접기·팝업·편집이 그대로 따라온다.
+ * 시세분석 탭 줄에서는 빠진다.
+ */
+const SIGNBOARD_TAB = { key: "signboard", label: "전광판", kind: "rank" as const };
 export const SCREENER_TABS = [
   /*
    * **최근조회** (2026-09-22 — 벤티지: "거래대금 상위 앞부분에 최근조회 넣어서 내가 최근에 조회한
@@ -330,7 +336,6 @@ export const SCREENER_TABS = [
    * **전광판** (2026-12-10 — 벤티지: 키움 관심종목 「주요섹터정리」처럼 노란 레이블 밑에 섹터 종목,
    * 레이블 옆에 평균 등락률·상승/하락 수. 「최근 종목 앞에」). 판은 서버 `signboard.json`.
    */
-  { key: "signboard", label: "전광판", kind: "rank" as const },
   { key: "recent", label: "최근조회", kind: "rank" as const },
   /*
    * **관심종목 · ETF** (2026-12-01 — 벤티지: "거래대금 상위 앞에 관심종목중에서 현미경하고,
@@ -402,13 +407,17 @@ function AfterPct({ reg, px, etf }: { reg: unknown; px: number; etf?: boolean })
 
 export function ScreenerPage({
   onSelectStock,
+  signboardOnly = false,
 }: {
   onSelectStock?: (code: string, name: string) => void;
+  /** 「섹터 전광판」 메뉴 — 전광판 탭 하나만, 탭 줄 없이 */
+  signboardOnly?: boolean;
 }) {
+  const TABS = (signboardOnly ? [SIGNBOARD_TAB] : SCREENER_TABS) as unknown as typeof SCREENER_TABS;
   const [groups, setGroups] = useState<RankSpecGroup[]>([]);
   /* 최근 본 종목 — 「최근조회」 탭이 쓴다 (2026-09-22). 어느 화면에서 골랐든 같은 목록이다 */
   const recent = useRecentStocks();
-  const [tab, setTab] = useState<string>("trade-value");
+  const [tab, setTab] = useState<string>(signboardOnly ? "signboard" : "trade-value");
   const [active, setActive] = useState("flu-rate");
   const [market, setMarket] = useState("000");
   /*
@@ -614,7 +623,8 @@ export function ScreenerPage({
       return [];
     }
   });
-  const hideSet = new Set(hidden);
+  /* 전광판 메뉴에선 시세분석의 숨김 설정을 안 본다 — 하나뿐인 탭이 숨겨지면 갈 데가 없다 */
+  const hideSet = new Set(signboardOnly ? [] : hidden);
   /*
    * ⚠️ **지금 보고 있는 탭을 숨기면 갈 데가 없어진다.** 단추는 사라지는데 표는 그대로
    * 남아, 다시 그 탭으로 돌아올 길이 없는 화면이 된다. 숨겨진 순간 보이는 것 중
@@ -622,7 +632,7 @@ export function ScreenerPage({
    */
   useEffect(() => {
     if (!hideSet.has(tab)) return;
-    const first = [...SCREENER_TABS]
+    const first = [...TABS]
       .filter((t) => !hideSet.has(t.key))
       .sort((a, b) => tabOrder.orderOf(a.key) - tabOrder.orderOf(b.key))[0];
     if (first) setTab(first.key);
@@ -631,7 +641,7 @@ export function ScreenerPage({
     setHidden((prev) => {
       const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
       /* ⚠️ 전부 숨기면 들어갈 자리가 없어진다 — 마지막 하나는 못 숨긴다 */
-      if (next.length >= SCREENER_TABS.length) return prev;
+      if (next.length >= TABS.length) return prev;
       try {
         setPref(TAB_HIDE_KEY, JSON.stringify(next));
       } catch {
@@ -658,8 +668,9 @@ export function ScreenerPage({
    */
   const cw = useColumnWidths(`rank2.${tab}`);
   const tabOrder = useCardOrder(
-    "screener.tabs",
-    SCREENER_TABS.map((t) => t.key),
+    /* 전광판 메뉴는 따로 — 시세분석 탭 순서(서버 저장)를 건드리지 않게 */
+    signboardOnly ? "signboard.tabs" : "screener.tabs",
+    TABS.map((t) => t.key),
   );
 
   /*
@@ -670,16 +681,16 @@ export function ScreenerPage({
    */
   const [tabsOpen, setTabsOpen] = useState(false);
   const TAB_FOLD = 6;
-  const liveTabs = SCREENER_TABS.filter((t) => !hideSet.has(t.key)).sort(
+  const liveTabs = TABS.filter((t) => !hideSet.has(t.key)).sort(
     (a, b) => tabOrder.orderOf(a.key) - tabOrder.orderOf(b.key),
   );
   const frontTabs = new Set(liveTabs.slice(0, TAB_FOLD).map((t) => t.key));
   const foldCount = Math.max(0, liveTabs.length - TAB_FOLD);
   /** 지금 그릴 명세 — 탭이 rank 면 탭 것, 「그 밖에」면 트리에서 고른 것 */
-  const current = SCREENER_TABS.find((t) => t.key === tab);
+  const current = TABS.find((t) => t.key === tab);
   /* 폰 — 본문 좌우 스와이프로 이웃 탭 (2026-08-28) */
   const swipe = useSwipeTabs({
-    order: visualOrder(SCREENER_TABS.map((t) => t.key), tabOrder.orderOf),
+    order: visualOrder(TABS.map((t) => t.key), tabOrder.orderOf),
     current: tab,
     onChange: setTab,
   });
@@ -1624,10 +1635,11 @@ export function ScreenerPage({
           JSX 를 재배열하지 않고 CSS `order` 만 준다 — 배열을 흔들면 리액트가 칸을
           다시 만든다.
         */}
-        {SCREENER_TABS.map((t) => {
+        {TABS.map((t) => {
           const off = hideSet.has(t.key);
           /* 숨긴 탭은 평소엔 아예 없다. 편집 중에만 흐리게 보여 줘야 되살릴 수 있다 */
           if (off && !editTabs) return null;
+          if (signboardOnly) return null; /* 탭 하나 — 단추를 그릴 이유가 없다 */
           /* 앞 여섯만 (아래 TAB_FOLD 머리말). 지금 보는 탭은 뒤에 있어도 늘 보인다 */
           if (!editTabs && !tabsOpen && t.key !== tab && !frontTabs.has(t.key)) return null;
           return (

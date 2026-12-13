@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDragOrder } from "../useDragOrder";
 import type { SignboardDto } from "../api";
 import { StockSearchBox } from "./StockSearchBox";
 
@@ -53,6 +54,11 @@ export function SignboardEditor({
       [c[ci], c[to]] = [c[to], c[ci]];
       return { ...s, codes: c };
     });
+  /* 레이블 끌어 옮기기 (2026-12-14 — 벤티지: "각 레이블 별로 드래그 해서 이동할 수 있게"). 손잡이 ⠿ 로만 — 이름칸에서 끌면 글자 고르기와 싸운다 */
+  const secDrag = useDragOrder(
+    page ? page.sections.map((x) => x.id) : [],
+    (next) => setPage((p) => ({ ...p, sections: next.map((id) => p.sections.find((x) => x.id === id)!).filter(Boolean) })),
+  );
   const total = page ? new Set(page.sections.flatMap((s) => s.codes)).size : 0;
 
   return (
@@ -95,8 +101,11 @@ export function SignboardEditor({
             </span>
           </div>
           {page.sections.map((s, si) => (
-            <div key={s.id} className="sb-edit-sec">
+            <div key={s.id} className={`sb-edit-sec${secDrag.cls(s.id)}`} data-drag-key={s.id}>
               <div className="sb-edit-head">
+                <span className="sb-edit-grip" {...secDrag.props(s.id)} title="끌어서 레이블 순서 바꾸기 (폰은 길게 누른 뒤)">
+                  ⠿
+                </span>
                 <input
                   className="sb-edit-in sb-edit-label"
                   value={s.label}

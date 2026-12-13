@@ -173,8 +173,17 @@ export function StockSearchBox({
         disabled={disabled}
         placeholder={placeholder}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        /*
+         * ⚠️ 치면 다시 연다 (2026-12-14 — 벤티지: "하나 추가하고 다음에 또 추가하려니깐 검색이 안되네").
+         * 고르면 `pick` 이 목록을 닫는데 **커서는 칸에 남는다**. 여는 게 onFocus 뿐이라 이어서 치면
+         * 포커스가 다시 안 일어나 목록이 영영 닫힌 채였다 — 연달아 담는 자리(전광판 편집·관심종목)가 다 걸렸다.
+         */
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         {...keys.inputProps}
       />
 

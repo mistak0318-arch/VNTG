@@ -25220,3 +25220,7 @@ tr.gv-strong td:first-child { color: var(--text); }
   .sbl-list li button { grid-template-columns: minmax(0, 1fr) auto 4.8em; gap: 8px; }
   .sbl-tv { display: none; }
 }
+
+/* 전광판 편집 — 레이블 끌기 손잡이 (2026-12-14) */
+.sb-edit-grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 30px; font-size: 1.15rem; color: var(--muted, #999); cursor: grab; touch-action: none; user-select: none; border-radius: 6px; }
+.sb-edit-grip:hover { background: rgba(127,127,127,0.15); color: inherit; }
