@@ -8,6 +8,7 @@
  * 「300 조회에서 뒤쪽은 왜 안 움직이냐」에 답할 수 있다.
  */
 const RT_OVERLAY_MAX = 120;
+import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
 import { useSubscribedCodes } from "../useSubscribedCodes";
 import { useViewingCodes } from "../useViewingCodes";
 import { diffFromRate } from "../krxTick";
@@ -693,9 +694,10 @@ export function ScreenerPage({
   /** 지금 그릴 명세 — 탭이 rank 면 탭 것, 「그 밖에」면 트리에서 고른 것 */
   const current = TABS.find((t) => t.key === tab);
   /*
-   * 폰 좌우 스와이프로 이웃 탭 넘기기(2026-08-28)는 **뺐다** (2026-12-15 — 벤티지: "그 기능 때문에 자꾸 옆에
-   * 서브 메뉴로 넘어가거든. 시세 분석에서만 없애면 돼"). 표를 옆으로 밀다가 탭이 바뀌었다. 다른 화면은 그대로.
+   * 폰 — 본문 좌우 스와이프로 이웃 탭 (2026-08-28).
+   * 12/15 에 한 번 뺐다가 바로 되살렸다 (벤티지: "스와이프 기능은 빼지 말자, 유지하자").
    */
+  /* 실제 훅은 전광판 쪽 상태 밑에서 건다 — 전광판이면 쪽을 넘긴다(`swipe` 참고) */
   const rankKey = current?.kind === "rank" ? tab : active;
 
   useEffect(() => {
@@ -943,6 +945,26 @@ export function ScreenerPage({
    */
   const sbAllIds = sbOn && sb ? sb.pages.flatMap((p) => p.sections.map((x) => x.id)) : [];
   const sbOverview = sbAllIds.length > 0 && sbAllIds.every((id) => sbFold.has(id));
+  /*
+   * **전광판에서는 쪽을 넘긴다** (2026-12-15 — 벤티지: "전광판으로 갔을 때에는 스와이프 하면은 1쪽, 2쪽, 3쪽 …
+   * 섹터 전광판에서도"). 스와이프 순서에서 「전광판」 한 칸을 쪽 수만큼 펼친다 — 끝 쪽에서 더 밀면 시세분석의
+   * 옆 탭으로 넘어가고, 옆 탭에서 밀어 들어오면 가까운 쪽 끝으로 들어온다. 섹터 전광판 메뉴는 탭이 하나라 쪽만 돈다.
+   * 「모두 접기」 중엔 쪽이 없으므로 펼치지 않는다.
+   */
+  const sbSwipePages = sb && !sbOverview && sb.pages.length > 1 ? sb.pages.length : 0;
+  const swipeOrder = visualOrder(TABS.map((t) => t.key), tabOrder.orderOf).flatMap((k) =>
+    k === "signboard" && sbSwipePages > 0 ? Array.from({ length: sbSwipePages }, (_, i) => `sb:${i}`) : [k],
+  );
+  const swipe = useSwipeTabs({
+    order: swipeOrder,
+    current: tab === "signboard" && sbSwipePages > 0 ? `sb:${sbPage}` : tab,
+    onChange: (k) => {
+      if (k.startsWith("sb:")) {
+        setSbPage(Number(k.slice(3)));
+        if (tab !== "signboard") setTab("signboard");
+      } else setTab(k);
+    },
+  });
   /** 한 판에서 누른 레이블 — 팝업으로 그 레이블 종목 등락률 (2026-12-11) */
   const [sbPop, setSbPop] = useState<string | null>(null);
   const sbPopAt = (() => {
@@ -1755,7 +1777,7 @@ export function ScreenerPage({
   const on = filterOn;
 
   return (
-    <div className={`scr-root ${font.className}`} style={font.style}>
+    <div {...swipe} className={`scr-root ${font.className}`} style={font.style}>
       {/* 실제로 보는 다섯이 앞이다 — 트리를 매번 훑지 않게 */}
       {/* 폰에서는 한 줄로 세우고 옆으로 넘긴다 — 컨트롤이 표를 밀어내지 않게 */}
       <div className="filter-row scr-tabs ctl-ribbon">
