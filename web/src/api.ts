@@ -1929,6 +1929,9 @@ export const api = {
   /** 한눈에 — 시장 셋 × 기간 넷 × 줄 세우기 둘을 한 번에 (2026-10-08) */
   themeTrendOverview: (top = 5) =>
     getJson<OverviewResult>(`/api/market/theme-trend-overview?top=${top}`),
+  /** 테마 추이 차트 (2026-12-15) — 테마별 동일가중 지수(첫날 100)와 통계. 조회 0회 */
+  themeChart: (source: "mine" | "naver", days: number, imported = false) =>
+    getJson<ThemeChartResult>(`/api/market/theme-chart?source=${source}&days=${days}${imported ? "&imported=1" : ""}`),
   themeStrength: (market: "kr" | "etf" | "us", includeHidden = false) =>
     getJson<{ themes: ThemeStrength[]; at: string; warming?: boolean; hidden: string[] }>(
       `/api/market/theme-strength/${market}${includeHidden ? "?hidden=1" : ""}`,
@@ -9483,4 +9486,32 @@ export interface CloseBetTestResult {
   at: number;
   today: string;
   rows: BetTestRow[];
+}
+
+/* ───────── 테마 추이 차트 (2026-12-15) — 서버 themeChart.ts 와 같은 모양 ───────── */
+export interface ThemeChartTheme {
+  key: string;
+  name: string;
+  imported?: boolean;
+  members: number;
+  measured: number;
+  series: (number | null)[];
+  ret: number | null;
+  avgValue: number;
+  lastValue: number;
+  mdd: number | null;
+  vol: number | null;
+  upDays: number;
+  days: number;
+  best: number | null;
+  worst: number | null;
+  breadth: number | null;
+}
+export interface ThemeChartResult {
+  source: "mine" | "naver";
+  days: number;
+  dates: string[];
+  live: boolean;
+  themes: ThemeChartTheme[];
+  at: string;
 }

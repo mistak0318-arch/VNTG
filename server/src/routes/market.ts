@@ -36,6 +36,7 @@ import { themeStrength } from "../themeStrength.js";
 import { shortLoanMarket } from "../shortLoanMarket.js";
 /* 대세 테마 분석 — 기간별 흐름 (2026-10-08) */
 import { themeTrend, themeTrendOverview, TREND_DAYS } from "../themeTrend.js";
+import { themeChart, CHART_DAYS, type ChartDays } from "../themeChart.js";
 import { marketThermo, themeRotation, usOvernight } from "../marketLens.js";
 import { buildCloses, closesProgress, loadBars, loadCloses, regularCloseOf } from "../dailyCloses.js";
 import { themeLinks } from "../themeLinks.js";
@@ -1322,6 +1323,21 @@ export function createMarketRouter(client: KiwoomClient): Router {
     try {
       const top = Math.min(Math.max(Number(req.query.top) || 5, 3), 10);
       res.json(await themeTrendOverview(top));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * **테마 추이 차트** (2026-12-15) — 테마마다 동일가중 지수(첫날 100)와 통계. 일봉 원장·파일·스냅샷만 써서 조회 0회.
+   * `?source=mine|naver&days=60&imported=1`
+   */
+  router.get("/theme-chart", async (req, res, next) => {
+    try {
+      const source = req.query.source === "naver" ? "naver" : "mine";
+      const want = Number(req.query.days) || 60;
+      const days = ((CHART_DAYS as readonly number[]).includes(want) ? want : 60) as ChartDays;
+      res.json(await themeChart(client, source, days, req.query.imported === "1"));
     } catch (err) {
       next(err);
     }

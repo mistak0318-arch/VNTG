@@ -25254,3 +25254,33 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sc-pick-col, .sc-pick { width: 34px; text-align: center !important; }
 .sc-pick { cursor: pointer; }
 .sc-pick-col input, .sc-pick input { width: 17px; height: 17px; cursor: pointer; }
+
+/* ───────── 테마 추이 차트 (2026-12-15) ───────── */
+.tc-sep { width: 1px; align-self: stretch; background: var(--border, #333); margin: 0 4px; }
+.tc-root { display: flex; flex-direction: column; gap: 6px; }
+.tc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tc-chips .chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border, #333); background: transparent; color: inherit; font-size: 0.85em; cursor: pointer; }
+.tc-chips .chip.on, .tc-hits .chip.on { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: #fff; }
+.tc-lab { min-width: 52px; font-size: 0.82em; opacity: 0.75; }
+.tc-sel { padding: 2px 6px; background: transparent; color: inherit; border: 1px solid var(--border, #333); border-radius: 6px; }
+.tc-check { font-size: 0.85em; display: inline-flex; gap: 4px; align-items: center; }
+.tc-search { flex-direction: column; align-items: stretch; }
+.tc-input { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border, #333); background: transparent; color: inherit; }
+.tc-hits { display: flex; flex-wrap: wrap; gap: 4px; }
+.tc-hits .chip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border, #333); background: transparent; color: inherit; font-size: 0.82em; cursor: pointer; }
+.tc-chart { position: relative; border: 1px solid var(--border, #333); border-radius: 10px; padding: 6px 0 4px; overflow: hidden; }
+.tc-grid { stroke: currentColor; stroke-opacity: 0.08; }
+.tc-zero { stroke: currentColor; stroke-opacity: 0.45; stroke-dasharray: 4 3; }
+.tc-cross { stroke: currentColor; stroke-opacity: 0.35; }
+.tc-axis { fill: currentColor; fill-opacity: 0.6; font-size: 11px; }
+.tc-tip { position: absolute; top: 8px; pointer-events: none; background: rgba(15, 18, 25, 0.92); color: #e8e8e8; border: 1px solid #444; border-radius: 8px; padding: 6px 8px; font-size: 12px; line-height: 1.5; max-width: 62%; z-index: 2; }
+.tc-tip i, .tc-leg i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.tc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px 2px; font-size: 0.85em; }
+.tc-leg { cursor: pointer; white-space: nowrap; opacity: 0.9; }
+.tc-leg.on { font-weight: 700; opacity: 1; }
+.tc-x { margin-left: 3px; border: none; background: transparent; color: inherit; opacity: 0.6; cursor: pointer; font-size: 1em; }
+.tc-stats { overflow-x: auto; }
+.tc-table td, .tc-table th { white-space: nowrap; text-align: right; }
+.tc-table td.tc-name, .tc-table th:nth-child(2) { text-align: left; }
+.tc-table tbody tr { cursor: pointer; }
+.tc-table tr.tc-on { background: rgba(78, 161, 255, 0.12); }

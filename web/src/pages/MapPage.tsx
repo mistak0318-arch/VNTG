@@ -9,6 +9,7 @@ import { useSection } from "../useSection";
 import { useCardOrder } from "../useCardOrder";
 import { SizeByPicker, TreemapGrid, type MapTile, type SizeMode } from "../components/TreemapGrid";
 import { UsThemeMap } from "../components/UsThemeMap";
+import { ThemeChartView } from "../components/ThemeChartView";
 
 /**
  * 테마/업종 MAP.
@@ -115,6 +116,25 @@ export function MapPage({ onSelectStock }: { onSelectStock: (code: string, name:
       /* 못 적어도 이번엔 바뀐다 */
     }
   };
+  /*
+   * **지도 | 추이** (2026-12-15 — 벤티지: 테마별 등락률을 기간 선 그래프로, 거래대금 문턱·직접 고르기·겹쳐 보기·통계).
+   * 국내 판에만 있다 — 해외 테마는 일봉 원장이 없어 기간 지수를 못 만든다.
+   */
+  const [krView, setKrViewRaw] = useState<"map" | "chart">(() => {
+    try {
+      return localStorage.getItem("vntg.map.krView") === "chart" ? "chart" : "map";
+    } catch {
+      return "map";
+    }
+  });
+  const setKrView = (v: "map" | "chart") => {
+    setKrViewRaw(v);
+    try {
+      localStorage.setItem("vntg.map.krView", v);
+    } catch {
+      /* 못 적어도 이번엔 바뀐다 */
+    }
+  };
   return (
     <div>
       <div className="filter-row map-side">
@@ -124,8 +144,19 @@ export function MapPage({ onSelectStock }: { onSelectStock: (code: string, name:
         <button type="button" className={`filter-btn${side === "us" ? " active" : ""}`} onClick={() => setSide("us")}>
           🇺🇸 해외
         </button>
+        {side === "kr" && (
+          <>
+            <span className="tc-sep" />
+            <button type="button" className={`filter-btn${krView === "map" ? " active" : ""}`} onClick={() => setKrView("map")}>
+              🗺 지도
+            </button>
+            <button type="button" className={`filter-btn${krView === "chart" ? " active" : ""}`} onClick={() => setKrView("chart")}>
+              📈 추이·통계
+            </button>
+          </>
+        )}
       </div>
-      {side === "kr" ? <MapPageKr onSelectStock={onSelectStock} /> : <UsThemeMap />}
+      {side === "us" ? <UsThemeMap /> : krView === "chart" ? <ThemeChartView /> : <MapPageKr onSelectStock={onSelectStock} />}
     </div>
   );
 }
