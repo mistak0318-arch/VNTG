@@ -11,6 +11,7 @@ import {
 } from "./watchlist.js";
 import {
   loadLedger,
+  loadExtraLedger,
   type BarRow,
   type FlowRow,
   type LoanRow,
@@ -372,6 +373,19 @@ async function scopeItems(): Promise<WatchItem[]> {
   );
 }
 
+/**
+ * **ETF·우선주 수급은 따로 둔 원장에** (2026-12-15 — 벤티지: "ETF는 왜 외인기관 수급이 안잡히지? 현미경이랑 시세분석에서도").
+ * 12/06 부터 ETF·우선주 수급(ka10060)은 `data/dailyExtra` 에 모은다 — 보통주 원장을 훑는 표본·순위에 안 섞이게.
+ * 시세분석(`dailyStore.flowOf`)은 그날 이쪽을 같이 보게 고쳤는데 **현미경은 보통주 원장만 읽어** ETF 수급 칸이 늘 비었다.
+ * 공매도·대차·지분율은 ETF 엔 모으지 않으므로 그대로 빈다(그건 「-」가 맞다).
+ */
+async function ledgerOf(code: string) {
+  const led = await loadLedger(code);
+  if ((led.flow?.length ?? 0) > 0) return led;
+  const extra = await loadExtraLedger(code).catch(() => null);
+  return extra?.flow?.length ? { ...led, flow: extra.flow } : led;
+}
+
 export async function scopeList(client: KiwoomClient): Promise<{ rows: ScopeRow[]; ledgerNote: string | null }> {
   const items = await scopeItems();
   if (items.length === 0) return { rows: [], ledgerNote: null };
@@ -412,7 +426,7 @@ export async function scopeList(client: KiwoomClient): Promise<{ rows: ScopeRow[
    * 조회가 아니라 디스크라 유량과 무관하고, 미리 받아 두면 루프는 Map 을 꺼내 쓰기만 한다.
    */
   const [ledgerPairs, barPairs] = await Promise.all([
-    Promise.all(codes.map(async (c) => [c, await loadLedger(c).catch(() => null)] as const)),
+    Promise.all(codes.map(async (c) => [c, await ledgerOf(c).catch(() => null)] as const)),
     Promise.all(codes.map(async (c) => [c, await barsOf(c)] as const)),
   ]);
   const ledgers = new Map(ledgerPairs);
@@ -528,7 +542,7 @@ export async function scopeDetail(client: KiwoomClient, code: string): Promise<S
   if (!row) return null;
 
   const [led, today, news, tg] = await Promise.all([
-    loadLedger(code).catch(() => null),
+    ledgerOf(code).catch(() => null),
     stockSummary(client, code).catch(() => null),
     searchNews(row.name, { majorOnly: false, limit: 15 }).catch(() => [] as NewsItem[]),
     /* 창고 사흘치 — 종목 이름으로. 텔레그램을 새로 부르지 않는다 */
