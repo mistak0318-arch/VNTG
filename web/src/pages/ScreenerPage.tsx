@@ -2942,7 +2942,7 @@ export function ScreenerPage({
                 let rowI = -1;
                 return (
                   <>
-                  <div className={`scr-list${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                  <div className={`scr-list${view === "simple" ? " simple" : ""}${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
                     {seq.map((q) => {
                       if ("band" in q) {
                         return (

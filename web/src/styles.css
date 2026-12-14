@@ -25285,12 +25285,19 @@ tr.gv-strong td:first-child { color: var(--text); }
 .tc-table tbody tr { cursor: pointer; }
 .tc-table tr.tc-on { background: rgba(78, 161, 255, 0.12); }
 
-/* ───────── 시세분석 「간단히」 한 줄 보기 (2026-12-15) ───────── */
-.scr-si { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) 68px 4.6em 5.4em 4.8em; align-items: center; gap: 6px; padding: 7px 8px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.06)); font-size: 0.95em; }
-.scr-si-rk { opacity: 0.6; text-align: right; font-size: 0.9em; }
+/* ───────── 시세분석 「간단히」 한 줄 보기 (2026-12-15) ─────────
+ * 태블릿 첫 판에서 2단(단 하나 ~390px)에 숫자 칸들이 폭을 다 먹어 이름이 0 이 되고 옆 단으로 넘쳐 겹쳤다(벤티지 캡처).
+ * 그래서 ① 단 하나가 520px 은 돼야 2단(태블릿은 1단, PC 는 2단) ② 이름 칸에 최소 폭 ③ 줄 밖으로 안 넘치게.
+ */
+.scr-list.simple { columns: 2 520px; }
+@media (min-width: 700px) and (max-width: 1100px) {
+  .scr-list.simple { columns: 1; }
+}
+.scr-si { display: grid; grid-template-columns: 2em minmax(6em, 1fr) 64px 4.2em 5.4em 4.8em; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid var(--border, rgba(255,255,255,0.06)); font-size: var(--li-font, 0.95em); overflow: hidden; break-inside: avoid; }
+.scr-si-rk { opacity: 0.6; text-align: right; font-size: 0.85em; }
 .scr-si-nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .scr-si-cd { display: flex; justify-content: center; }
-.scr-si-vol { text-align: right; opacity: 0.65; font-size: 0.88em; white-space: nowrap; }
+.scr-si-vol { text-align: right; opacity: 0.65; font-size: 0.85em; white-space: nowrap; overflow: hidden; }
 .scr-si-px, .scr-si-rt { text-align: right; white-space: nowrap; }
 .scr-si-rt { font-weight: 600; }
 .hcandle .hc-zero { stroke: currentColor; stroke-opacity: 0.28; stroke-dasharray: 2 2; }
@@ -25298,7 +25305,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 .hcandle.dcd-up .hc-body { fill: var(--red); }
 .hcandle.dcd-down .hc-wick { stroke: var(--blue); }
 .hcandle.dcd-down .hc-body { fill: var(--blue); }
-@media (max-width: 420px) {
-  .scr-si { grid-template-columns: 1.6em minmax(0, 1fr) 52px 3.8em 4.9em 4.4em; gap: 4px; padding: 7px 4px; font-size: 0.88em; }
-  .scr-si .hcandle { width: 52px; }
+@media (max-width: 480px) {
+  .scr-si { grid-template-columns: 1.5em minmax(4.5em, 1fr) 48px 3.6em 4.8em 4.3em; gap: 4px; padding: 7px 4px; font-size: 0.86em; }
+  .scr-si .hcandle { width: 48px; }
 }
