@@ -1,3 +1,4 @@
+import { dartFetch } from "./dartFetch.js";
 import { getCorpCode } from "./newsDisclosure.js";
 import { recordApiCall } from "./apiUsage.js";
 
@@ -111,7 +112,7 @@ async function fetchCum(corpCode: string, year: number, reprt: string): Promise<
   const url =
     `${DART_BASE}/fnlttSinglAcnt.json?crtfc_key=${key}&corp_code=${corpCode}` +
     `&bsns_year=${year}&reprt_code=${reprt}`;
-  const res = await fetch(url);
+  const res = await dartFetch(url);
   if (!res.ok) {
     void recordApiCall("dart", "fnlttSinglAcnt:quarter", "failed");
     return null;

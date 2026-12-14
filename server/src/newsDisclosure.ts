@@ -1,3 +1,4 @@
+import { dartFetch } from "./dartFetch.js";
 import AdmZip from "adm-zip";
 import { XMLParser } from "fast-xml-parser";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
@@ -393,7 +394,7 @@ async function getCorpMap(): Promise<Map<string, string>> {
     const key = process.env.DART_API_KEY;
     if (!key) throw new Error("DART_API_KEY 환경변수가 설정되지 않았습니다.");
 
-    const res = await fetch(`${DART_BASE}/corpCode.xml?crtfc_key=${key}`);
+    const res = await dartFetch(`${DART_BASE}/corpCode.xml?crtfc_key=${key}`);
     if (!res.ok) {
       void recordApiCall("dart", "corpCode.xml", "failed");
       throw new Error(`DART 고유번호 조회 실패: HTTP ${res.status}`);
@@ -476,7 +477,7 @@ export async function getDisclosures(stockCode: string, days = 180): Promise<Dis
   const url =
     `${DART_BASE}/list.json?crtfc_key=${apiKey}&corp_code=${corpCode}` +
     `&bgn_de=${daysAgoYyyymmdd(days)}&page_count=100`;
-  const res = await fetch(url);
+  const res = await dartFetch(url);
   if (!res.ok) {
     void recordApiCall("dart", "list.json", "failed");
     throw new Error(`DART 공시 조회 실패: HTTP ${res.status}`);

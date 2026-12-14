@@ -1,3 +1,4 @@
+import { dartFetch } from "./dartFetch.js";
 import { recordApiCall } from "./apiUsage.js";
 import { getCorpCode } from "./newsDisclosure.js";
 
@@ -104,7 +105,7 @@ async function fetchStatements(
     `${DART_BASE}/fnlttSinglAcnt.json?crtfc_key=${key}&corp_code=${corpCode}` +
     `&bsns_year=${year}&reprt_code=${ANNUAL_REPORT}`;
 
-  const res = await fetch(url);
+  const res = await dartFetch(url);
   if (!res.ok) {
     void recordApiCall("dart", "fnlttSinglAcnt", "failed");
     throw new Error(`DART 재무제표 조회 실패: HTTP ${res.status}`);
@@ -130,7 +131,7 @@ async function fetchDividend(corpCode: string, year: number): Promise<DividendIn
     `${DART_BASE}/alotMatter.json?crtfc_key=${key}&corp_code=${corpCode}` +
     `&bsns_year=${year}&reprt_code=${ANNUAL_REPORT}`;
 
-  const res = await fetch(url);
+  const res = await dartFetch(url);
   if (!res.ok) {
     void recordApiCall("dart", "alotMatter", "failed");
     return null;

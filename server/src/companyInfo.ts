@@ -1,3 +1,4 @@
+import { dartFetch } from "./dartFetch.js";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -205,7 +206,7 @@ async function fetchDartCompany(code: string): Promise<DartCompany | null> {
     const corp = await getCorpCode(code);
     if (!corp) return null;
 
-    const res = await fetch(`${DART_BASE}/company.json?crtfc_key=${key}&corp_code=${corp}`);
+    const res = await dartFetch(`${DART_BASE}/company.json?crtfc_key=${key}&corp_code=${corp}`);
     if (!res.ok) {
       void recordApiCall("dart", "company.json", "failed");
       return null;

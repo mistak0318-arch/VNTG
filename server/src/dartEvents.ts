@@ -1,3 +1,4 @@
+import { dartFetch } from "./dartFetch.js";
 import { listWatchlist } from "./watchlist.js";
 import { listThemes } from "./customThemes.js";
 import { recordApiCall } from "./apiUsage.js";
@@ -81,7 +82,7 @@ async function fetchDay(day: string, corpCls: string, type: string): Promise<Dar
   if (!key) return [];
   const url = `${BASE}?crtfc_key=${key}&bgn_de=${day}&end_de=${day}&corp_cls=${corpCls}&pblntf_ty=${type}&page_count=100`;
   try {
-    const res = await fetch(url);
+    const res = await dartFetch(url);
     const j = (await res.json()) as { status?: string; list?: DartRow[] };
     // 013 = 데이터 없음. 정상 흐름이므로 실패로 세지 않는다
     void recordApiCall("dart", "list.json", j.status === "000" || j.status === "013" ? "ok" : "failed");
