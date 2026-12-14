@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, signClass, type UsKwRankResult, type UsRankKind, type UsRankResult, type UsRankRow } from "../api";
+import { api, signClass, type UsKwRankResult, type UsRankKind, type UsRankResult, type UsRankRow, type UsWatchResult } from "../api";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { MiniCandle } from "../components/MiniCandle";
 import { useTabActive } from "../tabActive";
 import { UsThemeMap } from "../components/UsThemeMap";
+import { UsRankBoard } from "../components/UsRankBoard";
+import { useCardOrder } from "../useCardOrder";
+import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
 
 /**
  * **시세분석(해외)** — 미국 순위판 (2026-09-16).
@@ -17,10 +20,12 @@ import { UsThemeMap } from "../components/UsThemeMap";
  *
  * 국내판의 「실시간 조회순위」는 미국판 자료가 없어 **거래량 순위**로 대신한다(usRank.ts 머리 주석).
  */
-type Kind = UsRankKind | "gap" | "kw" | "map";
+type Kind = UsRankKind | "gap" | "kw" | "map" | "watch";
 const KINDS: { key: Kind; label: string }[] = [
   /* 인기 = 네이버 사용자가 많이 본 종목. 국내 「실시간 조회순위」 자리 (2026-09-16) */
   { key: "popular", label: "인기" },
+  /* 관심종목(해외) 그룹을 순위판 꼴로 (2026-12-14 — 국내 시세분석의 「관심종목」 탭 자리) */
+  { key: "watch", label: "관심종목" },
   { key: "value", label: "거래대금" },
   { key: "volume", label: "거래량" },
   { key: "cap", label: "시가총액" },
@@ -68,27 +73,74 @@ const STATUS: Record<string, string> = {
 };
 
 export function UsScreenerPage() {
-  const [kind, setKind] = useState<Kind>("value");
-  if (kind === "map")
-    return (
-      <div className="usr">
-        {kwTabs(kind, setKind)}
-        <UsThemeMap />
-      </div>
-    );
-  if (kind === "gap" || kind === "kw") return <UsKwRankView kind={kind} setKind={setKind} />;
-  return <NaverRankView kind={kind} setKind={setKind} />;
+  /* 보던 탭을 기억한다 (2026-12-14) */
+  const [kind, setKindRaw] = useState<Kind>(() => {
+    const v = localStorage.getItem("vntg.usscr.kind");
+    return KINDS.some((k) => k.key === v) ? (v as Kind) : "value";
+  });
+  const setKind = (k: Kind) => {
+    setKindRaw(k);
+    try {
+      localStorage.setItem("vntg.usscr.kind", k);
+    } catch {
+      /* 이번엔 그 탭 */
+    }
+  };
+  /*
+   * 탭 순서는 끌어서 바꾼다(서버 저장 — 기기가 달라도 같다), 폰은 본문을 좌우로 밀어 이웃 탭으로.
+   * 국내 시세분석과 같은 두 훅 (2026-12-14).
+   */
+  const order = useCardOrder(
+    "usScreener.tabs",
+    KINDS.map((k) => k.key),
+  );
+  const swipe = useSwipeTabs({
+    order: visualOrder(
+      KINDS.map((k) => k.key),
+      order.orderOf,
+    ),
+    current: kind,
+    onChange: (k) => setKind(k as Kind),
+  });
+  const tabs = (
+    <div className="filter-row usr-tabs">
+      {KINDS.map((k) => (
+        <button
+          key={k.key}
+          type="button"
+          className={`filter-btn${kind === k.key ? " active" : ""}${order.drag.cls(k.key)}`}
+          style={{ order: order.orderOf(k.key) }}
+          onClick={() => setKind(k.key)}
+          title="끌어서 순서를 바꿉니다 (폰은 길게 누른 뒤)"
+          {...order.drag.props(k.key)}
+        >
+          {k.label}
+        </button>
+      ))}
+      {order.customized && (
+        <button type="button" className="filter-btn dt-reset" style={{ order: 999 }} onClick={order.reset} title="탭 순서를 처음대로">
+          순서 원래대로
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div {...swipe} className={`usr-root ${swipe.className}`}>
+      {tabs}
+      {kind === "map" ? (
+        <div className="usr">
+          <UsThemeMap />
+        </div>
+      ) : kind === "gap" || kind === "kw" ? (
+        <UsKwRankView kind={kind} />
+      ) : kind === "watch" ? (
+        <UsWatchRankView />
+      ) : (
+        <NaverRankView kind={kind} />
+      )}
+    </div>
+  );
 }
-
-const kwTabs = (kind: Kind, setKind: (k: Kind) => void) => (
-  <div className="filter-row">
-    {KINDS.map((k) => (
-      <button key={k.key} type="button" className={`filter-btn${kind === k.key ? " active" : ""}`} onClick={() => setKind(k.key)}>
-        {k.label}
-      </button>
-    ))}
-  </div>
-);
 
 const GAP_SORTS: { v: "0" | "3"; label: string }[] = [
   { v: "0", label: "위로 벌어짐" },
@@ -107,7 +159,7 @@ const KW_UNIT: { v: "1" | "2" | "3"; label: string }[] = [
 const EX_KO: Record<string, string> = { NASDAQ: "나스닥", NYSE: "뉴욕", AMEX: "아멕스" };
 
 /** 키움 미국 순위 — usa24290(주간거래 괴리율) · usa20880(키움 고객 매매 상위). 서버 60초 캐시라 1분마다 다시 묻는다. */
-function UsKwRankView({ kind, setKind }: { kind: "gap" | "kw"; setKind: (k: Kind) => void }) {
+function UsKwRankView({ kind }: { kind: "gap" | "kw" }) {
   const [sort, setSort] = useState<"0" | "3">("0");
   const [qry, setQry] = useState<"1" | "2" | "3">("3");
   const [unit, setUnit] = useState<"1" | "2" | "3">("1");
@@ -150,7 +202,6 @@ function UsKwRankView({ kind, setKind }: { kind: "gap" | "kw"; setKind: (k: Kind
 
   return (
     <div className="usr">
-      {kwTabs(kind, setKind)}
       <div className="filter-row usr-sub">
         {gap
           ? GAP_SORTS.map((o) => (
@@ -247,7 +298,7 @@ function UsKwRankView({ kind, setKind }: { kind: "gap" | "kw"; setKind: (k: Kind
   );
 }
 
-function NaverRankView({ kind, setKind }: { kind: UsRankKind; setKind: (k: Kind) => void }) {
+function NaverRankView({ kind }: { kind: UsRankKind }) {
   const [ex, setEx] = useState<(typeof EXS)[number]["key"]>("all");
   const [minValue, setMinValue] = useState(10_000_000);
   const [data, setData] = useState<UsRankResult | null>(null);
@@ -291,7 +342,6 @@ function NaverRankView({ kind, setKind }: { kind: UsRankKind; setKind: (k: Kind)
 
   return (
     <div className="usr">
-      {kwTabs(kind, setKind)}
       <div className="filter-row usr-sub">
         {EXS.map((e) => (
           <button key={e.key} type="button" className={`filter-btn${ex === e.key ? " active" : ""}`} onClick={() => setEx(e.key)}>
@@ -312,97 +362,125 @@ function NaverRankView({ kind, setKind }: { kind: UsRankKind; setKind: (k: Kind)
       {kind === "popular" && (
         <div className="table-note usr-pop-note">네이버 사용자가 많이 본 미국 종목 — 국내 시세분석의 「실시간 조회순위」에 해당합니다.</div>
       )}
-      <div className="usr-status">
-        <span className={`usr-dot${data?.marketStatus === "OPEN" ? " on" : ""}`} />
-        {data ? STATUS[data.marketStatus] ?? data.marketStatus ?? "" : ""}
-        {data && ` · ${new Date(data.at).toLocaleTimeString("ko-KR", { hour12: false })} 기준 · 네이버 실시간`}
-        {loading && " · 불러오는 중…"}
-      </div>
-
       {error && <div className="error-banner">{error}</div>}
 
       {/*
-        **국내 시세분석과 같은 꼴** (2026-12-06 — 벤티지 "해외쪽 부분도 시세분석 국내 기준에 최대한 맞춰서").
-        종목명(순위 붙임) | 등락률(밑에 전일 대비·프리/애프터) | 봉 | 현재가(굵게·색) | 거래대금(굵게) | 거래량 | 회전율 | 시가총액.
+        **국내 시세분석과 같은 꼴** (2026-12-06) — 표·목록·정렬·거르기·업종 묶기는 공용 몸통 `UsRankBoard` 로 (2026-12-14).
         회전율은 상장주식수가 없어 거래대금 ÷ 시가총액으로 낸다(같은 값이다 — 시총 = 주식수 × 가격).
-        머리줄은 국내처럼 틀고정(`scr-freeze`).
       */}
-      <div className="data-table-wrap scr-freeze">
-        <table className="data-table usr-table">
-          <thead>
-            <tr>
-              <th className="sticky-col">종목명</th>
-              <th>등락률</th>
-              <th>봉</th>
-              <th>현재가($)</th>
-              <th className={kind === "value" ? "usr-key" : ""}>거래대금</th>
-              <th className={kind === "volume" ? "usr-key" : ""}>거래량</th>
-              <th>회전율</th>
-              <th className={kind === "cap" ? "usr-key" : ""}>시가총액</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => {
-              const rc = r.rate === null ? "" : r.rate > 0 ? "positive" : r.rate < 0 ? "negative" : "";
-              const pc = r.price !== null && r.change !== null ? r.price - r.change : null;
-              const cd =
-                r.open && r.high && r.low && r.price && pc
-                  ? { o: r.open, h: Math.max(r.high, r.price), l: Math.min(r.low, r.price), c: r.price, pc }
-                  : null;
-              const turn = r.value && r.cap ? (r.value / r.cap) * 100 : null;
-              return (
-                <tr
-                  key={`${r.exchange}:${r.symbol}`}
-                  className="clickable-row"
-                  onClick={() => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate, hintPrice: r.price })}
-                >
-                  <td className="sticky-col usr-name" title={r.nameEng || r.name}>
-                    <b>
-                      <span className="usr-rank">{i + 1}</span>
-                      {r.name}
-                    </b>
-                    <span>
-                      {r.symbol} · {r.exchange === "NASDAQ" ? "나스닥" : r.exchange === "NYSE" ? "뉴욕" : "아멕스"}
-                      {r.kind === "etf" ? " · ETF" : ""}
-                    </span>
-                  </td>
-                  <td className={`num scr-rate ${rc}`}>
-                    {pct(r.rate)}
-                    {showOver && r.over && r.over.rate !== null && (
-                      <span className={`scr-after ${r.over.rate > 0 ? "up" : r.over.rate < 0 ? "down" : ""}`}>
-                        {r.over.session === "pre" ? "프리" : "애프터"} {pct(r.over.rate)}
-                      </span>
-                    )}
-                    {r.change !== null && r.change !== 0 && (
-                      <i className={`scr-diff ${rc}`}>
-                        {r.change > 0 ? "▲" : "▼"}
-                        {Math.abs(r.change).toFixed(2)}
-                      </i>
-                    )}
-                  </td>
-                  <td className="dcd-cell">{cd ? <MiniCandle d={cd} /> : null}</td>
-                  <td className="num">
-                    <b className={`scr-px${rc === "positive" ? " up" : rc === "negative" ? " down" : ""}`}>{price(r.price)}</b>
-                  </td>
-                  <td className={`num${kind === "value" ? " usr-key" : ""}`}>
-                    <b>{usd(r.value)}</b>
-                  </td>
-                  <td className={`num${kind === "volume" ? " usr-key" : ""}`}>{shares(r.volume)}</td>
-                  <td className={`num${turn !== null && turn >= 10 ? " positive" : ""}`}>
-                    {turn === null ? "-" : `${turn >= 10 ? Math.round(turn) : turn.toFixed(1)}%`}
-                  </td>
-                  <td className={`num pt-n${kind === "cap" ? " usr-key" : ""}`}>{usd(r.cap)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <UsRankBoard
+        rows={rows}
+        keyCol={kind === "value" ? "value" : kind === "volume" ? "volume" : kind === "cap" ? "cap" : null}
+        showOver={showOver}
+        onOpen={(r) => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate, hintPrice: r.price })}
+        status={
+          <>
+            <span className={`usr-dot${data?.marketStatus === "OPEN" ? " on" : ""}`} />
+            {data ? STATUS[data.marketStatus] ?? data.marketStatus ?? "" : ""}
+            {data && ` · ${new Date(data.at).toLocaleTimeString("ko-KR", { hour12: false })} 기준 · 네이버 실시간`}
+            {loading && " · 불러오는 중…"}
+          </>
+        }
+      />
       {rows.length === 0 && !loading && !error && <div className="empty">받은 순위가 없습니다.</div>}
       <div className="table-note">
         나스닥·뉴욕·아멕스 상위를 합쳐 다시 줄 세운 것 · 값은 달러(억$ = 1억 달러) · 누르면 해외종목 상세
         {rateKind && " · 상승·하락률은 거래대금 문턱으로 잡주를 거른다"}
       </div>
+      {chart && createPortal(<YahooChartSheet target={chart} onClose={() => setChart(null)} />, document.body)}
+    </div>
+  );
+}
+
+/**
+ * **관심종목(해외)을 순위판 꼴로** (2026-12-14 — 국내 시세분석의 「관심종목」 탭 자리).
+ * 그룹을 고르면 그 종목들을 같은 표·목록·정렬·거르기로 본다. 시세는 관심종목(해외) 메뉴와 같은 `usWatch`
+ * (한투·야후) — 거래대금·시가총액·업종은 그 재료에 없어 「-」로 둔다.
+ */
+function UsWatchRankView() {
+  const [res, setRes] = useState<UsWatchResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [gid, setGidRaw] = useState<string>(() => localStorage.getItem("vntg.usscr.watchGroup") ?? "");
+  const setGid = (v: string) => {
+    setGidRaw(v);
+    try {
+      localStorage.setItem("vntg.usscr.watchGroup", v);
+    } catch {
+      /* 이번엔 그 그룹 */
+    }
+  };
+  const [chart, setChart] = useState<ChartTarget | null>(null);
+  const tabActive = useTabActive();
+  useEffect(() => {
+    if (!tabActive) return;
+    let alive = true;
+    const pull = () =>
+      void api
+        .usWatch()
+        .then((r) => {
+          if (!alive) return;
+          setRes(r);
+          setError(null);
+        })
+        .catch((e: Error) => alive && setError(e.message));
+    pull();
+    const t = window.setInterval(() => document.visibilityState === "visible" && pull(), 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [tabActive]);
+
+  const groups = res?.groups ?? [];
+  const g = groups.find((x) => x.id === gid) ?? groups[0];
+  const rows: UsRankRow[] = (g?.stocks ?? []).map((q) => {
+    const change = q.price != null && q.base != null ? q.price - q.base : null;
+    return {
+      symbol: q.symbol,
+      reuters: q.symbol,
+      name: q.name,
+      nameEng: q.name,
+      exchange: "" as UsRankRow["exchange"],
+      kind: "stock",
+      price: q.price,
+      change,
+      rate: q.changeRate,
+      open: q.open,
+      high: q.high,
+      low: q.low,
+      volume: null,
+      value: null,
+      cap: null,
+      industry: null,
+      over: q.afterChangeRate != null ? { session: "after", price: q.afterPrice, rate: q.afterChangeRate } : null,
+      tradedAt: null,
+    };
+  });
+
+  return (
+    <div className="usr">
+      <div className="filter-row usr-sub">
+        {groups.length === 0 ? (
+          <span className="pt-n">{error ? `관심종목을 못 받았습니다 — ${error}` : "관심종목(해외)을 불러오는 중…"}</span>
+        ) : (
+          <select className="group-select" value={g?.id ?? ""} onChange={(e) => setGid(e.target.value)} title="관심종목(해외) 그룹">
+            {groups.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} ({x.stocks.length})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <UsRankBoard
+        rows={rows}
+        keyCol={null}
+        showOver={rows.some((r) => r.over)}
+        rankLabel="담은 순"
+        onOpen={(r) => setChart({ kind: "usStock", symbol: r.symbol, label: r.name, hintRate: r.rate, hintPrice: r.price })}
+        status={res ? <>관심종목(해외) · {new Date(res.fetchedAt).toLocaleTimeString("ko-KR", { hour12: false })} 받음 · 30초마다</> : null}
+      />
+      {g && g.stocks.length === 0 && <div className="empty">이 그룹에 담긴 종목이 없습니다 — 관심종목(해외) 메뉴에서 담으세요.</div>}
       {chart && createPortal(<YahooChartSheet target={chart} onClose={() => setChart(null)} />, document.body)}
     </div>
   );

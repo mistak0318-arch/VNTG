@@ -25236,3 +25236,15 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sbl-scr { columns: 1 !important; max-height: min(70vh, 640px); overflow-y: auto; }
 .sbl-sheet { max-width: 620px; }
 .sbl-scr { --li-font: calc(var(--tbl-font, 0.78rem) + 0.18rem); }
+
+/* 시세분석(해외) — 국내 기능 옮김 (2026-12-14) */
+.usr-root { display: flex; flex-direction: column; gap: 0.4rem; }
+.usr-tabs { flex-wrap: wrap; }
+.usr-board { display: flex; flex-direction: column; gap: 0.45rem; }
+.usr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.usr-filter { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.usr-filter .pt-n { min-width: 4.5em; }
+.usr-board .usr-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.usr-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.usr-table th.sorted { color: var(--accent, #4c8dff); }
+.usr-ex { font-style: normal; font-size: 0.72em; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; margin-right: 2px; }
