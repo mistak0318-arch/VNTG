@@ -547,6 +547,19 @@ export function ScreenerPage({
     const v = localStorage.getItem("vntg.screener.view");
     return v === "list" || v === "simple" ? v : "table";
   });
+  /*
+   * **한 단 | 두 단** (2026-12-15 — 벤티지: "목록이나 간단히 보기 했을 때는 … 한 줄로 볼지 두 줄로 볼지").
+   * 목록·간단히에만. 폰은 늘 한 단(CSS 가 막는다). 기본은 예전처럼 두 단.
+   */
+  const [listCols, setListCols] = useState<"1" | "2">(() => (localStorage.getItem("vntg.screener.cols") === "1" ? "1" : "2"));
+  const pickCols = (v: "1" | "2") => {
+    setListCols(v);
+    try {
+      localStorage.setItem("vntg.screener.cols", v);
+    } catch {
+      /* 저장 못 해도 이번엔 바뀐다 */
+    }
+  };
   const pickView = (v: "table" | "list" | "simple") => {
     setView(v);
     try {
@@ -1745,7 +1758,7 @@ export function ScreenerPage({
                 )}
               </div>
             </div>
-            <div className="scr-li-px num">
+            <div className={`scr-li-px num${px >= 1_000_000 ? " lp" : ""}`}>
               {/*
                * 좁은 폰에선 흐름선을 **가격 칸 배경에 옅게** (2026-12-10 — 벤티지: 등락률 뒤 → "가격 뒤가 낫겠다,
                * 지금은 너무 가려지네"). 등락률 칸은 세 줄(등락률·애프터·거래대금)이라 선이 글자를 덮었다.
@@ -1814,7 +1827,7 @@ export function ScreenerPage({
           <HCandle d={cd} scale={siScale} />
         </span>
         <span className="scr-si-vol num" title="거래량">{volTxt}</span>
-        <span className={`scr-si-px num ${rc}`}>{px > 0 ? fmtNum(px) : "-"}</span>
+        <span className={`scr-si-px num ${rc}${px >= 1_000_000 ? " lp" : ""}`}>{px > 0 ? fmtNum(px) : "-"}</span>
         <span className={`scr-si-rt num ${rc}`}>{rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}</span>
       </div>
     );
@@ -2750,6 +2763,16 @@ export function ScreenerPage({
                   간단히
                 </button>
               </span>
+              {view !== "table" && (
+                <span className="scr-view scr-colpick" role="group" aria-label="단">
+                  <button className={`filter-btn${listCols === "1" ? " active" : ""}`} onClick={() => pickCols("1")} title="한 단 — 줄을 넓게">
+                    한 단
+                  </button>
+                  <button className={`filter-btn${listCols === "2" ? " active" : ""}`} onClick={() => pickCols("2")} title="두 단 — 한 화면에 더 많이">
+                    두 단
+                  </button>
+                </span>
+              )}
               {view === "table" && cw.customized && (
                 <button className="filter-btn dt-reset" onClick={cw.reset} title="칸 너비를 기본으로">
                   칸 너비 원래대로
@@ -2942,7 +2965,7 @@ export function ScreenerPage({
                 let rowI = -1;
                 return (
                   <>
-                  <div className={`scr-list${view === "simple" ? " simple" : ""}${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                  <div className={`scr-list cols${listCols}${view === "simple" ? " simple" : ""}${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
                     {seq.map((q) => {
                       if ("band" in q) {
                         return (
