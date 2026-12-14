@@ -542,10 +542,12 @@ export function ScreenerPage({
       }
       return n;
     });
-  const [view, setView] = useState<"table" | "list">(() =>
-    localStorage.getItem("vntg.screener.view") === "list" ? "list" : "table",
-  );
-  const pickView = (v: "table" | "list") => {
+  /* 「간단히」 (2026-12-15) — 한 줄짜리: 순위·이름·가로 봉·거래량·현재가·등락률 (토스 실시간 순위 모양) */
+  const [view, setView] = useState<"table" | "list" | "simple">(() => {
+    const v = localStorage.getItem("vntg.screener.view");
+    return v === "list" || v === "simple" ? v : "table";
+  });
+  const pickView = (v: "table" | "list" | "simple") => {
     setView(v);
     try {
       localStorage.setItem("vntg.screener.view", v);
@@ -1710,7 +1712,7 @@ export function ScreenerPage({
               <div className="scr-li-n2">
                 {/* 펼치기에선 순위 대신 ETF 안의 비중 */}
                 <span className="num" title={isWeight ? "ETF 안에서의 비중" : undefined}>{rankLabel}</span>
-                <span className="scr-li-code">{r.code}</span>
+                {/* 종목코드는 뺐다 (2026-12-15 — 벤티지: "이것 때문에 마크가 옆으로 밀리잖아 … 종목 상세 들어가서 보면 되지") */}
                 {/* 표식은 작게, 이름 아래로 */}
                 <span className="scr-li-marks">
                   <SuperMark code={r.code} />
@@ -1764,6 +1766,58 @@ export function ScreenerPage({
           </div>
         </Fragment>
       );
+  };
+  /*
+   * **간단히 — 한 줄** (2026-12-15 — 벤티지: 토스 「실시간 순위」 캡처를 보고 "저 한 줄짜리로 … 봉 가로로 표시해가지고
+   * … 거래량이랑 등락률이랑 가격이랑 봉 차트 그리고 종목명").
+   *
+   * 가로 봉의 자는 **전일 종가를 가운데(0%)로 둔 좌우 같은 폭**이고, 그 폭은 지금 보이는 줄들의 가장 큰 고·저 등락으로
+   * 맞춘다(최소 ±3%, 최대 ±30%). 그래서 줄끼리 봉 길이·자리를 그대로 견줄 수 있다 — 줄마다 제 고저로 늘리면
+   * 모든 봉이 꽉 차서 아무것도 안 말한다. 색은 세로 봉과 같은 시가 대비(양봉 빨강·음봉 파랑).
+   */
+  const siScale = (() => {
+    let m = 3;
+    for (const r of sort.sorted) {
+      const d = r.cd;
+      if (!d || !(d.pc > 0)) continue;
+      m = Math.max(m, Math.abs((d.h - d.pc) / d.pc) * 100, Math.abs((d.l - d.pc) / d.pc) * 100);
+    }
+    return Math.min(30, m);
+  })();
+  const siRow = (r: (typeof sort.sorted)[number], key: string, rankLabel: ReactNode) => {
+    const lv = liveOf(r.code);
+    const rate = rateOf(r);
+    const rc = rate === null ? "" : rate > 0 ? "positive" : rate < 0 ? "negative" : "";
+    const px = lv?.price ?? Math.abs(Number(r.cur_prc));
+    const cd =
+      r.cd && lv && lv.price > 0
+        ? { ...r.cd, c: lv.price, h: Math.max(r.cd.h, lv.price), l: Math.min(r.cd.l, lv.price) }
+        : r.cd;
+    /* 거래량 — 실시간 누적(FID 13)이 있으면 그것 */
+    const live = liveOn && rt.healthy ? rt.values[`0B:${r.code}`] : undefined;
+    const lvVol = live ? fid(live, "13") : null;
+    const vol = lvVol !== null && lvVol > 0 ? Math.abs(lvVol) : Math.abs(Number((r as Record<string, unknown>).trde_qty ?? NaN));
+    const volTxt = !Number.isFinite(vol) || vol <= 0 ? "-" : vol >= 1e8 ? `${(vol / 1e8).toFixed(1)}억주` : vol >= 1e4 ? `${fmtNum(Math.round(vol / 1e4))}만` : fmtNum(vol);
+    return (
+      <div
+        key={key}
+        ref={viewRef(r.code)}
+        className={`scr-si${onSelectStock ? " clickable-row" : ""}`}
+        onClick={() => onSelectStock?.(r.code, r.name)}
+      >
+        <span className="scr-si-rk num">{rankLabel}</span>
+        <b className="scr-si-nm" title={`${r.name} ${r.code}`}>
+          {lv && <span className="uw-live-dot scr-nm-dot" title="키움 실시간" />}
+          {r.name}
+        </b>
+        <span className="scr-si-cd">
+          <HCandle d={cd} scale={siScale} />
+        </span>
+        <span className="scr-si-vol num" title="거래량">{volTxt}</span>
+        <span className={`scr-si-px num ${rc}`}>{px > 0 ? fmtNum(px) : "-"}</span>
+        <span className={`scr-si-rt num ${rc}`}>{rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}</span>
+      </div>
+    );
   };
   /* 팝업 줄 — 이번 조회가 팝업 코드의 것일 때만(탭을 막 연 순간의 옛 표는 안 쓴다). 등락률 높은 순 */
   const popRows =
@@ -2688,6 +2742,13 @@ export function ScreenerPage({
                 >
                   목록
                 </button>
+                <button
+                  className={`filter-btn${view === "simple" ? " active" : ""}`}
+                  onClick={() => pickView("simple")}
+                  title="간단히 — 한 줄에 이름·가로 봉·거래량·가격·등락률"
+                >
+                  간단히
+                </button>
               </span>
               {view === "table" && cw.customized && (
                 <button className="filter-btn dt-reset" onClick={cw.reset} title="칸 너비를 기본으로">
@@ -2800,7 +2861,7 @@ export function ScreenerPage({
                * 도로 한 단으로 쌓는다(폰은 예전 그대로).
                * ⚠️ 클래스는 scr-two — scr-split 은 NXT 서브줄이 선점(grep 확인).
                */
-              if (view === "list" || etfBlocks) {
+              if (view === "list" || view === "simple" || etfBlocks) {
                 /*
                  * **목록 보기** — 증권사 관심 화면의 문법: 왼쪽 이름(위 크게)·코드(아래 작게),
                  * 가운데 지금 흐름(있으면), 오른쪽 현재가(위)·대비(아래), 맨 끝 등락률(위)·거래대금(아래).
@@ -2942,7 +3003,7 @@ export function ScreenerPage({
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
                       const rankNo = Number.isFinite(now) && now > 0 ? now : base + i + 1;
-                      return liRow(r, q.key, q.label ?? rankNo, q.label != null);
+                      return view === "simple" ? siRow(r, q.key, q.label ?? rankNo) : liRow(r, q.key, q.label ?? rankNo, q.label != null);
                     })}
                   </div>
                   {/* 끝까지 내려 읽은 자리에서 바로 다음 쪽으로 — 위로 다시 올라가지 않게 */}
@@ -3765,5 +3826,30 @@ export function ScreenerPage({
       {buzz.sheet(onSelectStock)}
       {usChart && createPortal(<YahooChartSheet target={usChart} onClose={() => setUsChart(null)} />, document.body)}
     </div>
+  );
+}
+
+/**
+ * **가로 봉** (2026-12-15) — 「간단히」 보기의 한 줄 안에 눕힌 당일 봉.
+ * 가운데 세로 점선 = 전일 종가(0%), 왼쪽이 내림·오른쪽이 오름. `scale` 은 좌우 끝의 등락률(%).
+ * 꼬리 = 저가~고가, 몸통 = 시가~현재가. 색은 시가 대비(세로 `MiniCandle` 과 같은 관례).
+ */
+function HCandle({ d, scale }: { d: { o: number; h: number; l: number; c: number; pc: number } | null | undefined; scale: number }) {
+  const W = 64;
+  const H = 14;
+  if (!d || !(d.pc > 0) || !(d.h > 0) || !(d.l > 0) || d.h < d.l) return <span className="dcd-none">-</span>;
+  const x = (v: number) => {
+    const p = ((v - d.pc) / d.pc) * 100;
+    return Math.max(0.5, Math.min(W - 0.5, W / 2 + (p / scale) * (W / 2 - 1)));
+  };
+  const up = d.c !== d.o ? d.c > d.o : d.c >= d.pc;
+  const b0 = Math.min(x(d.o), x(d.c));
+  const b1 = Math.max(x(d.o), x(d.c));
+  return (
+    <svg className={`hcandle ${up ? "dcd-up" : "dcd-down"}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <line x1={W / 2} x2={W / 2} y1={0} y2={H} className="hc-zero" />
+      <line x1={x(d.l)} x2={x(d.h)} y1={H / 2} y2={H / 2} className="hc-wick" />
+      <rect x={b0} y={3} width={Math.max(1.5, b1 - b0)} height={H - 6} className="hc-body" />
+    </svg>
   );
 }
