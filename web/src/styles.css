@@ -25248,3 +25248,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 .usr-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .usr-table th.sorted { color: var(--accent, #4c8dff); }
 .usr-ex { font-style: normal; font-size: 0.72em; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; margin-right: 2px; }
+
+/* 현미경 골라 빼기 (2026-12-14) */
+.sc-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; margin: 4px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); font-size: 0.9rem; }
+.sc-pick-col, .sc-pick { width: 34px; text-align: center !important; }
+.sc-pick { cursor: pointer; }
+.sc-pick-col input, .sc-pick input { width: 17px; height: 17px; cursor: pointer; }

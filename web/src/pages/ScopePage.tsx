@@ -590,6 +590,21 @@ export function ScopePage({ onSelectStock }: { onSelectStock: (code: string, nam
    * 그려져 **옮긴 자리에 안 남는다** — 눌렀는데 아무 일도 안 일어난 것처럼 보인다.
    */
   const [editing, setEditing] = useState(false);
+  /*
+   * **골라 빼기** (2026-12-14 — 벤티지: "개별로 선택해서 복수로 삭제하거나 전체삭제 할 수 잇는 기능 좀 넣어줘.
+   * 맨 앞에 체크박스 넣고"). 「선택」을 켜면 첫 칸에 체크박스가 생긴다. 빼는 것은 현미경 그룹에서만 —
+   * 관심종목에는 남는다(하나씩 빼던 「현미경에서 빼기」와 같은 길을 차례로 부른다. 파일만 고치고 키움 조회 0).
+   */
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState(false);
+  const togglePick = (code: string) =>
+    setPicked((cur) => {
+      const n = new Set(cur);
+      if (n.has(code)) n.delete(code);
+      else n.add(code);
+      return n;
+    });
   const canEdit = sort.sortKey === null;
   /*
    * **손잡이만 끈다** (2026-10-26 — 벤티지: "순서 편집 메뉴 할 때 다른 데처럼 드래그로
@@ -653,6 +668,24 @@ export function ScopePage({ onSelectStock }: { onSelectStock: (code: string, nam
       setLoading(false);
     }
   }, []);
+  /* 여러 종목 빼기 — 하나씩 차례로(같은 관심종목 파일을 고치므로 한꺼번에 쏘면 서로 덮는다) */
+  const removeCodes = async (codes: string[]) => {
+    if (codes.length === 0) return;
+    const all = codes.length === rows.length;
+    const names = rows.filter((r) => codes.includes(r.code)).map((r) => r.name);
+    if (!confirm(`${all ? "현미경 종목 전부" : `${codes.length}종목`}(${names.slice(0, 5).join(", ")}${names.length > 5 ? " 외" : ""})을 현미경에서 뺍니다. 관심종목에는 남습니다.`)) return;
+    setRemoving(true);
+    try {
+      for (const c of codes) await api.scopeRemove(c);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRemoving(false);
+      setPicked(new Set());
+      if (open && codes.includes(open)) setOpen(null);
+      await load();
+    }
+  };
 
   /* 숨은 탭에서는 안 묻는다 (2026-09-22) — 탭은 `display:none` 이라 열어 둔 수만큼 배가된다 */
   const tabActive = useTabActive();
@@ -713,9 +746,40 @@ export function ScopePage({ onSelectStock }: { onSelectStock: (code: string, nam
           >
             {editing ? "순서 편집 ✓" : "순서 편집"}
           </button>
+          <button
+            className={`filter-btn sc-edit${picking ? " on" : ""}`}
+            onClick={() => {
+              setPicking((v) => !v);
+              setPicked(new Set());
+              setEditing(false);
+            }}
+            title="체크해서 여러 종목을 한 번에 현미경에서 뺍니다"
+          >
+            {picking ? "선택 ✓" : "선택"}
+          </button>
           <button className="refresh-btn" onClick={() => void load()} title="새로고침">↻</button>
           {/* 뉴스·텔레 며칠 안 — 시세분석과 한 값 (2026-09-10) */}
           <BuzzDaysButtons />
+        </div>
+      )}
+
+      {picking && rows.length > 0 && (
+        <div className="sc-pickbar">
+          <b>{picked.size}</b>개 골랐음
+          <button
+            className="filter-btn sb-del"
+            disabled={picked.size === 0 || removing}
+            onClick={() => void removeCodes([...picked])}
+          >
+            고른 것 빼기
+          </button>
+          <button className="filter-btn sb-del" disabled={removing} onClick={() => void removeCodes(rows.map((r) => r.code))}>
+            전체 빼기
+          </button>
+          <button className="filter-btn" onClick={() => { setPicking(false); setPicked(new Set()); }}>
+            닫기
+          </button>
+          <span className="pt-n">{removing ? "빼는 중…" : "관심종목에는 남습니다"}</span>
         </div>
       )}
 
@@ -734,6 +798,16 @@ export function ScopePage({ onSelectStock }: { onSelectStock: (code: string, nam
           <table className="data-table sc-table">
             <thead>
               <tr>
+                {picking && (
+                  <th className="sc-pick-col">
+                    <input
+                      type="checkbox"
+                      title="모두 고르기 / 풀기"
+                      checked={rows.length > 0 && rows.every((r) => picked.has(r.code))}
+                      onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((r) => r.code)) : new Set())}
+                    />
+                  </th>
+                )}
                 {editing && <th className="sc-move-col" title="위아래로 옮기기" />}
                 <SortableTh columnKey="name" label="종목" accessor={(r) => r.name} sort={sort} />
                 <SortableTh columnKey="chg" label="현재가" accessor={(r) => low(r.changeRate)} sort={sort} className="num" />
@@ -796,6 +870,11 @@ export function ScopePage({ onSelectStock }: { onSelectStock: (code: string, nam
                     세 줄 (2026-09-09 밤 — 벤티지 "3줄이니까 무지개 이런 마크들도 밑에 내리고"):
                     ① 이름·코드 ② 시장·업종 ③ 마크·뉴스·텔레그램. 오른쪽 정렬을 지킨다.
                   */}
+                  {picking && (
+                    <td className="sc-pick" onClick={(e) => { e.stopPropagation(); togglePick(r.code); }}>
+                      <input type="checkbox" checked={picked.has(r.code)} onChange={() => togglePick(r.code)} onClick={(e) => e.stopPropagation()} />
+                    </td>
+                  )}
                   {editing && (
                     /*
                       ⚠️ `stopPropagation` — 줄을 누르면 펼쳐지고 종목 연동까지 나간다.
