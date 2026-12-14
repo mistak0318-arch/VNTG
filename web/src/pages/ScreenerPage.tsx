@@ -40,7 +40,6 @@ import { useCardOrder } from "../useCardOrder";
 import { splitEtfPages } from "../etfPages";
 import { useAutoRefresh } from "../useAutoRefresh";
 import { useRecentStocks } from "../useRecentStocks";
-import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
 
 /**
  * 시세분석 — **실제로 보는 다섯 개를 앞에 세운다.**
@@ -322,6 +321,9 @@ const spanLabel = (n: number) => (n === 1 ? "당일" : `${n}일`);
  * **전광판은 따로 메뉴** (2026-12-14 — 벤티지: "시세분석의 전광판 부분 따로 메뉴로 만들자").
  * 같은 화면 부품(이 파일)을 `signboardOnly` 로 띄운다 — 표·목록·접기·팝업·편집이 그대로 따라온다.
  * 시세분석 탭 줄에서는 빠진다.
+ *
+ * → **다시 시세분석 맨 앞에도** (2026-12-15 — 벤티지: "그 메뉴는 일단 냅두고 … 시세 분석에 맨 앞에 전광판이라는
+ * 서브 메뉴 … 거기다가도 같이 넣어줘, 같이 보게"). 판(signboard.json)은 하나라 어느 쪽에서 고쳐도 같다.
  */
 const SIGNBOARD_TAB = { key: "signboard", label: "전광판", kind: "rank" as const };
 export const SCREENER_TABS = [
@@ -337,6 +339,7 @@ export const SCREENER_TABS = [
    * **전광판** (2026-12-10 — 벤티지: 키움 관심종목 「주요섹터정리」처럼 노란 레이블 밑에 섹터 종목,
    * 레이블 옆에 평균 등락률·상승/하락 수. 「최근 종목 앞에」). 판은 서버 `signboard.json`.
    */
+  SIGNBOARD_TAB,
   { key: "recent", label: "최근조회", kind: "rank" as const },
   /*
    * **관심종목 · ETF** (2026-12-01 — 벤티지: "거래대금 상위 앞에 관심종목중에서 현미경하고,
@@ -689,12 +692,10 @@ export function ScreenerPage({
   const foldCount = Math.max(0, liveTabs.length - TAB_FOLD);
   /** 지금 그릴 명세 — 탭이 rank 면 탭 것, 「그 밖에」면 트리에서 고른 것 */
   const current = TABS.find((t) => t.key === tab);
-  /* 폰 — 본문 좌우 스와이프로 이웃 탭 (2026-08-28) */
-  const swipe = useSwipeTabs({
-    order: visualOrder(TABS.map((t) => t.key), tabOrder.orderOf),
-    current: tab,
-    onChange: setTab,
-  });
+  /*
+   * 폰 좌우 스와이프로 이웃 탭 넘기기(2026-08-28)는 **뺐다** (2026-12-15 — 벤티지: "그 기능 때문에 자꾸 옆에
+   * 서브 메뉴로 넘어가거든. 시세 분석에서만 없애면 돼"). 표를 옆으로 밀다가 탭이 바뀌었다. 다른 화면은 그대로.
+   */
   const rankKey = current?.kind === "rank" ? tab : active;
 
   useEffect(() => {
@@ -1754,7 +1755,7 @@ export function ScreenerPage({
   const on = filterOn;
 
   return (
-    <div {...swipe} className={`scr-root ${font.className}`} style={font.style}>
+    <div className={`scr-root ${font.className}`} style={font.style}>
       {/* 실제로 보는 다섯이 앞이다 — 트리를 매번 훑지 않게 */}
       {/* 폰에서는 한 줄로 세우고 옆으로 넘긴다 — 컨트롤이 표를 밀어내지 않게 */}
       <div className="filter-row scr-tabs ctl-ribbon">
