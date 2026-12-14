@@ -45,6 +45,44 @@ export interface Signboard {
   updatedAt?: string;
   /** 쪽을 몇 종목 단위로 다시 묶었나 — 한 번 묶고 나면 다시 손대지 않는다(벤티지가 옮긴 것을 흔들지 않게) */
   packed?: number;
+  /** 한 번만 붙이는 레이블 묶음 중 이미 붙인 것 — 지워도 다시 안 생기게 (2026-12-15) */
+  addOns?: string[];
+}
+
+/**
+ * **서버가 한 번만 붙이는 레이블** (2026-12-15 — 벤티지: MTN 「보안 영역의 순환」 표를 보고
+ * "보안이나 SI 각 영역들 … 섹터 전광판에 레이블 추가해서 넣어줘. 3쪽에").
+ * 그날 미니PC 로그인이 Cloudflare 에서 막혀 화면으로 못 넣었다. 그래서 서버가 판을 읽을 때 붙인다.
+ * `addOns` 에 id 를 남기므로 **한 번뿐**이다 — 벤티지가 나중에 지우거나 옮겨도 다시 안 생긴다.
+ * 코드는 이름으로 찾아 둔 것(LG CNS=LG씨엔에스 064400, 파수=파수AI 150900).
+ */
+const ADD_ONS: { id: string; page: number; sections: { label: string; color?: string; codes: string[] }[] }[] = [
+  {
+    id: "mtn-security-20261215",
+    page: 2,
+    sections: [
+      { label: "양자내성암호", codes: ["356680", "456010", "203650", "192250", "158430", "115500", "115440", "046970", "056360", "062970", "317770"] },
+      {
+        label: "보안",
+        codes: ["263860", "053800", "150900", "443670", "331740", "411080", "430690", "488280", "184230", "067920", "434480", "042510", "203650", "053300", "041460", "170790", "038680", "131090", "356890", "290270", "236200"],
+      },
+      { label: "SI", codes: ["018260", "064400", "286940", "307950", "035420", "035720"] },
+    ],
+  },
+];
+
+function applyAddOns(b: Signboard): boolean {
+  const done = new Set(b.addOns ?? []);
+  let changed = false;
+  for (const a of ADD_ONS) {
+    if (done.has(a.id) || b.pages.length === 0) continue;
+    const page = b.pages[Math.min(a.page, b.pages.length - 1)];
+    for (const s of a.sections) page.sections.push({ id: newId(), label: s.label, codes: s.codes, ...(s.color ? { color: s.color } : {}) });
+    done.add(a.id);
+    changed = true;
+  }
+  b.addOns = [...done];
+  return changed;
 }
 
 /**
@@ -184,6 +222,7 @@ export async function loadSignboard(client: KiwoomClient): Promise<Signboard> {
     /* 파일이 없을 때만 첫 판을 깐다 — 읽기 실패로 벤티지가 고친 판을 덮어쓰면 안 된다 */
   }
   if (read && read.packed === PAGE_MAX) {
+    if (applyAddOns(read)) return saveSignboard(read);
     cache = read;
     return cache;
   }
@@ -209,6 +248,7 @@ export async function saveSignboard(input: Signboard): Promise<Signboard> {
     missing: input?.missing ?? cache?.missing ?? [],
     updatedAt: new Date().toISOString(),
     packed: input?.packed ?? cache?.packed,
+    addOns: input?.addOns ?? cache?.addOns,
   };
   cache = next;
   await mkdir(dirname(DATA_FILE), { recursive: true });
