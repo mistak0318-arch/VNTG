@@ -25176,25 +25176,33 @@ tr.gv-strong td:first-child { color: var(--text); }
 .sbo-empty { padding: 18px; color: var(--muted, #888); }
 .sbo-note { font-size: 0.8rem; color: var(--muted, #888); }
 .sbo-ph { margin: 0 0 6px; font-size: 0.95rem; font-weight: 800; padding-left: 8px; border-left: 4px solid #e8b400; }
-.sbo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
-.sbo-tile { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; text-align: left; padding: 10px 12px 9px; border: 1px solid var(--border, rgba(127,127,127,0.25)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+/* 타일 다이어트 (2026-12-15) — 이름 한 줄 · 등락률+▲▼ 한 줄 · 밝은 등락색 */
+.sbo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.sbo-grid.three { grid-template-columns: repeat(3, minmax(0, 240px)); }
+@media (max-width: 760px) { .sbo-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sbo-tile { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; text-align: left; padding: 7px 9px 6px; border: 1px solid var(--border, rgba(127,127,127,0.25)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
 .sbo-tile:hover { border-color: #e8b400; }
-.sbo-nm { font-size: 1rem; font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.5em; }
-.sbo-rt { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.sbo-rt.up { color: #c8102e; }
-.sbo-rt.down { color: #0b56c9; }
-.sbo-st { display: flex; align-items: baseline; gap: 6px; font-size: 0.85rem; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
-.sbo-st .up { color: #c8102e; font-weight: 700; }
-.sbo-st .down { color: #0b56c9; font-weight: 700; }
+.sbo-tile.top { border-color: rgba(232,180,0,0.55); }
+.sbo-nm { font-size: 0.88rem; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sbo-rk { display: inline-block; min-width: 1.3em; margin-right: 4px; padding: 0 3px; border-radius: 4px; background: #e8b400; color: #111; font-size: 0.8em; text-align: center; }
+.sbo-r2 { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; min-width: 0; }
+.sbo-rt { font-size: 1.12rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.sbo-rt.up { color: var(--red, #ff4d5e); }
+.sbo-rt.down { color: var(--blue, #4d8dff); }
+.sbo-st { display: flex; align-items: baseline; gap: 3px; font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.sbo-st .up { color: var(--red, #ff4d5e); font-weight: 700; }
+.sbo-st .down { color: var(--blue, #4d8dff); font-weight: 700; }
 .sbo-n { color: var(--muted, #888); }
-.sbo-pg { margin-left: auto; color: var(--muted, #888); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sbo-pg { color: var(--muted, #888); font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .sbo-bar { display: block; height: 4px; border-radius: 2px; background: rgba(37,99,235,0.45); overflow: hidden; }
 .sbo-bar > i { display: block; height: 100%; background: rgba(220,38,38,0.75); }
 @media (max-width: 520px) {
-  .sbo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .sbo-tile { padding: 8px 9px 7px; }
-  .sbo-nm { font-size: 0.92rem; }
-  .sbo-rt { font-size: 1.25rem; }
+  .sbo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .sbo-tile { padding: 6px 6px 5px; }
+  .sbo-nm { font-size: 0.8rem; }
+  .sbo-rt { font-size: 0.98rem; }
+  .sbo-r2 { flex-wrap: wrap; row-gap: 0; }
+  .sbo-st { font-size: 0.66rem; }
 }
 
 /* 전광판 레이블 팝업 (2026-12-11) */

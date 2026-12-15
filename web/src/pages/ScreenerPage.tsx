@@ -2822,41 +2822,65 @@ export function ScreenerPage({
                   return b && b.avg != null ? { ...l, avg: b.avg, up: b.up, dn: b.dn, n: b.rows.length } : l;
                 });
                 const colorOf = new Map((sb?.pages ?? []).flatMap((p) => p.sections.map((x) => [x.id, x.color] as const)));
-                const tile = (l: (typeof tiles)[number], showPage: boolean) => {
+                /*
+                 * 타일 다이어트 (2026-12-15 — 벤티지: "등락률도 눈에 잘 안 띄고 박스도 너무 크다").
+                 * 이름은 한 줄(괄호 속 ETF 이름은 떼고 툴팁에), 등락률과 ▲▼ 를 한 줄에. 바탕은 옅게만 물들여
+                 * 파란 숫자가 파란 바탕에 묻히지 않게 하고, 숫자는 테마의 밝은 등락색(--red/--blue)으로.
+                 */
+                const tile = (l: (typeof tiles)[number], showPage: boolean, rank?: number) => {
                   const a = l.avg;
                   const k = a == null ? 0 : Math.min(1, Math.abs(a) / 3);
-                  const bg = a == null || a === 0 ? undefined : a > 0 ? `rgba(220,38,38,${0.06 + k * 0.26})` : `rgba(37,99,235,${0.06 + k * 0.26})`;
+                  const bg = a == null || a === 0 ? undefined : a > 0 ? `rgba(220,38,38,${0.04 + k * 0.12})` : `rgba(37,99,235,${0.04 + k * 0.12})`;
+                  const short = l.label.replace(/\s*\(.*\)\s*$/, "") || l.label;
                   const breadth = l.up + l.dn > 0 ? (l.up / (l.up + l.dn)) * 100 : 50;
                   return (
                     <button
                       key={l.id}
                       type="button"
-                      className="sbo-tile"
-                      style={{ background: bg, borderLeft: `5px solid ${sbColor(colorOf.get(l.id)).edge}` }}
+                      className={`sbo-tile${rank ? " top" : ""}`}
+                      style={{ background: bg, borderLeft: `4px solid ${sbColor(colorOf.get(l.id)).edge}` }}
                       title={`${l.pageName} · ${l.label} — 누르면 종목별 등락률 팝업`}
                       onClick={() => setSbPop(l.id)}
                     >
-                      <span className="sbo-nm">{l.label}</span>
-                      <b className={`sbo-rt ${a == null ? "" : a > 0 ? "up" : a < 0 ? "down" : ""}`}>
-                        {a == null ? "-" : `${a > 0 ? "+" : ""}${a.toFixed(2)}%`}
-                      </b>
-                      <span className="sbo-st">
-                        <span className="up">▲{l.up}</span>
-                        <span className="down">▼{l.dn}</span>
-                        <span className="sbo-n">/{l.n}</span>
-                        {showPage && <span className="sbo-pg">{l.pageName}</span>}
+                      <span className="sbo-nm">
+                        {rank && <b className="sbo-rk">{rank}</b>}
+                        {short}
                       </span>
+                      <span className="sbo-r2">
+                        <b className={`sbo-rt ${a == null ? "" : a > 0 ? "up" : a < 0 ? "down" : ""}`}>
+                          {a == null ? "-" : `${a > 0 ? "+" : ""}${a.toFixed(2)}%`}
+                        </b>
+                        <span className="sbo-st">
+                          <span className="up">▲{l.up}</span>
+                          <span className="down">▼{l.dn}</span>
+                          <span className="sbo-n">/{l.n}</span>
+                        </span>
+                      </span>
+                      {showPage && <span className="sbo-pg">{l.pageName}</span>}
                       <i className="sbo-bar">
                         <i style={{ width: `${breadth}%` }} />
                       </i>
                     </button>
                   );
                 };
+                /* 맨 위 상위 3 — 다른 시세분석 탭의 「🔥 상위」처럼 (12-15 벤티지: "top3 레이블도 위에") */
+                const top3 = tiles
+                  .filter((l): l is typeof l & { avg: number } => l.avg != null && l.n > 0)
+                  .sort((x, y) => y.avg - x.avg)
+                  .slice(0, 3);
+                const top3El =
+                  top3.length > 0 ? (
+                    <section className="sbo-page sbo-top3">
+                      <h4 className="sbo-ph">🔥 상위 3</h4>
+                      <div className="sbo-grid three">{top3.map((l, i) => tile(l, true, i + 1))}</div>
+                    </section>
+                  ) : null;
                 if (sbOrder !== "manual") {
                   /* 등락률순 — 쪽을 넘어 한 줄로. 거래대금은 판 전체 값이 없어 등락률로 세운다 */
                   const sorted = [...tiles].sort((x, y) => (y.avg ?? -999) - (x.avg ?? -999));
                   return (
                     <div className="sbo">
+                      {top3El}
                       {sbOrder === "tv" && <div className="sbo-note">모두 접힌 판은 거래대금 합이 없어 등락률순으로 세웠습니다</div>}
                       <div className="sbo-grid">{sorted.map((l) => tile(l, true))}</div>
                     </div>
@@ -2864,6 +2888,7 @@ export function ScreenerPage({
                 }
                 return (
                   <div className="sbo">
+                    {top3El}
                     {(sb?.pages ?? []).map((p, pi) => {
                       const ts = tiles.filter((l) => l.page === pi);
                       if (ts.length === 0) return null;
