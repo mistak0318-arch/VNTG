@@ -1808,9 +1808,8 @@ export function ScreenerPage({
         : r.cd;
     /* 거래량 — 실시간 누적(FID 13)이 있으면 그것 */
     const live = liveOn && rt.healthy ? rt.values[`0B:${r.code}`] : undefined;
-    const lvVol = live ? fid(live, "13") : null;
-    const vol = lvVol !== null && lvVol > 0 ? Math.abs(lvVol) : Math.abs(Number((r as Record<string, unknown>).trde_qty ?? NaN));
-    const volTxt = !Number.isFinite(vol) || vol <= 0 ? "-" : vol >= 1e8 ? `${(vol / 1e8).toFixed(1)}억주` : vol >= 1e4 ? `${fmtNum(Math.round(vol / 1e4))}만` : fmtNum(vol);
+    /* 거래대금(억) — 목록 보기와 같은 r.tv (2026-12-15 벤티지: "거래량 말고 거래대금 억단위로") */
+    const tvTxt = r.tv === null ? "-" : `${r.tvEst ? "≈" : ""}${eok(r.tv)}`;
     return (
       <div
         key={key}
@@ -1826,7 +1825,7 @@ export function ScreenerPage({
         <span className="scr-si-cd">
           <HCandle d={cd} scale={siScale} />
         </span>
-        <span className="scr-si-vol num" title="거래량">{volTxt}</span>
+        <span className="scr-si-vol num" title="거래대금">{tvTxt}</span>
         <span className={`scr-si-px num ${rc}${px >= 1_000_000 ? " lp" : ""}`}>{px > 0 ? fmtNum(px) : "-"}</span>
         <span className={`scr-si-rt num ${rc}`}>{rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}</span>
       </div>
