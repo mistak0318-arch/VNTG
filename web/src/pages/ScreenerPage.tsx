@@ -1825,9 +1825,10 @@ export function ScreenerPage({
         <span className="scr-si-cd">
           <HCandle d={cd} scale={siScale} />
         </span>
-        <span className="scr-si-vol num" title="거래대금">{tvTxt}</span>
-        <span className={`scr-si-px num ${rc}${px >= 1_000_000 ? " lp" : ""}`}>{px > 0 ? fmtNum(px) : "-"}</span>
+        {/* 순서: 봉 → 등락률 → 가격 → 거래대금 (12-15 벤티지) */}
         <span className={`scr-si-rt num ${rc}`}>{rate === null ? "-" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}%`}</span>
+        <span className={`scr-si-px num ${rc}${px >= 1_000_000 ? " lp" : ""}`}>{px > 0 ? fmtNum(px) : "-"}</span>
+        <span className="scr-si-vol num" title="거래대금">{tvTxt}</span>
       </div>
     );
   };
