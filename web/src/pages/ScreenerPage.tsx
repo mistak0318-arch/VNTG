@@ -1836,8 +1836,9 @@ export function ScreenerPage({
   const popRows =
     sbPopAt && !switching && dataKey !== null
       ? (() => {
-          const want = new Set(sbPopAt.sec.codes);
-          return sort.sorted.filter((r) => want.has(r.code)).sort((a, b) => (rateOf(b) ?? -999) - (rateOf(a) ?? -999));
+          /* 레이블에 넣은 순서 그대로 (12-15 벤티지: "정렬도 내가 한 정렬로") — 예전엔 등락률순이었다 */
+          const at = new Map(sbPopAt.sec.codes.map((c, i) => [c, i] as const));
+          return sort.sorted.filter((r) => at.has(r.code)).sort((a, b) => (at.get(a.code) ?? 0) - (at.get(b.code) ?? 0));
         })()
       : null;
   const estimated = capped.some((r) => r.tvEst);
