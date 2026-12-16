@@ -756,6 +756,8 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
   const [busy, setBusy] = useState(false);
   /** 마지막으로 값을 받은 시각 — 안 적어 두면 살아 있는지 의심하게 된다 */
   const [at, setAt] = useState<number | null>(null);
+  /** 첫 응답 전 — 이때 「그룹이 없습니다」를 띄우면 거짓말이다 */
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     try {
@@ -764,13 +766,17 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
       setSource(r.source ?? null);
       /* 받은 때가 아니라 **서버가 값을 모은 때** — 묵은 캐시를 받았으면 「n분 전」으로 드러난다 */
       setAt(r.fetchedAt);
+      setLoaded(true);
       setError(null);
       /* 서버가 몇 분 묵은 캐시를 줬다(한투 지연) — 20초 폴링까지 두지 않고 곧 다시 묻는다 (2026-12-16) */
       if (Date.now() - r.fetchedAt > 60_000) setTimeout(() => void loadRef.current(true), 3_000);
     } catch (e) {
       if (!quiet) setError(e instanceof Error ? e.message : "불러오지 못했습니다");
+      setLoaded(true);
     }
   }, []);
+  /* 서버가 모은 지 1분 넘은 값 — 흐리게 그리고 그렇다고 적는다 (2026-12-16, 낮아진 시세로 오해 방지) */
+  const staleMin = at !== null && Date.now() - at > 60_000 ? Math.round((Date.now() - at) / 60_000) : 0;
   const loadRef = useRef(load);
   loadRef.current = load;
 
@@ -978,7 +984,14 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
           </div>
         )}
 
-        {!current ? (
+        {staleMin > 0 && (
+          <div className="page-note usb-stale">
+            ⏳ <b>{staleMin}분 전 값</b>입니다 — 새 시세를 받는 중이에요. 곧 바뀝니다.
+          </div>
+        )}
+        {!loaded ? (
+          <div className="page-note">불러오는 중…</div>
+        ) : !current ? (
           <div className="page-note">
             그룹이 없습니다. <b>관심종목(해외)</b> 메뉴에서 먼저 만들어 주세요.
           </div>
@@ -992,6 +1005,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
             줄이 안 맞아서, 어느 게 많이 빠졌는지 눈으로 훑을 수가 없었다.
             관심종목(해외) 메뉴와 **같은 표**를 쓴다 — 값이 갈라질 일도 없어진다.
           */
+          <div style={staleMin > 0 ? { opacity: 0.45 } : undefined}>
           <UsWatchTable
             stocks={current.stocks}
             fast={fast}
@@ -1006,6 +1020,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
             onReorder={(order) => void run(() => api.usWatchStockOrder(current.id, order))}
             onRemove={(symbol) => void run(() => api.usWatchStockRemove(current.id, symbol))}
           />
+          </div>
         )}
 
         {/*

@@ -1086,10 +1086,6 @@ const CACHE_FILE = join(DATA_DIR, "usWatchCache.json");
  * 한 번에 한 바퀴만 도니 의미가 없고, 길게 잡으면 장중에 값이 늙는다. 딱 그 언저리로 둔다.
  */
 const FRESH_MS = 8_000;
-/** 이보다 묵은 캐시는 기다려서라도 새로 받는다 (2026-12-16) */
-const STALE_WAIT_MS = 120_000;
-/** 그래도 이 이상은 안 기다린다 — 한투가 막히면 묵은 값을 주고 화면이 다시 묻는다 */
-const STALE_WAIT_CAP_MS = 12_000;
 
 /**
  * 캐시에 **원본 파일의 수정시각**을 같이 적어 둔다.
@@ -1196,23 +1192,11 @@ export async function evaluateGroups(force = false): Promise<UsWatchResult> {
     // 파일이 밖에서 바뀌었으면 캐시를 믿을 수 없다 — 기다려서라도 새로 받는다
     if ((await watchlistMtime()) !== shot.mtime) return rebuild(false);
     /*
-     * **한참 묵었으면 기다려서 새 값을 준다** (2026-12-16 — 벤티지: "해외 쪽 시세랑 지수들 말야 페이지
-     * 들어가고 나서 업데이트가 좀 느린거 같아 낮아진 시세로 오해할 수 있어서").
-     *
-     * 이 캐시는 **누가 물어야만** 새로 받는다. 아무도 안 보던 몇 시간 뒤 첫 조회는 몇 시간 묵은 값을
-     * 받고, 화면은 다음 폴링(20초~1분)까지 그걸 지금 값처럼 보여 줬다. 16:19 에 NVDA 가 「직전 애프터
-     * 118.38」로 떴는데 주간거래는 120.80 이었다 — 2% 낮은 값을 지금 값으로 읽을 뻔했다.
-     *
-     * 8초~2분은 예전처럼 있는 걸 주고 뒤에서 받는다(폴링 중엔 늘 이쪽). 2분이 넘으면 기다린다 —
-     * 빌드가 6~8초라 그만큼 늦게 뜨지만 틀린 값보다 낫다. 한투가 막혀 12초를 넘기면 묵은 값을 주고,
-     * 화면이 `fetchedAt` 을 보고 곧 다시 묻는다.
+     * 묵은 값이라도 **바로 준다** (2026-12-16). 2분 넘으면 기다려 새로 받게 했더니 서버가 바쁜 시간엔
+     * 빌드가 길어져 시황 대시보드가 빈 목록(「그룹이 없습니다」)으로 떴다 — 벤티지 "아무것도 안 보인다".
+     * 묵었는지는 `fetchedAt` 으로 화면이 판단해 흐리게 그리고 곧 다시 묻는다.
      */
     const age = Date.now() - shot.at;
-    if (age > STALE_WAIT_MS) {
-      const stale = shot.data;
-      const fresh = rebuild(false).catch(() => stale);
-      return Promise.race([fresh, new Promise<UsWatchResult>((r) => setTimeout(() => r(stale), STALE_WAIT_CAP_MS))]);
-    }
     // 조금 낡았으면 뒤에서 새로 받되, **기다리지 않고** 지금 있는 걸 준다
     if (age > FRESH_MS) void rebuild(false).catch(() => undefined);
     return shot.data;
