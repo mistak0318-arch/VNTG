@@ -1977,6 +1977,8 @@ body.col-resizing { cursor: row-resize; }
   font-weight: 600;
   background: rgba(76, 141, 255, 0.08);
 }
+/* 고정 첫 칸은 불투명하게 (2026-12-16) — 반투명이면 옆으로 밀 때 뒤 숫자가 「최근 5일」 글자와 겹쳐 비친다 */
+.data-table .totals-row td.sticky-col { background: color-mix(in srgb, rgb(76, 141, 255) 8%, var(--panel)); }
 
 .table-note {
   font-size: 0.7333rem;
@@ -8321,6 +8323,8 @@ button.nav-group-toggle {
 /* 긴 표 위의 가로 스크롤 바 — 아래 표와 scrollLeft 를 맞춘다 (TopScrollTable) */
 .tscroll { overflow-x: auto; overflow-y: hidden; height: 12px; margin: 10px 0 -8px; }
 .tscroll > div { height: 1px; }
+/* 손가락 화면은 표를 직접 밀면 된다 — 위 바는 PC(마우스)용. 폰에선 감춘다 (2026-12-16) */
+@media (pointer: coarse) { .tscroll { display: none; } }
 
 /* 데일리 리포트 새 섹션들 */
 .rp-kv { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; }
