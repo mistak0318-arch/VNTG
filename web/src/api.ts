@@ -1715,8 +1715,10 @@ export const api = {
   journal: () => getJson<JournalData>("/api/journal"),
   /** 시황보드 (2026-12-17) — 날짜 하나에 판 하나, 통째로 저장 */
   journalBoard: (date: string) => getJsonOnce<JournalBoard>(`/api/journal/board/${date}`),
-  journalBoardSave: (date: string, b: { notes: JournalBoardNote[]; summary: string }) =>
+  journalBoardSave: (date: string, b: { notes: JournalBoardNote[]; summary: string; summaryAi: boolean }) =>
     putJson<JournalBoard>(`/api/journal/board/${date}`, b),
+  /** AI 초안 — 그날 데일리 리포트를 나눠 붙인다(안 고친 AI 메모만 갈아 끼움) */
+  journalBoardAi: (date: string) => postJson<JournalBoard>(`/api/journal/board/${date}/ai`),
   journalBoardDates: () => getJsonOnce<{ dates: string[] }>("/api/journal/board"),
   /** 내 판단 추적 — 종목마다 일봉을 받아 몇 십 초 걸릴 수 있다 */
   journalTrack: () => getJson<TradeTrackResult>("/api/journal/track"),
@@ -9528,10 +9530,14 @@ export interface JournalBoardNote {
   text: string;
   color: string;
   category: string;
+  /** AI 가 붙였고 아직 글을 안 고쳤다 */
+  ai?: boolean;
 }
 export interface JournalBoard {
   date: string;
   notes: JournalBoardNote[];
   summary: string;
+  summaryAi?: boolean;
+  aiAt?: string | null;
   updatedAt: string | null;
 }

@@ -49,22 +49,27 @@ export function JournalMarketBoard({ date }: { date: string }) {
   const [editId, setEditId] = useState<string | null>(null);
   const [sumEdit, setSumEdit] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>("idle");
+  /* AI 초안 (2026-12-17) — 석간 리포트가 나오면 서버가 한 번 붙인다. 버튼으로 다시 붙일 수도 */
+  const [summaryAi, setSummaryAi] = useState(false);
+  const [aiAt, setAiAt] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState<string | null>(null);
 
   /* ── 불러오기 — 날짜를 빨리 넘길 때 늦게 온 옛 응답이 새 판을 덮지 않게 번호를 단다 ── */
   const seq = useRef(0);
   /* 저장 대기: 날짜를 넘기기 전에 옛 날짜 것을 먼저 보낸다 */
-  const pending = useRef<{ date: string; notes: JournalBoardNote[]; summary: string } | null>(null);
+  const pending = useRef<{ date: string; notes: JournalBoardNote[]; summary: string; summaryAi: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const flush = () => {
+  const flush = (): Promise<void> => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const p = pending.current;
-    if (!p) return;
+    if (!p) return Promise.resolve();
     pending.current = null;
     setSave("saving");
-    api
-      .journalBoardSave(p.date, { notes: p.notes, summary: p.summary })
+    return api
+      .journalBoardSave(p.date, { notes: p.notes, summary: p.summary, summaryAi: p.summaryAi })
       .then(() => setSave(pending.current ? "saving" : "saved"))
       .catch(() => setSave("error"));
   };
@@ -75,12 +80,15 @@ export function JournalMarketBoard({ date }: { date: string }) {
     setLoadErr(null);
     setEditId(null);
     setSumEdit(null);
+    setAiErr(null);
     api
       .journalBoard(date)
       .then((b) => {
         if (my !== seq.current) return;
         setNotes(b.notes);
         setSummary(b.summary);
+        setSummaryAi(Boolean(b.summaryAi));
+        setAiAt(b.aiAt ?? null);
         setLoaded(true);
         setSave("idle");
       })
@@ -89,16 +97,17 @@ export function JournalMarketBoard({ date }: { date: string }) {
         setLoadErr(e instanceof Error ? e.message : "불러오지 못했습니다");
         setLoaded(true);
       });
-    return () => flush(); // 날짜가 바뀌거나 화면을 떠나면 밀린 저장을 바로 보낸다
+    return () => void flush(); // 날짜가 바뀌거나 화면을 떠나면 밀린 저장을 바로 보낸다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
   /** 사람이 바꾼 것만 저장한다 — 불러온 값을 다시 써 넣지 않게 */
-  const commit = (nextNotes: JournalBoardNote[], nextSummary: string) => {
+  const commit = (nextNotes: JournalBoardNote[], nextSummary: string, nextSummaryAi = summaryAi) => {
     setNotes(nextNotes);
     setSummary(nextSummary);
+    setSummaryAi(nextSummaryAi);
     if (loadErr) return; // 못 읽은 판에 쓰면 서버의 원래 기록을 지운다
-    pending.current = { date, notes: nextNotes, summary: nextSummary };
+    pending.current = { date, notes: nextNotes, summary: nextSummary, summaryAi: nextSummaryAi };
     setSave("saving");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, 700);
@@ -203,6 +212,28 @@ export function JournalMarketBoard({ date }: { date: string }) {
     commit(rest, summary);
   };
 
+  const runAi = async () => {
+    setAiBusy(true);
+    setAiErr(null);
+    setEditId(null);
+    const my = seq.current;
+    try {
+      /* 밀린 내 수정부터 저장을 **끝낸다** — 서버는 저장된 판을 보고 내 메모를 지킨다 */
+      await flush();
+      const b = await api.journalBoardAi(date);
+      if (my !== seq.current) return;
+      setNotes(b.notes);
+      setSummary(b.summary);
+      setSummaryAi(Boolean(b.summaryAi));
+      setAiAt(b.aiAt ?? null);
+      setSave("saved");
+    } catch (e) {
+      if (my === seq.current) setAiErr(e instanceof Error ? e.message : "AI 초안 실패");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const shown = (side: Side) => notes.filter((n) => n.side === side && (cat === "전체" || n.category === cat));
   const countOf = (c: string) => (c === "전체" ? notes.length : notes.filter((n) => n.category === c).length);
 
@@ -236,6 +267,11 @@ export function JournalMarketBoard({ date }: { date: string }) {
         />
         <span className="jmb-cat">
           {CAT_ICON[n.category] ?? "📌"} {n.category}
+          {n.ai && (
+            <span className="jmb-ai" title="AI 가 그날 데일리 리포트에서 뽑아 붙인 메모 — 고치면 내 메모가 됩니다">
+              AI
+            </span>
+          )}
         </span>
         {editing ? (
           <>
@@ -245,7 +281,7 @@ export function JournalMarketBoard({ date }: { date: string }) {
               value={n.text}
               placeholder="무슨 일이 있었나 — 예) 미국 증시 강세 마감 (S&P +1.2%)"
               maxLength={500}
-              onChange={(e) => patch(n.id, { text: e.target.value })}
+              onChange={(e) => patch(n.id, { text: e.target.value, ai: false })}
               onKeyDown={(e) => {
                 if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) finishEdit(n.id);
               }}
@@ -331,6 +367,18 @@ export function JournalMarketBoard({ date }: { date: string }) {
         <h3 className="jmb-title">🗒 시황보드</h3>
         <span className="jmb-date">{date}</span>
         <span className="jmb-gap" />
+        <button
+          className="jmb-aibtn"
+          disabled={!loaded || Boolean(loadErr) || aiBusy}
+          onClick={() => void runAi()}
+          title={
+            aiAt
+              ? `다시 붙이기 — 안 고친 AI 메모만 새로 갈아 끼웁니다(고친 메모·내 메모는 그대로). 마지막: ${new Date(aiAt).toLocaleString("ko-KR", { hour12: false })}`
+              : "그날 데일리 리포트(석간)를 나눠 긍정·부정 메모로 붙입니다. 평일 석간 발행 때 저절로도 한 번 붙어요"
+          }
+        >
+          {aiBusy ? "🤖 붙이는 중…" : aiAt ? "🤖 AI 다시" : "🤖 AI 초안"}
+        </button>
         <span className={`jmb-save${save === "error" ? " err" : ""}`}>{saveTxt}</span>
       </div>
       <div className="jmb-tabs" role="tablist" aria-label="분류">
@@ -341,6 +389,7 @@ export function JournalMarketBoard({ date }: { date: string }) {
           </button>
         ))}
       </div>
+      {aiErr && <div className="error-banner">{aiErr}</div>}
       {loadErr && <div className="error-banner">시황보드를 못 읽었습니다 — {loadErr}. 지금은 고칠 수 없게 막아 둡니다(기록이 지워지지 않게).</div>}
       {!loaded ? (
         <div className="page-note">불러오는 중…</div>
@@ -351,7 +400,10 @@ export function JournalMarketBoard({ date }: { date: string }) {
           <div className="jmb-sum">
             <span className="jmb-sum-ic">💡</span>
             <div className="jmb-sum-body">
-              <div className="jmb-sum-h">시황 한 줄 요약</div>
+              <div className="jmb-sum-h">
+                시황 한 줄 요약
+                {summaryAi && sumEdit === null && <span className="jmb-ai">AI</span>}
+              </div>
               {sumEdit !== null ? (
                 <input
                   className="jmb-sum-in"
@@ -362,13 +414,13 @@ export function JournalMarketBoard({ date }: { date: string }) {
                   onChange={(e) => setSumEdit(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      commit(notes, sumEdit.trim());
+                      commit(notes, sumEdit.trim(), sumEdit.trim() === summary ? summaryAi : false);
                       setSumEdit(null);
                     }
                     if (e.key === "Escape") setSumEdit(null);
                   }}
                   onBlur={() => {
-                    commit(notes, sumEdit.trim());
+                    commit(notes, sumEdit.trim(), sumEdit.trim() === summary ? summaryAi : false);
                     setSumEdit(null);
                   }}
                 />

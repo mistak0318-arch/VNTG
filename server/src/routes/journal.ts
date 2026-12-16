@@ -1,5 +1,5 @@
 import { getCreed, setCreed } from "../journalCreed.js";
-import { BOARD_CATS, BOARD_COLORS, boardDates, boardOf, saveBoard, validDate } from "../journalBoard.js";
+import { BOARD_CATS, BOARD_COLORS, boardDates, boardOf, draftBoard, saveBoard, validDate } from "../journalBoard.js";
 import { Router } from "express";
 import type { KiwoomClient } from "../kiwoomClient.js";
 import { trackTrades } from "../tradeTrack.js";
@@ -45,6 +45,22 @@ export function createJournalRouter(client: KiwoomClient): Router {
       }
       res.json(await boardOf(req.params.date));
     } catch (err) {
+      next(err);
+    }
+  });
+  /* AI 초안 — 그날 데일리 리포트를 나눠 붙인다. 누른 만큼만 돈다 */
+  router.post("/board/:date/ai", async (req, res, next) => {
+    try {
+      if (!validDate(req.params.date)) {
+        res.status(400).json({ error: "날짜 형식이 아닙니다 (YYYY-MM-DD)" });
+        return;
+      }
+      res.json(await draftBoard(req.params.date));
+    } catch (err) {
+      if (err instanceof Error) {
+        res.status(422).json({ error: err.message });
+        return;
+      }
       next(err);
     }
   });

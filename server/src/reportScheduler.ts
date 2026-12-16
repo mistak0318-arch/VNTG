@@ -69,6 +69,16 @@ export async function publishEdition(
   console.log(`[report] ${date} ${meta.label} 발행 완료 (토큰 ${summary.inputTokens}/${summary.outputTokens})`);
 
   /*
+   * **석간이 나오면 매매일지 시황보드에 AI 초안** (2026-12-17 — 벤티지: "ai 가 자동으로 1차 붙이고
+   * 내가 수정도 할수잇게"). 그날 한 번뿐(이미 붙였으면 건너뜀)이고 기다리지 않는다 — 리포트 발송을 늦출 일이 아니다.
+   */
+  if (slot?.kind === "closing" && summary.text) {
+    void import("./journalBoard.js")
+      .then((m) => m.autoDraftBoard(date))
+      .catch((e) => console.warn("[시황보드] 자동 초안 실패 —", e instanceof Error ? e.message : e));
+  }
+
+  /*
    * **알림 센터에도 남긴다** (2026-09-01).
    *
    * 벤티지: "데일리 리포트도 만들어졌으면 알람 줘야 하고, 시스템적으로 돌아가는
