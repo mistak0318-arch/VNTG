@@ -27,13 +27,6 @@ const COLORS: { key: string; label: string }[] = [
 const CATS = ["시장지표", "경제이슈", "섹터/테마", "기타"] as const;
 const CAT_ICON: Record<string, string> = { 시장지표: "📊", 경제이슈: "🌐", "섹터/테마": "🧩", 기타: "📌" };
 
-/** 메모마다 살짝 다른 기울기 — id 로 정해 두어 다시 그려도 안 흔들린다 */
-function tilt(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return ((Math.abs(h) % 5) - 2) * 0.8;
-}
-
 function newId(): string {
   return `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -247,11 +240,8 @@ export function JournalMarketBoard({ date }: { date: string }) {
         data-nid={n.id}
         className={`jmb-note c-${n.color}${editing ? " editing" : ""}${dragging ? " dragging" : ""}${dropHere ? " drop-before" : ""}`}
         style={{
-          transform: dragging
-            ? `translate(${drag.dx}px, ${drag.dy}px) rotate(${tilt(n.id) * 2}deg) scale(1.04)`
-            : editing
-              ? undefined
-              : `rotate(${tilt(n.id)}deg)`,
+          /* 기울이지 않는다 (2026-12-17 — 벤티지 "삐뚤게 하지 말자 오와 열 맞춰서") — 끄는 동안만 살짝 띄운다 */
+          transform: dragging ? `translate(${drag.dx}px, ${drag.dy}px) scale(1.04)` : undefined,
         }}
       >
         <span
