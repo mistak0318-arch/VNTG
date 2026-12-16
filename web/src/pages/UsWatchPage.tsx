@@ -173,6 +173,11 @@ export function UsWatchPage() {
       setQuotedAt(r.quotedAt);
       setFetchedAt(r.fetchedAt);
       if (!openGroup && r.groups.length > 0) setOpenGroup(r.groups[0].id);
+      /*
+       * **묵은 값을 받았으면 곧 다시 묻는다** (2026-12-16). 서버가 한투에 막혀 몇 분 묵은 캐시를 줬다는
+       * 뜻이다 — 다음 폴링(30초~1분)까지 그걸 지금 값처럼 두지 않는다.
+       */
+      if (Date.now() - r.fetchedAt > 60_000) setTimeout(() => void load(false, true), 3_000);
     } catch (e) {
       // 조용한 갱신이 실패하면 조용히 넘어간다 — 잘 뜨던 값을 지우면 안 된다
       if (!quiet) setError(e instanceof Error ? e.message : "불러오기 실패");
@@ -268,7 +273,8 @@ export function UsWatchPage() {
    * 장중 30초 · 마감 1분, 탭이 뒤에 있으면 쉰다.
    */
   useEffect(() => {
-    const period = openMarket ? 30_000 : 60_000;
+    /* 주간거래·프리·애프터도 값이 움직인다 — 쉬는 시간(점검·주말)만 1분 (2026-12-16) */
+    const period = openMarket || sessionAt() !== "halt" ? 30_000 : 60_000;
     const timer = setInterval(() => {
       /* 저장이 도는 중이면 건너뛴다 — 그 응답이 방금 바꾼 순서를 덮는다 (2026-10-19) */
       if (writing.current > 0) return;

@@ -1,6 +1,6 @@
 import { GroupTiles } from "../GroupTiles";
 import { Freshness } from "../Freshness";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTabActive } from "../../tabActive";
 import { removePref, setPref } from "../../prefs";
 import { isAsiaSym, jpOpen, sessionAt } from "../../usSession";
@@ -762,12 +762,17 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
       const r = await api.usWatch();
       setGroups(r.groups);
       setSource(r.source ?? null);
-      setAt(Date.now());
+      /* 받은 때가 아니라 **서버가 값을 모은 때** — 묵은 캐시를 받았으면 「n분 전」으로 드러난다 */
+      setAt(r.fetchedAt);
       setError(null);
+      /* 서버가 몇 분 묵은 캐시를 줬다(한투 지연) — 20초 폴링까지 두지 않고 곧 다시 묻는다 (2026-12-16) */
+      if (Date.now() - r.fetchedAt > 60_000) setTimeout(() => void loadRef.current(true), 3_000);
     } catch (e) {
       if (!quiet) setError(e instanceof Error ? e.message : "불러오지 못했습니다");
     }
   }, []);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   /* 시황 탭이 보일 때만 (2026-09-23 전수검토 (라)) — 20초 폴링이 숨은 탭에서도 돌았다 */
   const tabActive = useTabActive();
