@@ -1,3 +1,4 @@
+import { JournalMarketBoard } from "../components/JournalMarketBoard";
 import { useCallback, useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import {
   api,
@@ -1999,6 +2000,9 @@ export function JournalPage({
           </button>
         </div>
       </section>
+
+      {/* ── 시황보드 (2026-12-17) — 위 달력이 고른 날의 시장. 긍정·부정을 포스트잇으로 ── */}
+      <JournalMarketBoard date={date} />
 
       {/* ── 쌓인 나 ── */}
       {/*

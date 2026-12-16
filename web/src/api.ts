@@ -1713,6 +1713,11 @@ export const api = {
     postJson<{ text: string | null; ai: boolean; error?: string }>("/api/cis/review", { account }),
 
   journal: () => getJson<JournalData>("/api/journal"),
+  /** 시황보드 (2026-12-17) — 날짜 하나에 판 하나, 통째로 저장 */
+  journalBoard: (date: string) => getJsonOnce<JournalBoard>(`/api/journal/board/${date}`),
+  journalBoardSave: (date: string, b: { notes: JournalBoardNote[]; summary: string }) =>
+    putJson<JournalBoard>(`/api/journal/board/${date}`, b),
+  journalBoardDates: () => getJsonOnce<{ dates: string[] }>("/api/journal/board"),
   /** 내 판단 추적 — 종목마다 일봉을 받아 몇 십 초 걸릴 수 있다 */
   journalTrack: () => getJson<TradeTrackResult>("/api/journal/track"),
   /** 11번 오늘의 주문·체결 — 로그에서 바로 (2026-09-10) */
@@ -9514,4 +9519,19 @@ export interface ThemeChartResult {
   live: boolean;
   themes: ThemeChartTheme[];
   at: string;
+}
+
+/** 시황보드 메모 한 장 (2026-12-17) */
+export interface JournalBoardNote {
+  id: string;
+  side: "pos" | "neg";
+  text: string;
+  color: string;
+  category: string;
+}
+export interface JournalBoard {
+  date: string;
+  notes: JournalBoardNote[];
+  summary: string;
+  updatedAt: string | null;
 }

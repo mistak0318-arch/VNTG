@@ -1,4 +1,5 @@
 import { getCreed, setCreed } from "../journalCreed.js";
+import { BOARD_CATS, BOARD_COLORS, boardDates, boardOf, saveBoard, validDate } from "../journalBoard.js";
 import { Router } from "express";
 import type { KiwoomClient } from "../kiwoomClient.js";
 import { trackTrades } from "../tradeTrack.js";
@@ -25,6 +26,39 @@ import {
 /** 복기 노트 */
 export function createJournalRouter(client: KiwoomClient): Router {
   const router = Router();
+
+  /*
+   * **시황보드** (2026-12-17) — `/:date` 꼴 라우트보다 **먼저** 둔다(「board」가 날짜로 읽히지 않게).
+   */
+  router.get("/board", async (_req, res, next) => {
+    try {
+      res.json({ dates: await boardDates(), colors: BOARD_COLORS, categories: BOARD_CATS });
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get("/board/:date", async (req, res, next) => {
+    try {
+      if (!validDate(req.params.date)) {
+        res.status(400).json({ error: "날짜 형식이 아닙니다 (YYYY-MM-DD)" });
+        return;
+      }
+      res.json(await boardOf(req.params.date));
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.put("/board/:date", async (req, res, next) => {
+    try {
+      if (!validDate(req.params.date)) {
+        res.status(400).json({ error: "날짜 형식이 아닙니다 (YYYY-MM-DD)" });
+        return;
+      }
+      res.json(await saveBoard(req.params.date, req.body ?? {}));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get("/", async (_req, res, next) => {
     try {
