@@ -535,7 +535,24 @@ export function PriceHeader({
             {regular && regular.close > 0 && <small className="ph-basis">전일 대비</small>}
           </div>
         )}
-        {!rolled && showNxtLine && nxt && (
+        {/*
+         * **정규장이 끝난 그날은 NXT 값 대신 「정규장 대비」** (2026-12-17 — 벤티지: "여기 위에 NXT 값은 안 보여줘도
+         * 되는거 아냐? 정규장 대비 변화율 보여주면 더 좋을거 같은데"). 큰 숫자가 이미 통합(=장외는 NXT) 값이라 NXT 칩은
+         * 같은 숫자를 한 번 더 적고 있었다. 장외에 궁금한 건 「정규장 끝나고 얼마나 더 움직였나」다.
+         * 아래 「애프터」 칸의 정규장 대비와 같은 셈(현재가 ÷ 오늘 정규장 종가).
+         */}
+        {!rolled && regular && regular.close > 0 && regular.date === new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) && Math.abs(Number(mainPrice)) > 0 ? (() => {
+          const r = ((Math.abs(Number(mainPrice)) - regular.close) / regular.close) * 100;
+          return (
+            <div className={`ph-nxt ${r > 0 ? "positive" : r < 0 ? "negative" : ""}`} title={`정규장 종가 ${fmtNum(regular.close)} 대비 — 장 마감 뒤(애프터) 움직임`}>
+              <span className="ph-nxt-rate">
+                {r > 0 ? "+" : ""}
+                {r.toFixed(2)}%
+              </span>
+              <span className="ph-when">정규장 대비 · {nxtWhen}</span>
+            </div>
+          );
+        })() : !rolled && showNxtLine && nxt && (
           /* 「= KRX」 접기 폐지(2026-08-26) — 견주라고 있는 줄이니 늘 숫자로. 넘어간 새벽엔 새 날의 0 이라 감춘다 */
           <div className={`ph-nxt ${nxtCls}`}>
             <em className="ph-ex nxt">NXT</em>

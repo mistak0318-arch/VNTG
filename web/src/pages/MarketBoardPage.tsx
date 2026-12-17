@@ -44,6 +44,8 @@ import { useMarketLens } from "../components/MarketLensPanel";
 import { IndexDetailSheet } from "../components/overview/IndexDetailSheet";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { Sparkline } from "../components/overview/Sparkline";
+import { useFutFlow } from "../components/overview/DomesticIndexGrid";
+import { FuturesDetailSheet, type FuturesDetailTarget } from "../components/overview/FuturesDetailSheet";
 import { TermEvidence } from "../components/TopicPulse";
 
 type Level = "green" | "yellow" | "red";
@@ -485,6 +487,9 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
 
   const kospi = indices.data?.find((c) => c.code === "001");
   const kosdaq = indices.data?.find((c) => c.code === "101");
+  const fut = indices.data?.find((c) => c.code === "F");
+  const { futFlow } = useFutFlow();
+  const [futDetail, setFutDetail] = useState<FuturesDetailTarget | null>(null);
   const g = (key: string) => global.data?.find((q) => q.key === key) ?? null;
   const um = (key: string) => usMajor.data?.rows.find((q) => q.key === key) ?? null;
   const vixQ = g("vix") ?? um("vix");
@@ -519,7 +524,22 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
   })();
 
   /* ── 지수 띠 ── */
-  const idxCell = (c: IndexCard | undefined, label: string, code: string) => (
+  /*
+   * **지수 칸 밑에 그 시장의 수급** (2026-12-17 — 벤티지: "코스피 코스닥 밑에 수급 현황 보여주고 선물지수 정보도
+   * 보여줘"). 시황 대시보드 지수 칸(DomesticIndexGrid)과 같은 재료 — 주식은 flow 섹션(ka10051, 억원),
+   * 선물은 네이버 선물 수급(useFutFlow, 억원). 따로 있던 「오늘 수급」 칸은 여기로 녹였다.
+   */
+  const flowLines = (f: { foreign: number; institution: number; individual: number } | null | undefined) =>
+    f ? (
+      <span className="bd-cell-flow">
+        {([["외", f.foreign], ["기", f.institution], ["개", f.individual]] as const).map(([l, v]) => (
+          <i key={l}>
+            {l} <b className={signClass(v)}>{eok(v)}</b>
+          </i>
+        ))}
+      </span>
+    ) : null;
+  const idxCell = (c: IndexCard | undefined, label: string, code: string, f?: { foreign: number; institution: number; individual: number } | null) => (
     <button key={code} type="button" className={`bd-cell idx ${signClass(c?.changeRate ?? 0)}`} onClick={() => setIndexDetail(code)}>
       <span className="bd-cell-l">{label}</span>
       <b className="bd-cell-v">{c ? fmt(c.price) : "…"}</b>
@@ -536,6 +556,7 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
           <Sparkline values={c.sparkline} up={c.changeRate >= 0} />
         </span>
       )}
+      {flowLines(f)}
     </button>
   );
   const cell = (key: string, label: string, value: string, sub?: string, cls?: string, onClick?: () => void) => (
@@ -592,31 +613,41 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
           <b className="bd-cell-v">{regime.name}</b>
           <span className="bd-cell-s">{regime.verdict}</span>
         </div>
-        {idxCell(kospi, "코스피", "001")}
-        {idxCell(kosdaq, "코스닥", "101")}
+        {idxCell(kospi, "코스피", "001", flow.data?.kospi)}
+        {idxCell(kosdaq, "코스닥", "101", flow.data?.kosdaq)}
+        {/* 코스피200 선물 — 지수 섹션의 「F」 칸. 밤엔 야간선물을 같이 */}
+        <button
+          type="button"
+          className={`bd-cell idx ${signClass(fut?.changeRate ?? 0)}`}
+          onClick={() =>
+            fut?.futures &&
+            setFutDetail({ code: fut.futures.code, name: fut.futures.name, price: fut.price, changeRate: fut.changeRate, basis: fut.futures.basis, openInterest: fut.futures.openInterest })
+          }
+          disabled={!fut?.futures}
+        >
+          <span className="bd-cell-l">코스피200 선물</span>
+          <b className="bd-cell-v">{fut ? fmt(fut.price) : "…"}</b>
+          <span className="bd-cell-s">
+            {fut ? pct(fut.changeRate) : ""}
+            {isNight && night && <i>야간 {pct(night.changeRate)}</i>}
+          </span>
+          {flowLines(futFlow)}
+        </button>
         {cell(
-          "flow",
-          "오늘 수급 (코스피)",
-          flowK ? `외인 ${eok(flowK.foreign)}` : "…",
-          flowK ? `기관 ${eok(flowK.institution)} · 개인 ${eok(flowK.individual)}` : undefined,
-          flowK ? (flowK.foreign > 0 && flowK.institution > 0 ? "positive" : flowK.foreign < 0 && flowK.institution < 0 ? "negative" : "") : "",
-          () => setPop({ kind: "money" }),
+          "es",
+          "S&P500 선물",
+          es ? pct(es.changeRate) : "…",
+          es ? "미국 CME 지수선물" : undefined,
+          signClass(es?.changeRate ?? 0),
+          es ? () => setChart({ kind: "yahoo", symbol: es.symbol, label: "S&P500 선물", digits: 2, hintRate: es.changeRate ?? undefined }) : undefined,
         )}
-        {cell(
-          "fut",
-          isNight ? "미국 선물 ES" : "야간선물",
-          isNight ? pct(es?.changeRate) : night ? pct(night.changeRate) : "…",
-          isNight ? `야간선물 ${pct(night?.changeRate)}` : `ES ${pct(es?.changeRate)}`,
-          signClass(isNight ? (es?.changeRate ?? 0) : (night?.changeRate ?? 0)),
-          es ? () => setChart({ kind: "yahoo", symbol: es.symbol, label: "US 500 선물", digits: 2, hintRate: es.changeRate ?? undefined }) : undefined,
-        )}
+        {/* VIX·환율도 오르면 빨강·내리면 파랑 (2026-12-17 — 벤티지: "떨어졌는데 왜 빨간색이야") */}
         {cell(
           "vix",
           "VIX",
           vixQ ? fmt(vixQ.price ?? null, 1) : "…",
           vixQ ? `${pct(vixQ.changeRate)} · ${(vixQ.price ?? 0) >= 30 ? "공포" : (vixQ.price ?? 0) >= 20 ? "불안" : "안정"}` : undefined,
-          /* 공포지수는 오르면 나쁜 쪽 — 파랑 */
-          vixQ ? ((vixQ.changeRate ?? 0) >= 5 || (vixQ.price ?? 0) >= 30 ? "negative" : (vixQ.changeRate ?? 0) <= -5 ? "positive" : "") : "",
+          signClass(vixQ?.changeRate ?? 0),
           vixQ ? () => setChart({ kind: "yahoo", symbol: "^VIX", label: "VIX", digits: 2 }) : undefined,
         )}
         {cell(
@@ -624,7 +655,7 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
           "달러/원",
           usdkrw ? fmt(usdkrw.price, 1) : "…",
           usdkrw ? `${pct(usdkrw.changeRate)} · ${(usdkrw.changeRate ?? 0) < 0 ? "원화 강세" : (usdkrw.changeRate ?? 0) > 0 ? "원화 약세" : "보합"}` : undefined,
-          usdkrw ? ((usdkrw.changeRate ?? 0) < -0.2 ? "positive" : (usdkrw.changeRate ?? 0) > 0.2 ? "negative" : "") : "",
+          signClass(usdkrw?.changeRate ?? 0),
           usdkrw ? () => setChart({ kind: "yahoo", symbol: usdkrw.symbol, label: "달러/원", digits: 1, hintRate: usdkrw.changeRate ?? undefined }) : undefined,
         )}
       </div>
@@ -932,6 +963,7 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
 
       {indexDetail && <IndexDetailSheet code={indexDetail} onClose={() => setIndexDetail(null)} />}
       {chart && <YahooChartSheet target={chart} onClose={() => setChart(null)} />}
+      {futDetail && <FuturesDetailSheet target={futDetail} onClose={() => setFutDetail(null)} />}
     </div>
   );
 }

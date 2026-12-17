@@ -25564,3 +25564,45 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 900px) {
   .ftd-grid { grid-template-columns: 1fr; }
 }
+/*
+ * PC 에선 팝업이 너무 작다 (2026-12-17 — 벤티지: "미니 팝업이 PC 에서는 너무 작게 떠서 보기 불편하다").
+ * 440px·0.86rem 은 폰 시트 기준이었다. 넓은 화면에선 폭을 키우고 글씨를 한 단계 올린다.
+ */
+@media (min-width: 901px) {
+  .bdp { width: min(680px, 100%); max-height: min(84vh, 820px); }
+  .bdp-h { padding: 0.9rem 1.2rem 0.7rem; }
+  .bdp-t b { font-size: 1.2rem; }
+  .bdp-t small { font-size: 0.84rem; }
+  .bdp-b { padding: 0.8rem 1.2rem 1rem; font-size: 0.98rem; line-height: 1.55; }
+  .bdp-more { padding: 0.7rem 1.2rem; font-size: 0.88rem; }
+  .bdp .tp-ev-box { font-size: inherit; }
+  .bdp .tp-ev-head b { font-size: 1.02rem; }
+  .bdp .tp-ev-head .pt-n, .bdp .tp-ev-codes .pt-n { font-size: 0.82rem; }
+  .bdp .tp-ev-q { font-size: 0.95rem; }
+  .bdp .tp-ev-codes .filter-btn { font-size: 0.88rem; }
+  .bdp .tp-ev-news { font-size: 0.95rem; }
+  .bdp .tp-ev-news li { margin-bottom: 0.35rem; }
+  .bdp .tp-ev-news a { white-space: normal; }
+  .bdp-list button { padding: 0.45rem 0.4rem; font-size: 0.95rem; }
+  .bdp-list span small { font-size: 0.76rem; }
+  .bdp-list i { font-size: 0.84rem; width: 4.6rem; }
+  .bdp-line { font-size: 1rem; }
+  .bdp-parts li { grid-template-columns: 6.5rem 1fr auto; font-size: 0.9rem; }
+  .bdp-sec { font-size: 0.92rem; }
+  .bdp-sec > small { font-size: 0.78rem; }
+  .bdp .bd-chip.tiny { font-size: 0.8rem; }
+}
+/* 전광판 지수 띠 — 칸 밑 수급 (2026-12-17) */
+.bd3 .bd-strip { grid-template-columns: 1.3fr 1.45fr 1.45fr 1.45fr 1fr 0.95fr 1fr; }
+.bd-cell-flow { display: flex; flex-wrap: wrap; gap: 0 0.55rem; margin-top: 0.15rem; padding-top: 0.2rem; border-top: 1px dashed var(--border); width: 100%; font-size: 0.68rem; color: var(--muted); }
+.bd-cell-flow i { font-style: normal; white-space: nowrap; }
+.bd-cell-flow b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.bd-cell.idx .bd-cell-flow b.positive { color: var(--red); }
+.bd-cell.idx .bd-cell-flow b.negative { color: var(--blue); }
+@media (max-width: 1100px) {
+  .bd3 .bd-strip { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 900px) {
+  .bd3 .bd-strip { display: flex; }
+  .bd3 .bd-cell.idx { flex-basis: 11.5rem; }
+}
