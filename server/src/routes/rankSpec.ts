@@ -10,7 +10,7 @@ import { bare, extras, toNum } from "../rankExtras.js";
 import { alCode } from "../alCode.js";
 import { etfAll } from "./etf.js";
 import { getStockIndex } from "../stockListCache.js";
-import { flowRank, flowSums, SUBJECT_LABEL, type FlowSubject, twinFromSpans } from "../dailyStore.js";
+import { flowRank, flowSums, flowToday, SUBJECT_LABEL, type FlowSubject, twinFromSpans } from "../dailyStore.js";
 import { buzzDetail, buzzMany, markEntered, clampDays } from "../inquiryBuzz.js";
 import { cumulative, noteLiveSample, samplerStatus } from "../inquirySampler.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -1130,6 +1130,40 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
    *
    * `/:key` 보다 **위에** 있어야 한다(아래 주석 참고).
    */
+  /**
+   * **당일 수급 우위** — 데일리 리포트 칸 (2026-12-17). 외국인·기관계·쌍끌이(둘 다 순매수) 상위 열 개씩.
+   * 원장(`flowToday`)과 시세 스냅샷만 — 키움 조회 0. 금액은 억.
+   */
+  router.get("/flow-today", async (_req, res, next) => {
+    try {
+      const { day, rows } = await flowToday();
+      const snap = await getMarketSnapshot(client).catch(() => null);
+      const pick = (list: typeof rows, val: (r: (typeof rows)[number]) => number) =>
+        list
+          .filter((r) => snap?.byCode.has(r.code) ?? true)
+          .sort((a, b) => val(b) - val(a))
+          .slice(0, 10)
+          .map((r) => {
+            const s = snap?.byCode.get(r.code);
+            return {
+              code: r.code,
+              name: s?.name ?? r.code,
+              rate: s ? s.changeRate : null,
+              fgn: Math.round(r.fgn / 100),
+              org: Math.round(r.org / 100),
+            };
+          });
+      res.json({
+        day,
+        fgn: pick(rows.filter((r) => r.fgn > 0), (r) => r.fgn),
+        org: pick(rows.filter((r) => r.org > 0), (r) => r.org),
+        both: pick(rows.filter((r) => r.fgn > 0 && r.org > 0), (r) => r.fgn + r.org),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/flow/:subject", async (req, res, next) => {
     try {
       const subject = String(req.params.subject) as FlowSubject;

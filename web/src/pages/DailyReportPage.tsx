@@ -33,7 +33,7 @@ import {
   type ThemeRow,
 } from "../api";
 import { AiSummaryCard } from "../components/AiSummaryCard";
-import { MarksStatsSection } from "../components/MarksStatsSection";
+import { FlowTodaySection } from "../components/FlowTodaySection";
 import { MoneyFlowPanel } from "../components/overview/MoneyFlowPanel";
 import { NaverBriefingBlock } from "../components/NaverBriefingBlock";
 import { ReportTts } from "../components/ReportTts";
@@ -205,8 +205,11 @@ export const REPORT_SECTION_DEFS: { key: string; label: string }[] = [
   { key: "sectors", label: "강한 업종 (상승 이유 포함)" },
   { key: "myStocks", label: "내 관심종목" },
   { key: "superSignal", label: "슈퍼신호등" },
-  /* 전종목 마크 집계 (2026-09-16) — 슈퍼신호등 바로 밑. 「오늘 시장에 쌍끌이가 몇 종목인가」 */
-  { key: "marks", label: "전종목 마크 집계" },
+  /*
+   * 당일 수급 우위 (2026-12-17 — 벤티지: "전종목 마크집계는 없어도 될거 같고 당일 외국인 수급 우위 당일 기관 수급 우위
+   * 쌍끌이 수급 우위 이렇게 해서 보여주자 상위 10개"). 자리·키(`marks`)는 그대로 — 저장된 칸 순서·숨김이 이 키를 기억한다.
+   */
+  { key: "marks", label: "당일 수급 우위 (외국인 · 기관 · 쌍끌이)" },
   /* 시장 흐름 분석(맥박)의 교차 신호 — 슈퍼신호등 바로 아래 (2026-08-27 사용자 지정) */
   { key: "crossSignal", label: "교차 신호 (주도주 ∩ 슈퍼신호등)" },
   { key: "featured", label: "특징주" },
@@ -827,7 +830,7 @@ export function DailyReportPage({
       myStocks: <MyStocksSection onSelectStock={onSelectStock} />,
       /* 시스템이 기계적으로 골라 따라가는 목록 — 리포트 본문에도 (2026-08-26) */
       superSignal: <SuperSignalSection onSelectStock={onSelectStock} />,
-      marks: <MarksStatsSection />,
+      marks: <FlowTodaySection onSelectStock={onSelectStock} />,
       /* 시황 「돈의 방향」 카드 그대로 — 미국 섹터 ETF ↔ 국내 대표 ETF, 심리 한 줄 (2026-09-17) */
       etfFlow: (
         <div className="report-mfp">

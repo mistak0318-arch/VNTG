@@ -441,6 +441,48 @@ const RANK_TTL_MS = 10 * 60_000;
  * ⚠️ 파일 2,400개를 여는 작업이라 **10분 캐시**한다. 하루 한 번 갱신되는
  * 데이터라 그 정도는 충분하다.
  */
+/**
+ * **당일 수급 우위** (2026-12-17 — 벤티지: "데일리 리포트에 전종목 마크집계는 없어도 될거 같고 당일 외국인 수급 우위
+ * 당일 기관 수급 우위 쌍끌이 수급 우위 이렇게 해서 보여주자 상위 10개").
+ *
+ * 원장을 **한 번만** 훑어 세 목록을 같이 낸다 — `flowRank` 를 주체별로 부르면 2,600 파일을 세 번 읽고,
+ * 그 캐시는 열쇠가 하나라 서로 밀어낸다. 「당일」은 원장의 **가장 최근 날짜**다(마감 뒤 정리 전에는 어제).
+ * 그 날짜 줄이 없는 종목(거래정지·수집 실패)은 뺀다 — 옛 날짜 값이 당일로 섞이지 않게.
+ * 쌍끌이 = 외국인·기관계가 **둘 다** 순매수, 합으로 세운다. 단위는 원장 그대로 백만원.
+ */
+export interface FlowTodayRow {
+  code: string;
+  fgn: number;
+  org: number;
+}
+let todayCache: { at: number; day: string; rows: FlowTodayRow[] } | null = null;
+export async function flowToday(): Promise<{ day: string; rows: FlowTodayRow[] }> {
+  if (todayCache && Date.now() - todayCache.at < RANK_TTL_MS) return todayCache;
+  let names: string[] = [];
+  try {
+    names = (await readdir(DIR)).filter((f) => f.endsWith(".json"));
+  } catch {
+    return { day: "", rows: [] };
+  }
+  const all: { code: string; d: string; fgn: number | null; org: number | null }[] = [];
+  for (const f of names) {
+    try {
+      const l = JSON.parse(await readFile(join(DIR, f), "utf-8")) as DailyLedger;
+      const last = (l.flow ?? [])[(l.flow ?? []).length - 1];
+      if (!last) continue;
+      all.push({ code: l.code, d: last.d, fgn: last.fgn ?? null, org: last.org ?? null });
+    } catch {
+      /* 깨진 파일 하나는 건너뛴다 */
+    }
+  }
+  const day = all.reduce((m, r) => (r.d > m ? r.d : m), "");
+  const rows = all
+    .filter((r) => r.d === day && r.fgn !== null && r.org !== null)
+    .map((r) => ({ code: r.code, fgn: r.fgn as number, org: r.org as number }));
+  todayCache = { at: Date.now(), day, rows };
+  return todayCache;
+}
+
 export async function flowRank(
   subject: FlowSubject,
   days: number,

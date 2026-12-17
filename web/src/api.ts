@@ -2463,6 +2463,8 @@ export const api = {
     postJson<{ presets: CondPreset[] }>("/api/signal/cond/presets", { name, query }),
   condPresetAuto: (id: string, on: boolean) => putJson<{ presets: CondPreset[] }>(`/api/signal/cond/presets/${id}/auto`, { on }),
   /** 전종목 마크 집계 — 수뿐 (데일리 리포트) */
+  /** 당일 수급 우위 — 외국인·기관계·쌍끌이 상위 10 (억원, 데일리 리포트, 2026-12-17) */
+  flowToday: () => getJson<FlowToday>("/api/rank/flow-today"),
   marksStats: () => getJson<MarksStats>("/api/signal/marks/stats"),
   condPresetRemove: (id: string) =>
     deleteJson<{ presets: CondPreset[] }>(`/api/signal/cond/presets/${id}`),
@@ -9551,4 +9553,19 @@ export interface JournalBoard {
   summaryAi?: boolean;
   aiAt?: string | null;
   updatedAt: string | null;
+}
+
+/** 당일 수급 우위 (2026-12-17) — server rankSpec `/flow-today`. 금액은 억원, `day` 는 YYYYMMDD */
+export interface FlowTodayRow {
+  code: string;
+  name: string;
+  rate: number | null;
+  fgn: number;
+  org: number;
+}
+export interface FlowToday {
+  day: string;
+  fgn: FlowTodayRow[];
+  org: FlowTodayRow[];
+  both: FlowTodayRow[];
 }
