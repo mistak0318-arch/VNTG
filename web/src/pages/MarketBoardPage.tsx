@@ -33,6 +33,7 @@ import {
   type MoneyNow,
   type PulseItem,
   type TriagePick,
+  type TopTraderRow,
   type NaverNewsItem,
   type TopicPulse,
   type UsMajorResult,
@@ -47,6 +48,12 @@ import { Sparkline } from "../components/overview/Sparkline";
 import { useFutFlow } from "../components/overview/DomesticIndexGrid";
 import { FuturesDetailSheet, type FuturesDetailTarget } from "../components/overview/FuturesDetailSheet";
 import { TermEvidence } from "../components/TopicPulse";
+import { RotationStrip, ThermoPanel } from "../components/MarketLensPanel";
+import { PulsePanel } from "../components/overview/PulsePanel";
+import { InquiryRankPanel } from "../components/overview/InquiryRankPanel";
+import { DiscussionRankPanel } from "../components/overview/DiscussionRankPanel";
+import { MoneyFlowPanel } from "../components/overview/MoneyFlowPanel";
+import { NpayRankPanel } from "../components/overview/NpayRankPanel";
 
 type Level = "green" | "yellow" | "red";
 interface Regime {
@@ -435,6 +442,7 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
   const flow = useSection<MarketFlow>("flow", 20_000);
   const global = useSection<GlobalQuote[]>("global", 15_000);
   const usMajor = useSection<UsMajorResult>("usMajor", 15_000);
+  const topTraders = useSection<TopTraderRow[]>("topTraders", 120_000);
   const { lens } = useMarketLens();
   const [sig, setSig] = useState<MarketSignal | null>(null);
   const [indexDetail, setIndexDetail] = useState<string | null>(null);
@@ -733,6 +741,13 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
               </ul>
             )}
           </Panel>
+          {/* 시황 대시보드에서 녹여 온 칸들 (2026-12-17 — 벤티지: "시황의 이것들도 전광판에 녹이자") — 같은 부품·같은 조회 */}
+          <Panel title="개미 토론" sub="네이버 종목토론 순위" more="#/overview" cls="ant">
+            <DiscussionRankPanel onSelectStock={onSelectStock} />
+          </Panel>
+          <Panel title="시장 체온계" more="#/overview" cls="thermo">
+            <ThermoPanel lens={lens} />
+          </Panel>
         </div>
 
         <div className="bd-col">
@@ -783,6 +798,12 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
                 </div>
               </div>
             ))}
+          </Panel>
+          <Panel title="주도주·급소" sub="상한가 · 거래 급증 · 1년 최대 거래 · 프로그램" more="#/overview" cls="pulse">
+            <PulsePanel onSelectStock={onSelectStock} />
+          </Panel>
+          <Panel title="테마 흐름" sub="주도 · 부상 · 휴식" more="#/overview" cls="rot">
+            <RotationStrip lens={lens} onSelectStock={onSelectStock} />
           </Panel>
         </div>
 
@@ -838,6 +859,30 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
                 </div>
               </div>
             )}
+          </Panel>
+          <Panel title="실시간 조회순위" sub="키움 고객 조회 1분 기준" more="#/overview" cls="inquiry">
+            <InquiryRankPanel onSelectStock={onSelectStock} />
+          </Panel>
+          <Panel title="돈의 방향 (한미 ETF)" more="#/overview" cls="mflow">
+            <MoneyFlowPanel onSelectStock={onSelectStock} />
+          </Panel>
+          <Panel title="수익률 상위 고객 · 네이버페이" sub="키움 상위 계좌 순매수 · 억원" more="#/overview" cls="top">
+            {!topTraders.data && <div className="bd-empty">{topTraders.error ?? "불러오는 중…"}</div>}
+            {topTraders.data && (
+              <ol className="bd-rank bd-top">
+                {topTraders.data.slice(0, 10).map((r, i) => (
+                  <li key={r.code}>
+                    <button type="button" onClick={() => onSelectStock(normalizeStockCode(r.code), r.name)} title={`상위 계좌 ${r.accounts}곳 · 평균단가 ${r.avgBuyPrice.toLocaleString()} · 수익률 ${r.profitRate.toFixed(0)}%`}>
+                      <span className="bd-rank-n">{i + 1}</span>
+                      <span className="bd-rank-name">{r.name}</span>
+                      <span className={`bd-rank-rate ${signClass(r.changeRate)}`}>{pct(r.changeRate)}</span>
+                      <span className={`bd-rank-tv ${signClass(r.netAmount)}`}>{Math.round(r.netAmount).toLocaleString()}억</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <NpayRankPanel onSelectStock={onSelectStock} />
           </Panel>
         </div>
       </div>

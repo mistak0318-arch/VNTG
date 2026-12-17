@@ -25606,3 +25606,16 @@ tr.gv-strong td:first-child { color: var(--text); }
   .bd3 .bd-strip { display: flex; }
   .bd3 .bd-cell.idx { flex-basis: 11.5rem; }
 }
+/* 시황에서 녹여 온 칸들 — 폰 차례 (2026-12-17) */
+@media (max-width: 900px) {
+  .bd3 .bd-panel.pulse { order: 6; }
+  .bd3 .bd-panel.inquiry { order: 7; }
+  .bd3 .bd-panel.rot { order: 8; }
+  .bd3 .bd-panel.mflow { order: 9; }
+  .bd3 .bd-panel.thermo { order: 10; }
+  .bd3 .bd-panel.ant { order: 11; }
+  .bd3 .bd-panel.top { order: 12; }
+  .bd3 .bd-panel.news { order: 13; }
+}
+.bd3 .bd-top { margin-bottom: 0.5rem; }
+.bd3 .bd-panel.mflow .bd-panel-b, .bd3 .bd-panel.rot .bd-panel-b { padding: 0.3rem 0.5rem 0.5rem; }
