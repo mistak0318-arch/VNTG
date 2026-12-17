@@ -24924,6 +24924,24 @@ tr.gv-strong td:first-child { color: var(--text); }
 }
 .candle-bar.on.show { display: flex; }
 .candle-bar.on.at-bottom { top: auto; bottom: 2px; }
+/*
+ * 짚는 띠가 봉을 가린다 (2026-12-17 — 벤티지: "길게 누르면 나오는거 … 뒤에 안보이는데 반투명으로
+ * 하던지 글씨를 좀 줄여주던지"). 둘 다 한다. 바탕은 반쯤 비치게, 글씨는 한 단계 작게, 대신 글자에
+ * 바탕색 테두리 그림자를 둘러서 봉 위에 올라가도 읽히게 한다.
+ */
+.candle-bar.on {
+  padding: 2px 5px;
+  font-size: 0.66rem;
+  line-height: 1.25;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  border-color: color-mix(in srgb, var(--border) 60%, transparent);
+  text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel);
+}
+.candle-bar.on .cb-line { gap: 1px 7px; }
+.candle-bar.on .cb-now > b { font-size: 0.76rem; }
+.candle-bar.on .cb-now > .cb-r { font-size: 0.68rem; }
+.candle-bar.on .cb-r { font-size: 0.6rem; }
+.candle-bar.on .cb-sub { font-size: 0.62rem; }
 .chart-xlbl {
   display: none;
   position: absolute;
