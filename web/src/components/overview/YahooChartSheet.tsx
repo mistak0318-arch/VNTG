@@ -1,5 +1,6 @@
 import { bigChartH } from "../../chartSize";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { OhlcStrip } from "./OhlcStrip";
 import { useSheetBack } from "../../useSheetBack";
 import type { UTCTimestamp } from "lightweight-charts";
@@ -771,7 +772,8 @@ export function YahooChartSheet({
         </div>
   );
 
-  return (
+  /* 포털로 body 에 — 카드 조상(container-type)에 갇혀 위가 잘렸다 (2026-12-17 — 벤티지: "돈의 방향에서 외국 ETF 클릭하면 위에 짤리네") */
+  return createPortal(
     <div className="overlay" onClick={onClose}>
       <div className="sheet yc" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
@@ -1179,6 +1181,7 @@ export function YahooChartSheet({
         )}
       </div>
     </div>
+    , document.body,
   );
 }
 
