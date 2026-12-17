@@ -700,7 +700,8 @@ export function ScreenerPage({
    * 「탭 순서·구성」이 정하므로 따로 고르는 칸을 두지 않는다.
    */
   const [tabsOpen, setTabsOpen] = useState(false);
-  const TAB_FOLD = 6;
+  /* 여섯 → 열 (2026-12-17 — 벤티지: "10개 정도 보이게 해줘 6개는 너무 작다") */
+  const TAB_FOLD = 10;
   const liveTabs = TABS.filter((t) => !hideSet.has(t.key)).sort(
     (a, b) => tabOrder.orderOf(a.key) - tabOrder.orderOf(b.key),
   );
