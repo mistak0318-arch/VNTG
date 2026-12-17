@@ -75,6 +75,11 @@ export interface BarRow {
  */
 export interface FlowRow {
   d: string;
+  /**
+   * **15:55 사진** — 마감 뒤 첫 바퀴(정규장 기준)에 받은 외인·기관·개인 (2026-12-17).
+   * 20:10 확정 바퀴가 줄을 덮어써도 이건 남긴다 → 「장마감 뒤(NXT·애프터) 순매수 = 지금 − 사진」.
+   */
+  c?: { fgn: number | null; org: number | null; ind: number | null };
   /** 개인 */
   ind: number | null;
   /** 외국인 */
@@ -255,6 +260,22 @@ export async function saveExtraLedger(l: DailyLedger): Promise<void> {
  * 종가 `ca` 를 갈라 둔다). 만약 나중에 여기로 일봉을 태우게 되면 `BarRow.c` 가 조용히
  * 애프터 값으로 덮인다 — 그때는 `mergeBars` 처럼 그날 하루만 예외를 둬야 한다.
  */
+/**
+ * 수급 원장 전용 merge — 같은 날 줄을 덮을 때 **15:55 사진(c)을 지킨다**.
+ * 옛 줄에 사진이 없고 그게 원장의 마지막 날이면, 옛 값 자체가 그날 첫 마감 뒤 값이니 사진으로 삼는다.
+ */
+export function mergeFlowRows(oldRows: FlowRow[], got: FlowRow[], keep: number): FlowRow[] {
+  const by = new Map(oldRows.map((r) => [r.d, r] as const));
+  const lastD = oldRows.reduce((m, r) => (r.d > m ? r.d : m), "");
+  const carried = got.map((r) => {
+    const o = by.get(r.d);
+    if (!o) return r;
+    const c = o.c ?? (o.d === lastD ? { fgn: o.fgn, org: o.org, ind: o.ind } : undefined);
+    return c ? { ...r, c } : r;
+  });
+  return mergeRows(oldRows, carried, keep);
+}
+
 export function mergeRows<T extends { d: string }>(oldRows: T[], got: T[], keep: number): T[] {
   const by = new Map<string, T>();
   for (const r of oldRows) if (r.d) by.set(r.d, r);

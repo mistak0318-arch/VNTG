@@ -25619,3 +25619,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 }
 .bd3 .bd-top { margin-bottom: 0.5rem; }
 .bd3 .bd-panel.mflow .bd-panel-b, .bd3 .bd-panel.rot .bd-panel-b { padding: 0.3rem 0.5rem 0.5rem; }
+/* 투자자 수급 — 오늘 줄 밑 「15:55 뒤」 (2026-12-17) */
+.itr tr.itr-after td { font-size: 0.85em; border-top: 1px dashed var(--border); }
+.itr tr.itr-after td.sticky-col { color: var(--muted); font-weight: 600; white-space: nowrap; padding-left: 1.2em; }

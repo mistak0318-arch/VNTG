@@ -7,7 +7,7 @@ import { EtfHoldersPanel } from "./EtfHoldersPanel";
 import { IntradayFlow, ProgramFlowBars } from "./IntradayPanels";
 import { CompanyPanel } from "./CompanyPanel";
 import { type PeriodReturns } from "./CompanySnapshot";
-import { InvestorTrendTable } from "./InvestorTrendTable";
+import { InvestorTrendTable, type CloseSnap } from "./InvestorTrendTable";
 import { NewsDisclosurePanel } from "./NewsDisclosurePanel";
 import { WhenNear } from "./WhenNear";
 import { OpinionPanel } from "./OpinionPanel";
@@ -397,6 +397,7 @@ export function StockTabsSection({
   });
 
   const investorRows = pickList(investorChart ?? undefined, ["stk_invsr_orgn_chart"]);
+  const investorSnap = (investorChart?.closeSnap ?? null) as CloseSnap | null;
   const dailyCloses = pickList(daily ?? undefined, ["stk_dt_pole_chart_qry"])
     .map((c) => Number(c.cur_prc))
     .filter((n) => Number.isFinite(n));
@@ -567,7 +568,7 @@ export function StockTabsSection({
             </WhenNear>
             <WhenNear minHeight={260} onShow={() => setWantInvestor(true)}>
               <h3 className="section-heading">투자자 수급</h3>
-              <InvestorTrendTable rows={investorRows} onNeedDays={setInvestorDays} />
+              <InvestorTrendTable rows={investorRows} onNeedDays={setInvestorDays} closeSnap={investorSnap} />
             </WhenNear>
             <WhenNear minHeight={200}>
               <h3 className="section-heading">프로그램 수급</h3>
@@ -584,7 +585,7 @@ export function StockTabsSection({
         {tab === "orderbook" && <OrderBookPanel code={code} />}
         {tab === "broker" && <BrokerFlowPanel code={code} />}
         {tab === "program" && <ProgramFlowPanel code={code} />}
-        {tab === "investor" && <InvestorTrendTable rows={investorRows} onNeedDays={setInvestorDays} />}
+        {tab === "investor" && <InvestorTrendTable rows={investorRows} onNeedDays={setInvestorDays} closeSnap={investorSnap} />}
         {tab === "credit" && <CreditPanel code={code} />}
         {tab === "strength" && <StrengthPanel code={code} />}
         {tab === "tradeSize" && <TradeSizePanel code={code} />}

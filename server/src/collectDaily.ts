@@ -8,6 +8,7 @@ import {
   autoTrim,
   keepDays,
   loadLedger,
+  mergeFlowRows,
   mergeRows,
   saveLedger,
   type DailyLedger,
@@ -396,7 +397,8 @@ export function startCollectDaily(
           if (got.length > 0) {
             const before = (led[kind] as { d: string }[] | undefined)?.length ?? 0;
             /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-            (led as any)[kind] = mergeRows((led[kind] as any) ?? [], got as any, keep);
+            (led as any)[kind] =
+              kind === "flow" ? mergeFlowRows((led.flow as any) ?? [], got as any, keep) : mergeRows((led[kind] as any) ?? [], got as any, keep);
             const after = (led[kind] as { d: string }[]).length;
             progress.added[kind] = (progress.added[kind] ?? 0) + Math.max(0, after - before);
           }
@@ -448,7 +450,7 @@ export function startCollectDaily(
           const closed = closedForToday("flow");
           if (!closed) got = got.filter((r) => r.d !== todayYmd());
           /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-          if (got.length > 0) led.flow = mergeRows((led.flow as any) ?? [], got as any, keep) as any;
+          if (got.length > 0) led.flow = mergeFlowRows((led.flow as any) ?? [], got as any, keep) as any;
           if (closed) led.fetchedAt.flow = new Date().toISOString();
           led.updatedAt = new Date().toISOString();
           await saveExtraLedger(led).catch(() => undefined);

@@ -144,55 +144,21 @@ export function flowAfterSnapshot(): Record<string, unknown> {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 /**
- * **장 마감 뒤 수급 시험** (2026-12-17 — 벤티지: "오늘 투자자수급에 아래 한칸 추가해서 정규장 끝나고 3시 30분부터
- * 8시까지의 수급변화추이를 나타내주면 어때?"). 재료 후보가 둘이다:
- *   ① `ka10066` 장마감후투자자별매매요청 — 이름은 딱 맞는데 **시장 전체 목록**이고 무엇을 담는지 문서에 없다
- *   ② `ka10060` 을 거래소별(KRX 단독 · _NX · _AL)로 — 통합 − (그때까지의 값) 으로 뺄 수 있나
- * 서버가 뜨고 90초 뒤 **한 번** 불러 health.json 「장마감후시험」에 남긴다(조회 여섯 번). 대형주 둘만, 금액은 백만원 그대로.
+ * **오늘(12/17) 밤 한 번만 수급 원장 다시 받기.** 20:10 확정 바퀴에 「수급」을 넣은 배포가 20:10 뒤(21:17)라
+ * 오늘 줄이 15:55 값(SK하이닉스 외인 465억)으로 남았다 — 시세분석 표가 키움(1,966억)과 달랐다.
+ * 새 merge 가 15:55 값을 사진(c)으로 남기고 확정값으로 덮는다. 날짜를 박아 둬 내일부터는 안 돈다.
  */
-const afterTrTest: Record<string, unknown> = { 상태: "아직" };
-async function runAfterTrTest(client: KiwoomClient): Promise<void> {
-  afterTrTest.상태 = "도는 중";
-  afterTrTest.시각 = kst().hm;
-  const pickRow = (r: Record<string, unknown> | undefined) =>
-    r ? { 외인: r.frgnr_invsr, 기관: r.orgn, 개인: r.ind_invsr, 거래량: r.trde_qty ?? r.acc_trde_qty, 현재가: r.cur_prc, dt: r.dt } : null;
-  for (const stex of ["1", "2", "3"]) {
-    try {
-      const res = await client.request<Record<string, unknown>>("/api/dostk/mrkcond", "ka10066", { mrkt_tp: "000", amt_qty_tp: "1", trde_tp: "0", stex_tp: stex });
-      const rows = (res.data?.opaf_invsr_trde ?? []) as Record<string, unknown>[];
-      const by = (c: string) => rows.find((x) => String(x.stk_cd ?? "").replace(/_(AL|NX)$/i, "") === c);
-      afterTrTest[`ka10066_stex${stex}`] = {
-        줄수: rows.length,
-        키: Object.keys(res.data ?? {}).join(","),
-        첫줄: rows[0] ? { 코드: rows[0].stk_cd, 이름: rows[0].stk_nm, ...pickRow(rows[0]) } : null,
-        하이닉스: pickRow(by("000660")),
-        삼성전자: pickRow(by("005930")),
-      };
-    } catch (e) {
-      afterTrTest[`ka10066_stex${stex}`] = `실패 ${e instanceof Error ? e.message : String(e)}`.slice(0, 160);
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  const ymd = kst().date.replace(/-/g, "");
-  for (const suf of ["", "_NX", "_AL"]) {
-    try {
-      const res = await client.request<Record<string, unknown>>("/api/dostk/chart", "ka10060", { stk_cd: `000660${suf}`, dt: ymd, amt_qty_tp: "1", trde_tp: "0", unit_tp: "1000" });
-      const rows = (res.data?.stk_invsr_orgn_chart ?? []) as Record<string, unknown>[];
-      afterTrTest[`ka10060_하이닉스${suf || "_KRX"}`] = pickRow(rows[0]);
-    } catch (e) {
-      afterTrTest[`ka10060_하이닉스${suf || "_KRX"}`] = `실패 ${e instanceof Error ? e.message : String(e)}`.slice(0, 160);
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  afterTrTest.상태 = "봤다";
-}
-export function afterTrTestSnapshot(): Record<string, unknown> {
-  return afterTrTest;
+function catchUpFlowTonight(client: KiwoomClient): void {
+  const t = kst();
+  if (t.date !== "2026-12-17" || t.hm < "20:15") return;
+  setTimeout(() => {
+    void import("./collectDaily.js").then((m) => m.startCollectDaily(client, ["flow"])).catch(() => undefined);
+  }, 120_000).unref?.();
 }
 
 export function startFlowAfterProbe(client: KiwoomClient): void {
   if (timer) return;
-  setTimeout(() => void runAfterTrTest(client).catch((e: Error) => (afterTrTest.상태 = `실패 ${e.message}`)), 90_000).unref?.();
+  catchUpFlowTonight(client);
   void restore(); // health.json 이 다음 틱 전에도 되살린 값을 보이게
   timer = setInterval(() => void tick(client).catch(() => undefined), 60_000);
   timer.unref?.();

@@ -109,11 +109,21 @@ function changeRate(row: RawRecord): number | null {
   return (diff / base) * 100;
 }
 
+export interface CloseSnap {
+  d: string;
+  fgn: number | null;
+  org: number | null;
+  ind: number | null;
+}
+
 export function InvestorTrendTable({
   rows,
   onNeedDays,
+  closeSnap,
 }: {
   rows: RawRecord[];
+  /** 오늘 15:55 사진 — 있으면 오늘 줄 밑에 「장마감 뒤」 칸 (2026-12-17) */
+  closeSnap?: CloseSnap | null;
   /** 갖고 있는 줄보다 긴 기간을 골랐을 때 부모에게 더 받아 달라고 한다 (선택) */
   onNeedDays?: (days: number) => void;
 }) {
@@ -299,7 +309,7 @@ export function InvestorTrendTable({
               const latest = i === 0;
               const dt = String(r.dt ?? "");
               const isToday = latest && dt === todayYmd();
-              return (
+              const row = (
                 <tr key={i} className={latest ? "itr-latest" : undefined}>
                   <td className="sticky-col">
                     {fmtDt(dt)}
@@ -316,6 +326,33 @@ export function InvestorTrendTable({
                   ))}
                 </tr>
               );
+              /*
+               * **장마감 뒤 칸** (2026-12-17 — 벤티지: "오늘 투자자수급에 아래 한칸 추가해서 정규장 끝나고 …
+               * 위에는 통합인거고. 그럼 장외에 외국인 수급이 확 들어왔는지 아닌지 알 수 있잖아").
+               * 위 줄(통합, 지금) − 15:55 사진. 15:55 이후 NXT 애프터·KRX 시간외에서 들어온 몫이다.
+               */
+              const snapKey: Record<string, keyof CloseSnap> = { ind_invsr: "ind", frgnr_invsr: "fgn", orgn: "org" };
+              const after =
+                isToday && closeSnap && closeSnap.d === dt ? (
+                  <tr key="after" className="itr-after">
+                    <td className="sticky-col" title="위 줄(통합·지금) − 15:55 에 받아 둔 값 · NXT 애프터와 시간외에서 들어온 몫">
+                      └ 15:55 뒤
+                    </td>
+                    <td />
+                    <td />
+                    {cols.map((c, j) => {
+                      const k = snapKey[c.key];
+                      const base = k ? (closeSnap[k] as number | null) : null;
+                      const v = k && base !== null && r[c.key] !== undefined ? (Number(String(r[c.key]).replace(/[+,]/g, "")) || 0) - base : null;
+                      return (
+                        <td key={c.key} className={`${v === null ? "" : signClass(v)} ${cls(c, j)}`}>
+                          {v === null ? "" : `${v > 0 ? "+" : ""}${fmtNum(v)}`}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ) : null;
+              return after ? [row, after] : row;
             })}
           </tbody>
         </table>

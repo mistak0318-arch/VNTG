@@ -39,6 +39,22 @@ import { themeTrend, themeTrendOverview, TREND_DAYS } from "../themeTrend.js";
 import { themeChart, CHART_DAYS, type ChartDays } from "../themeChart.js";
 import { marketThermo, themeRotation, usOvernight } from "../marketLens.js";
 import { buildCloses, closesProgress, loadBars, loadCloses, regularCloseOf } from "../dailyCloses.js";
+import { loadExtraLedger, loadLedger as loadLedgerSnap, type DailyLedger } from "../dailyStore.js";
+
+/** 오늘 수급 원장 줄의 15:55 사진 — 없으면 null */
+async function closeSnapOf(code: string): Promise<{ d: string; fgn: number | null; org: number | null; ind: number | null } | null> {
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+  for (const load of [loadLedgerSnap, loadExtraLedger] as ((c: string) => Promise<DailyLedger>)[]) {
+    const led = await load(code).catch(() => null);
+    const row = led?.flow?.find((r) => r.d === today);
+    if (!row) continue;
+    if (row.c) return { d: today, ...row.c };
+    const at = Date.parse(String(led?.fetchedAt?.flow ?? ""));
+    const hm = Number.isFinite(at) ? new Date(at + 9 * 3600_000).toISOString().slice(11, 16) : "";
+    return hm && hm < "20:00" ? { d: today, fgn: row.fgn, org: row.org, ind: row.ind } : null;
+  }
+  return null;
+}
 import { themeLinks } from "../themeLinks.js";
 import {
   fetchAllThemes,
@@ -543,6 +559,11 @@ export function createMarketRouter(client: KiwoomClient): Router {
        * 실제와 안 맞는다고 한 자리다.
        */
       await overlayKrxCloses(rows, req.params.code.replace(/_(AL|NX)$/i, ""));
+      /*
+       * **장마감 뒤 칸의 기준** (2026-12-17 — 벤티지: "정규장 끝나고 3시 30분부터 8시까지의 수급변화추이").
+       * 원장의 오늘 줄 15:55 사진(c). 사진이 없고 줄이 20:00 뒤에 받은 것이면 기준이 못 된다 — 안 준다.
+       */
+      data.closeSnap = await closeSnapOf(req.params.code.replace(/_(AL|NX)$/i, "")).catch(() => null);
       res.json(data);
     } catch (err) {
       next(err);
