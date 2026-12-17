@@ -2028,7 +2028,19 @@ export function ScreenerPage({
                 </button>
               ))}
             {sb && (
-              <button className={`filter-btn${sbEdit ? " active" : ""}`} onClick={() => setSbEdit(!sbEdit)} title="쪽·레이블·종목 넣고 빼기">
+              <button
+                className={`filter-btn${sbEdit ? " active" : ""}`}
+                onClick={() => {
+                  if (sbEdit) return setSbEdit(false);
+                  /* 편집은 **새 판에서** 시작한다 — 들고 있던 판은 다른 기기에서 고치기 전 것일 수 있다 (2026-12-17) */
+                  void api
+                    .signboard()
+                    .then((r) => setSb(r))
+                    .catch(() => undefined)
+                    .finally(() => setSbEdit(true));
+                }}
+                title="쪽·레이블·종목 넣고 빼기"
+              >
                 ✎ 편집
               </button>
             )}
@@ -2201,13 +2213,27 @@ export function ScreenerPage({
         )}
         {sbOn && sb && sbEdit && (
           <SignboardEditor
+            key={sb.updatedAt ?? ""}
             board={sb}
             pageIdx={sbPage}
             nameOf={(c) => data?.rows.find((r) => r.code === c)?.name ?? c}
             onSave={async (b, k) => {
-              const saved = await api.signboardSave(b);
-              setSb(saved);
-              setSbPage(k);
+              try {
+                const saved = await api.signboardSave(b);
+                setSb(saved);
+                setSbPage(k);
+              } catch (e) {
+                /* 다른 화면에서 판이 바뀌었으면 새 판을 받아 편집기를 그 판으로 다시 연다(key=updatedAt) */
+                if (/다른 화면에서 판이 바뀌/.test((e as Error).message)) {
+                  const fresh = await api.signboard().catch(() => null);
+                  if (fresh) {
+                    setSb(fresh);
+                    window.alert((e as Error).message);
+                    return;
+                  }
+                }
+                throw e;
+              }
             }}
             onClose={() => setSbEdit(false)}
           />

@@ -952,6 +952,18 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
   });
   router.put("/signboard/board", async (req, res, next) => {
     try {
+      /*
+       * **옛 판으로 덮어쓰지 않는다** (2026-12-17 — 벤티지: "양자 레이블 지웠거든 … 또 살아났네").
+       * 화면은 판을 한 번 받아 쥐고 있다가 저장할 때 **통째로** 보낸다. 폰에서 지운 뒤 지우기 전에 열어 둔
+       * PC 화면(또는 그 반대)에서 무엇이든 고쳐 저장하면 지운 레이블이 그 옛 판과 함께 되살아난다.
+       * 그래서 화면이 들고 있던 판의 `updatedAt` 이 지금 판과 다르면 받지 않는다(409) — 화면은 새 판을 받아 다시 고친다.
+       */
+      const body = req.body as Signboard;
+      const cur = await loadSignboard(client);
+      if (body?.updatedAt && cur.updatedAt && body.updatedAt !== cur.updatedAt) {
+        res.status(409).json({ error: "다른 화면에서 판이 바뀌었습니다 — 새 판을 불러왔어요. 다시 고쳐 주세요", stale: true });
+        return;
+      }
       sbTopCache = null; /* 레이블이 바뀌었으니 상위 셋도 새로 */
       res.json(await saveSignboard(req.body as Signboard));
     } catch (err) {
