@@ -166,7 +166,7 @@ function TermChip({
  * ④를 미리 안 받는 이유: 칩이 다섯~여덟 개인데 전부 미리 받으면 브리핑 화면
  * 하나에 뉴스 조회가 여덟 번 나간다. 눌러야 보는 값이라 눌렀을 때 받는 것이 맞다.
  */
-function TermEvidence({
+export function TermEvidence({
   item,
   names,
   onSelectStock,

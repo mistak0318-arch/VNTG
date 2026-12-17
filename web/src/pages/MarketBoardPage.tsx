@@ -19,7 +19,8 @@
  * 조회 — 지수·수급은 섹션 캐시. 화제(topic-pulse)·거래대금 상위(ka10030 한 콜)·관심종목 시세·주요뉴스는
  * 각자 제 주기로. 주도주 스캔은 4콜쯤이라 5분에 한 번.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   api,
   normalizeStockCode,
@@ -29,6 +30,9 @@ import {
   type LeaderScan,
   type MarketFlow,
   type MarketSignal,
+  type MoneyNow,
+  type PulseItem,
+  type TriagePick,
   type NaverNewsItem,
   type TopicPulse,
   type UsMajorResult,
@@ -40,6 +44,7 @@ import { useMarketLens } from "../components/MarketLensPanel";
 import { IndexDetailSheet } from "../components/overview/IndexDetailSheet";
 import { YahooChartSheet, type ChartTarget } from "../components/overview/YahooChartSheet";
 import { Sparkline } from "../components/overview/Sparkline";
+import { TermEvidence } from "../components/TopicPulse";
 
 type Level = "green" | "yellow" | "red";
 interface Regime {
@@ -289,7 +294,7 @@ function packBubbles(items: TopicPulse["items"], w: number, h: number): Bubble[]
   return placed;
 }
 
-function IssueBubbles({ pulse, onSelectStock }: { pulse: TopicPulse | null; onSelectStock: (code: string, name: string) => void }) {
+function IssueBubbles({ pulse, onPick }: { pulse: TopicPulse | null; onPick: (item: PulseItem) => void }) {
   const W = 480;
   const H = 300;
   const bubbles = useMemo(() => (pulse ? packBubbles(pulse.items, W, H) : []), [pulse]);
@@ -299,15 +304,19 @@ function IssueBubbles({ pulse, onSelectStock }: { pulse: TopicPulse | null; onSe
     <svg className="bd-bubbles" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="시장 이슈 키워드">
       {bubbles.map((b) => {
         const fs = Math.max(10, Math.min(20, b.r * 0.42 - (b.term.length > 4 ? (b.term.length - 4) * 1.2 : 0)));
+        /*
+         * **누르면 그 자리에서 근거를 띄운다** (2026-12-17 — 벤티지: "시장 이슈에서 클릭하면 이상한대로
+         * 넘어가고 미니 팝업으로 관련내용 뜨게 해야지"). 예전엔 종목이 걸려 있으면 **첫 종목 화면**으로,
+         * 없으면 뉴스 메뉴로 갔다 — 「부사장」을 누르면 아무 종목이나 열렸다.
+         */
         const go = () => {
-          if (b.codes.length > 0) onSelectStock(b.codes[0], b.term);
-          else window.location.hash = "#/news";
+          const it = pulse.items.find((x) => x.term === b.term);
+          if (it) onPick(it);
         };
         return (
           <g key={b.term} className={`bd-bub ${b.where}${b.fresh ? " fresh" : ""}`} transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)})`} onClick={go} style={{ cursor: "pointer" }}>
             <title>
-              {b.term} · {b.where === "both" ? "뉴스·텔레그램 둘 다" : b.where === "channel" ? "텔레그램" : "뉴스"} {b.n}건{b.fresh ? " · 처음 보는 말" : ""}
-              {b.codes.length ? ` · 종목 ${b.codes.length}` : ""}
+              {b.term} · {b.where === "both" ? "뉴스·텔레그램 둘 다" : b.where === "channel" ? "텔레그램" : "뉴스"} {b.n}건{b.fresh ? " · 처음 보는 말" : ""} · 눌러서 근거 보기
             </title>
             <circle r={b.r} />
             <text y={fs * 0.35} textAnchor="middle" fontSize={fs} fontWeight={700}>
@@ -322,6 +331,40 @@ function IssueBubbles({ pulse, onSelectStock }: { pulse: TopicPulse | null; onSe
         );
       })}
     </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 미니 팝업 — 메뉴로 넘어가지 않고 그 자리에서 (2026-12-17)              */
+/* ------------------------------------------------------------------ */
+function MiniPop({ title, sub, more, moreLabel, onClose, children }: { title: ReactNode; sub?: ReactNode; more?: string; moreLabel?: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  /* 포털로 — 조상의 container-type 이 position:fixed 를 가두면 잘린다 (fixed-trapped-by-container-type) */
+  return createPortal(
+    <div className="bdp-back" onClick={onClose}>
+      <div className="bdp" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <header className="bdp-h">
+          <div className="bdp-t">
+            <b>{title}</b>
+            {sub && <small>{sub}</small>}
+          </div>
+          <button type="button" className="bdp-x" onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </header>
+        <div className="bdp-b">{children}</div>
+        {more && (
+          <a className="bdp-more" href={more} onClick={onClose}>
+            {moreLabel ?? "자세히"} ›
+          </a>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -352,7 +395,39 @@ const hm = (iso: string): string => {
 
 type VolRow = { code: string; name: string; price: number; changeRate: number; tv: number };
 type WatchRow = { code: string; name: string; price: number; changeRate: number };
+type SbLabel = Awaited<ReturnType<typeof api.signboardTop>>["labels"][number];
+type LeadSector = LeaderScan["sectors"][number];
 
+/** 팝업 하나 — 한 번에 하나만 뜬다 */
+type Pop =
+  | { kind: "term"; item: PulseItem }
+  | { kind: "sector"; label: SbLabel }
+  | { kind: "lead"; sector: LeadSector }
+  | { kind: "money" };
+
+const MONEY_KIND: Record<MoneyNow["verdict"]["kind"], { label: string; cls: string; icon: string }> = {
+  in: { label: "돈이 들어오는 장", cls: "in", icon: "🟢" },
+  out: { label: "돈이 빠지는 장", cls: "out", icon: "🔴" },
+  rotate: { label: "회전만 도는 장", cls: "rotate", icon: "🟡" },
+  unknown: { label: "판정 보류", cls: "", icon: "⚪" },
+};
+
+const tvText = (eokV: number): string => (eokV >= 10_000 ? `${(eokV / 10_000).toFixed(2)}조` : `${Math.round(eokV).toLocaleString()}억`);
+
+/**
+ * 전광판 (2026-12-17 다시 — 벤티지: "전광판 메뉴 기능 좀 손봐봐 … 우리 기능도 많아졌고 하니깐
+ * 전면적으로 재구성해봐" → 선택지 「지금 시장 한 장」).
+ *
+ *   ┌ 지수 띠 (국면·코스피·코스닥·수급·선물·VIX·환율) ─────────────────────┐
+ *   │ 💧 돈의 흐름 판정 한 줄 (돈의 흐름 「지금」과 같은 판정)                │
+ *   ├ 시장 이슈 버블 ──────┬ 섹터 전광판 상위 ─────┬ 거래대금 상위 ─────────┤
+ *   │ 화제 뉴스            │ 오늘의 주도주         │ 관심종목                 │
+ *   └──────────────────────┴───────────────────────┴──────────────────────────┘
+ *
+ * 9/22 뒤에 생긴 것(돈의 흐름 「지금」·섹터 전광판·화제 솎기)을 **요약으로만** 끌어온다 — 계산은
+ * 각자의 서버 캐시 그대로라 키움 조회가 늘지 않는다. 칸을 누르면 **메뉴로 넘어가지 않고 미니 팝업**,
+ * 메뉴로 가는 건 팝업 아래 「자세히 ›」와 칸 제목 옆 「더 보기 ›」 둘뿐이다.
+ */
 export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: string, name: string) => void }) {
   const indices = useSection<IndexCard[]>("indices", 5_000);
   const flow = useSection<MarketFlow>("flow", 20_000);
@@ -362,9 +437,17 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
   const [sig, setSig] = useState<MarketSignal | null>(null);
   const [indexDetail, setIndexDetail] = useState<string | null>(null);
   const [chart, setChart] = useState<ChartTarget | null>(null);
+  const [pop, setPop] = useState<Pop | null>(null);
+  const closePop = useCallback(() => setPop(null), []);
+  const pick = (code: string, name: string) => {
+    setPop(null);
+    onSelectStock(code, name);
+  };
 
-  /* 다섯 칸의 재료 — 각자 제 주기 */
+  /* 칸마다 제 주기 — 전부 서버 캐시가 있는 자리 */
   const pulse = usePoll<TopicPulse>(() => api.topicPulse("now"), 60_000);
+  const money = usePoll<MoneyNow>(() => api.moneyNow(false), 60_000);
+  const sbTop = usePoll(() => api.signboardTop(), 60_000);
   const leaders = usePoll<LeaderScan>(() => api.leaderScan(false), 300_000);
   const volume = usePoll<VolRow[]>(async () => {
     const raw = (await api.volumeRanking("000", "3")) as { tdy_trde_qty_upper?: Record<string, unknown>[] };
@@ -381,17 +464,13 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
     const [w, q] = await Promise.all([api.watchlist(), api.watchQuotes()]);
     return { items: w.items.filter((i) => !i.divider), quotes: q.quotes };
   }, 30_000);
-  const news = usePoll<{ items: NaverNewsItem[]; leads: Record<string, { code: string; name: string }[]> }>(async () => {
+  /* 화제 뉴스 — 「지금의 화제」가 고른 것. 없으면 네이버 주요 뉴스로 메운다 */
+  const news = usePoll<{ triage: TriagePick[] | null; main: NaverNewsItem[] }>(async () => {
+    const t = await api.newsTriage().catch(() => null);
+    const picks = t?.triage?.고른것 ?? [];
+    if (picks.length > 0) return { triage: picks, main: [] };
     const r = await api.newsNaver("main", 1);
-    const items = r.items.slice(0, 10);
-    const leads: Record<string, { code: string; name: string }[]> = {};
-    try {
-      const l = await api.newsLeads(items.map((x) => ({ link: x.link, title: x.title, summary: x.summary })));
-      for (const x of l.leads) leads[x.link] = x.stocks;
-    } catch {
-      /* 종목 칩만 빈다 */
-    }
-    return { items, leads };
+    return { triage: null, main: r.items.slice(0, 8) };
   }, 180_000);
 
   /* 숨은 탭에서는 안 묻는다 — 위 `usePoll` 주석 참고 (2026-09-22) */
@@ -467,7 +546,16 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
     </button>
   );
 
-  /* ── 주도주: 섹터 위주로 다섯, 그 밑에 종목 칩 ── */
+  /* ── 섹터 전광판: 오른 레이블 다섯 + 내린 레이블 둘 ── */
+  const sbRows = useMemo(() => {
+    const ls = (sbTop.data?.labels ?? []).filter((l) => l.avg !== null && l.n > 0);
+    const sorted = [...ls].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0));
+    const top = sorted.slice(0, 5);
+    const bottom = sorted.slice(5).reverse().slice(0, 2).filter((l) => (l.avg ?? 0) < 0);
+    const max = Math.max(0.5, ...ls.map((l) => Math.abs(l.avg ?? 0)));
+    return { top, bottom, max, total: ls.length };
+  }, [sbTop.data]);
+
   const leadSectors = (leaders.data?.sectors ?? []).slice(0, 5);
 
   /* ── 관심종목: 오른 것·내린 것 ── */
@@ -475,9 +563,13 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
     if (!watch.data) return null;
     const quotes = watch.data.quotes;
     const rows: WatchRow[] = [];
+    const seen = new Set<string>();
     for (const i of watch.data.items) {
       const q = quotes[i.code];
-      if (q) rows.push({ code: i.code, name: i.name, price: q.price, changeRate: q.changeRate });
+      if (q && !seen.has(i.code)) {
+        seen.add(i.code);
+        rows.push({ code: i.code, name: i.name, price: q.price, changeRate: q.changeRate });
+      }
     }
     const up = rows.filter((r) => r.changeRate > 0).sort((a, b) => b.changeRate - a.changeRate);
     const down = rows.filter((r) => r.changeRate < 0).sort((a, b) => a.changeRate - b.changeRate);
@@ -487,10 +579,11 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
   }, [watch.data]);
 
   const tvMax = Math.max(1, ...(volume.data ?? []).map((v) => v.tv));
-  const newsLeads = news.data?.leads ?? {};
+  const m = money.data;
+  const mk = m ? MONEY_KIND[m.verdict.kind] : null;
 
   return (
-    <div className="page board bd2">
+    <div className="page board bd2 bd3">
       {/* ① 지수 띠 — 국면 점 · 코스피 · 코스닥 · 오늘 수급 · 선물 · VIX · 환율 */}
       <div className="bd-strip">
         <div className={`bd-cell regime ${regime.level}`} title={regime.reasons.map((r) => r.text).join(" · ")}>
@@ -507,9 +600,7 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
           flowK ? `외인 ${eok(flowK.foreign)}` : "…",
           flowK ? `기관 ${eok(flowK.institution)} · 개인 ${eok(flowK.individual)}` : undefined,
           flowK ? (flowK.foreign > 0 && flowK.institution > 0 ? "positive" : flowK.foreign < 0 && flowK.institution < 0 ? "negative" : "") : "",
-          () => {
-            window.location.hash = "#/briefing";
-          },
+          () => setPop({ kind: "money" }),
         )}
         {cell(
           "fut",
@@ -538,122 +629,306 @@ export function MarketBoardPage({ onSelectStock }: { onSelectStock: (code: strin
         )}
       </div>
 
-      {/* ② 다섯 칸 */}
-      <div className="bd-grid">
-        <Panel title="시장 이슈" sub={pulse.data ? `${pulse.data.hours}시간 · 뉴스 ${pulse.data.health.newsArticles}건${pulse.data.health.channelReady ? " · 텔레그램" : ""}` : undefined} more="#/news" cls="issue">
-          {pulse.data?.headline && <div className={`bd-headline${pulse.data.hot ? " hot" : ""}`}>{pulse.data.headline}</div>}
-          <IssueBubbles pulse={pulse.data} onSelectStock={onSelectStock} />
-          <div className="bd-legend">
-            <span className="both">뉴스·텔레그램 둘 다</span>
-            <span className="channel">텔레그램</span>
-            <span className="news">뉴스</span>
-            <span className="fresh">처음 보는 말</span>
-          </div>
-        </Panel>
-
-        <Panel title="오늘의 주도주" sub={leaders.data ? (leaders.data.intraday ? "장중 중간 모습" : leaders.data.date) : undefined} more="#/leaders" cls="leaders">
-          {!leaders.data && !leaders.error && <div className="bd-empty">주도주를 훑는 중…</div>}
-          {leaders.error && !leaders.data && <div className="bd-empty">{leaders.error}</div>}
-          {leaders.data && leadSectors.length === 0 && <div className="bd-empty">{leaders.data.note}</div>}
-          {leadSectors.map((s) => (
-            <div key={s.name} className="bd-lead">
-              <div className="bd-lead-h">
-                <b>{s.name}</b>
-                <span className={signClass(s.weightedRate)}>{pct(s.weightedRate, 1)}</span>
-                <small>
-                  {s.rising}/{s.members} 상승{s.streak && s.streak > 1 ? ` · ${s.streak}일째` : ""}
-                </small>
-                <i className="bd-lead-bar">
-                  <i style={{ width: `${Math.max(4, Math.min(100, s.breadth))}%` }} />
+      {/* ② 돈의 흐름 판정 한 줄 — 「돈의 흐름 › 지금」과 같은 판정. 누르면 근거 팝업 */}
+      <button type="button" className={`bd-money ${mk?.cls ?? ""}`} onClick={() => m && setPop({ kind: "money" })} disabled={!m}>
+        <span className="bd-money-k">
+          {mk ? `${mk.icon} ${mk.label}` : "💧 돈의 흐름"}
+          {m && <small>{m.slot.label}</small>}
+        </span>
+        <span className="bd-money-line">{m ? m.verdict.line : (money.error ?? "돈의 흐름을 재는 중…")}</span>
+        {m && (
+          <span className="bd-money-parts">
+            {m.verdict.parts
+              .filter((p) => p.sign !== null)
+              .map((p) => (
+                <i key={p.key} className={p.sign === 1 ? "up" : p.sign === -1 ? "down" : "flat"}>
+                  {p.label}
                 </i>
-              </div>
-              <div className="bd-lead-stocks">
-                {s.leaders.slice(0, 4).map((l) => (
-                  <button key={l.code} type="button" className={`bd-chip ${signClass(l.changeRate)}`} onClick={() => onSelectStock(l.code, l.name)} title={l.tags.join(" · ")}>
-                    {l.name} <b>{pct(l.changeRate, 1)}</b>
-                    {l.mark?.super && <em title="슈퍼신호등">★</em>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </Panel>
-
-        <Panel title="거래대금 상위" sub={volume.data ? "통합 · 억원" : undefined} more="#/volume" cls="volume">
-          {!volume.data && <div className="bd-empty">{volume.error ?? "순위를 받는 중…"}</div>}
-          {volume.data && (
-            <ol className="bd-rank">
-              {volume.data.slice(0, 10).map((v, i) => (
-                <li key={v.code}>
-                  <button type="button" onClick={() => onSelectStock(v.code, v.name)}>
-                    <span className="bd-rank-n">{i + 1}</span>
-                    <span className="bd-rank-name">{v.name}</span>
-                    <span className={`bd-rank-rate ${signClass(v.changeRate)}`}>{pct(v.changeRate)}</span>
-                    <span className="bd-rank-tv">{v.tv >= 10_000 ? `${(v.tv / 10_000).toFixed(2)}조` : `${v.tv.toLocaleString()}억`}</span>
-                    <i className="bd-rank-bar" style={{ width: `${(v.tv / tvMax) * 100}%` }} />
-                  </button>
-                </li>
               ))}
+          </span>
+        )}
+      </button>
+
+      {/* ③ 세 열 */}
+      <div className="bd-cols">
+        <div className="bd-col">
+          <Panel title="시장 이슈" sub={pulse.data ? `${pulse.data.hours}시간 · 뉴스 ${pulse.data.health.newsArticles}건${pulse.data.health.channelReady ? " · 텔레그램" : ""}` : undefined} more="#/topic" cls="issue">
+            {pulse.data?.headline && <div className={`bd-headline${pulse.data.hot ? " hot" : ""}`}>{pulse.data.headline}</div>}
+            <IssueBubbles pulse={pulse.data} onPick={(item) => setPop({ kind: "term", item })} />
+            <div className="bd-legend">
+              <span className="both">뉴스·텔레그램 둘 다</span>
+              <span className="channel">텔레그램</span>
+              <span className="news">뉴스</span>
+              <span className="fresh">처음 보는 말</span>
+            </div>
+          </Panel>
+
+          <Panel title="화제 뉴스" sub={news.data?.triage ? "지금의 화제가 고른 것" : news.data ? "주요 뉴스" : undefined} more="#/topic" cls="news">
+            {!news.data && <div className="bd-empty">{news.error ?? "뉴스를 받는 중…"}</div>}
+            {news.data?.triage && (
+              <ul className="bd-tri">
+                {news.data.triage.slice(0, 7).map((p) => (
+                  <li key={p.번호}>
+                    <a href={p.링크} target="_blank" rel="noreferrer" className="bd-tri-t">
+                      {p.제목}
+                    </a>
+                    <div className="bd-tri-m">
+                      {p.시각 && <span>{hm(p.시각)}</span>}
+                      {p.출처 && <span>{p.출처}</span>}
+                      {p.확인필요 && <span className="bd-tri-unc">미확인</span>}
+                      {(p.종목 ?? []).slice(0, 3).map((c) => (
+                        <button key={c} type="button" className="bd-chip tiny" onClick={() => onSelectStock(c, c)}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {news.data && !news.data.triage && (
+              <ul className="bd-tri">
+                {news.data.main.map((n) => (
+                  <li key={n.link}>
+                    <a href={n.link} target="_blank" rel="noreferrer" className="bd-tri-t">
+                      {n.title}
+                    </a>
+                    <div className="bd-tri-m">
+                      <span>{hm(n.at)}</span>
+                      <span>{n.press}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="bd-col">
+          <Panel title="섹터 전광판" sub={sbTop.data ? `레이블 ${sbRows.total}개 · 평균 등락` : undefined} more="#/signboard" cls="sb">
+            {!sbTop.data && <div className="bd-empty">{sbTop.error ?? "섹터를 재는 중…"}</div>}
+            {sbTop.data && sbRows.total === 0 && <div className="bd-empty">섹터 전광판에 레이블이 없습니다</div>}
+            {[...sbRows.top, ...(sbRows.bottom.length ? [null] : []), ...sbRows.bottom].map((l, i) =>
+              l === null ? (
+                <div key="sep" className="bd-sb-sep">
+                  내린 쪽
+                </div>
+              ) : (
+                <button key={l.id + i} type="button" className="bd-sb" onClick={() => setPop({ kind: "sector", label: l })}>
+                  <span className="bd-sb-name">{l.label}</span>
+                  <span className={`bd-sb-rate ${signClass(l.avg ?? 0)}`}>{pct(l.avg, 2)}</span>
+                  <small>
+                    ▲{l.up} ▼{l.dn}
+                  </small>
+                  <i className={`bd-sb-bar ${signClass(l.avg ?? 0)}`} style={{ width: `${(Math.abs(l.avg ?? 0) / sbRows.max) * 100}%` }} />
+                </button>
+              ),
+            )}
+          </Panel>
+
+          <Panel title="오늘의 주도주" sub={leaders.data ? (leaders.data.intraday ? "장중 중간 모습" : leaders.data.date) : undefined} more="#/leaders" cls="leaders">
+            {!leaders.data && !leaders.error && <div className="bd-empty">주도주를 훑는 중…</div>}
+            {leaders.error && !leaders.data && <div className="bd-empty">{leaders.error}</div>}
+            {leaders.data && leadSectors.length === 0 && <div className="bd-empty">{leaders.data.note}</div>}
+            {leadSectors.map((s) => (
+              <div key={s.name} className="bd-lead">
+                <button type="button" className="bd-lead-h" onClick={() => setPop({ kind: "lead", sector: s })}>
+                  <b>{s.name}</b>
+                  <span className={signClass(s.weightedRate)}>{pct(s.weightedRate, 1)}</span>
+                  <small>
+                    {s.rising}/{s.members} 상승{s.streak && s.streak > 1 ? ` · ${s.streak}일째` : ""}
+                  </small>
+                  <i className="bd-lead-bar">
+                    <i style={{ width: `${Math.max(4, Math.min(100, s.breadth))}%` }} />
+                  </i>
+                </button>
+                <div className="bd-lead-stocks">
+                  {s.leaders.slice(0, 3).map((l) => (
+                    <button key={l.code} type="button" className={`bd-chip ${signClass(l.changeRate)}`} onClick={() => onSelectStock(l.code, l.name)} title={l.tags.join(" · ")}>
+                      {l.name} <b>{pct(l.changeRate, 1)}</b>
+                      {l.mark?.super && <em title="슈퍼신호등">★</em>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </Panel>
+        </div>
+
+        <div className="bd-col">
+          <Panel title="거래대금 상위" sub={volume.data ? "통합 · 억원" : undefined} more="#/volume" cls="volume">
+            {!volume.data && <div className="bd-empty">{volume.error ?? "순위를 받는 중…"}</div>}
+            {volume.data && (
+              <ol className="bd-rank">
+                {volume.data.slice(0, 10).map((v, i) => (
+                  <li key={v.code}>
+                    <button type="button" onClick={() => onSelectStock(v.code, v.name)}>
+                      <i className="bd-rank-bar" style={{ width: `${(v.tv / tvMax) * 100}%` }} />
+                      <span className="bd-rank-n">{i + 1}</span>
+                      <span className="bd-rank-name">{v.name}</span>
+                      <span className={`bd-rank-rate ${signClass(v.changeRate)}`}>{pct(v.changeRate)}</span>
+                      <span className="bd-rank-tv">{tvText(v.tv)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+
+          <Panel
+            title="관심종목"
+            sub={watchRows ? `${watchRows.total}종목 · 평균 ${pct(watchRows.avg)} · ▲${watchRows.up.length} ▼${watchRows.down.length}${watchRows.flat ? ` ·${watchRows.flat}` : ""}` : undefined}
+            more="#/watchAi"
+            cls="watch"
+          >
+            {!watchRows && <div className="bd-empty">{watch.error ? "시세를 다시 받는 중…" : "관심종목 시세를 받는 중…"}</div>}
+            {watchRows && watchRows.total === 0 && <div className="bd-empty">관심종목이 비어 있습니다</div>}
+            {watchRows && watchRows.total > 0 && (
+              <div className="bd-watch">
+                <div className="bd-watch-col up">
+                  <small>오른 것</small>
+                  {watchRows.up.slice(0, 6).map((r) => (
+                    <button key={r.code} type="button" onClick={() => onSelectStock(r.code, r.name)}>
+                      <span>{r.name}</span>
+                      <b className="positive">{pct(r.changeRate)}</b>
+                    </button>
+                  ))}
+                  {watchRows.up.length === 0 && <span className="bd-dim">없음</span>}
+                </div>
+                <div className="bd-watch-col down">
+                  <small>내린 것</small>
+                  {watchRows.down.slice(0, 6).map((r) => (
+                    <button key={r.code} type="button" onClick={() => onSelectStock(r.code, r.name)}>
+                      <span>{r.name}</span>
+                      <b className="negative">{pct(r.changeRate)}</b>
+                    </button>
+                  ))}
+                  {watchRows.down.length === 0 && <span className="bd-dim">없음</span>}
+                </div>
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      {/* ── 미니 팝업 ── */}
+      {pop?.kind === "term" && (
+        <MiniPop title={pop.item.term} sub="시장 이슈" more="#/topic" moreLabel="지금의 화제" onClose={closePop}>
+          <TermEvidence item={pop.item} names={pulse.data?.names} onSelectStock={pick} />
+        </MiniPop>
+      )}
+      {pop?.kind === "sector" && (
+        <MiniPop
+          title={pop.label.label}
+          sub={
+            <>
+              <span className={signClass(pop.label.avg ?? 0)}>{pct(pop.label.avg)}</span> · ▲{pop.label.up} ▼{pop.label.dn} · {pop.label.pageName}
+            </>
+          }
+          more="#/signboard"
+          moreLabel="섹터 전광판"
+          onClose={closePop}
+        >
+          {!pop.label.stocks ? (
+            <div className="bd-empty">종목 목록은 서버 새 버전부터 나옵니다</div>
+          ) : (
+            <ol className="bdp-list">
+              {[...pop.label.stocks]
+                .sort((a, b) => (b.rate ?? -999) - (a.rate ?? -999))
+                .map((s) => (
+                  <li key={s.code}>
+                    <button type="button" onClick={() => pick(s.code, s.name)}>
+                      <span>{s.name}</span>
+                      <b className={signClass(s.rate ?? 0)}>{pct(s.rate)}</b>
+                    </button>
+                  </li>
+                ))}
             </ol>
           )}
-        </Panel>
-
-        <Panel
-          title="관심종목 현황"
-          sub={watchRows ? `${watchRows.total}종목 · 평균 ${pct(watchRows.avg)} · ▲${watchRows.up.length} ▼${watchRows.down.length}${watchRows.flat ? ` ·${watchRows.flat}` : ""}` : undefined}
-          more="#/watchAi"
-          cls="watch"
+        </MiniPop>
+      )}
+      {pop?.kind === "lead" && (
+        <MiniPop
+          title={pop.sector.name}
+          sub={
+            <>
+              <span className={signClass(pop.sector.weightedRate)}>{pct(pop.sector.weightedRate, 1)}</span> · {pop.sector.rising}/{pop.sector.members} 상승
+              {pop.sector.streak && pop.sector.streak > 1 ? ` · ${pop.sector.streak}일째` : ""}
+            </>
+          }
+          more="#/leaders"
+          moreLabel="주도주"
+          onClose={closePop}
         >
-          {!watchRows && <div className="bd-empty">{watch.error ?? "관심종목 시세를 받는 중…"}</div>}
-          {watchRows && watchRows.total === 0 && <div className="bd-empty">관심종목이 비어 있습니다</div>}
-          {watchRows && watchRows.total > 0 && (
-            <div className="bd-watch">
-              <div className="bd-watch-col up">
-                <small>오른 것</small>
-                {watchRows.up.slice(0, 7).map((r) => (
-                  <button key={r.code} type="button" onClick={() => onSelectStock(r.code, r.name)}>
-                    <span>{r.name}</span>
-                    <b className="positive">{pct(r.changeRate)}</b>
-                  </button>
-                ))}
-                {watchRows.up.length === 0 && <span className="bd-dim">없음</span>}
-              </div>
-              <div className="bd-watch-col down">
-                <small>내린 것</small>
-                {watchRows.down.slice(0, 7).map((r) => (
-                  <button key={r.code} type="button" onClick={() => onSelectStock(r.code, r.name)}>
-                    <span>{r.name}</span>
-                    <b className="negative">{pct(r.changeRate)}</b>
-                  </button>
-                ))}
-                {watchRows.down.length === 0 && <span className="bd-dim">없음</span>}
+          <ol className="bdp-list">
+            {pop.sector.leaders.map((l) => (
+              <li key={l.code}>
+                <button type="button" onClick={() => pick(l.code, l.name)}>
+                  <span>
+                    {l.name}
+                    {l.mark?.super && <em className="bdp-star">★</em>}
+                    {l.tags.length > 0 && <small>{l.tags.slice(0, 3).join(" · ")}</small>}
+                  </span>
+                  <b className={signClass(l.changeRate)}>{pct(l.changeRate, 1)}</b>
+                  <i>{tvText(l.tradeValue)}</i>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </MiniPop>
+      )}
+      {pop?.kind === "money" && m && mk && (
+        <MiniPop title={`${mk.icon} ${mk.label}`} sub={`${m.slot.label} · ${new Date(m.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}`} more="#/briefing" moreLabel="돈의 흐름" onClose={closePop}>
+          <div className="bdp-line">{m.verdict.line}</div>
+          <ul className="bdp-parts">
+            {m.verdict.parts.map((p) => (
+              <li key={p.key} className={p.sign === 1 ? "up" : p.sign === -1 ? "down" : p.sign === 0 ? "flat" : "na"}>
+                <b>{p.label}</b>
+                <span>{p.text}</span>
+                {p.sign === null && <small>{p.note ?? "모름"}</small>}
+              </li>
+            ))}
+          </ul>
+          {flowK && (
+            <div className="bdp-sec">
+              <small>코스피 수급</small>
+              <div>
+                외인 <b className={signClass(flowK.foreign)}>{eok(flowK.foreign)}</b> · 기관 <b className={signClass(flowK.institution)}>{eok(flowK.institution)}</b> · 개인{" "}
+                <b className={signClass(flowK.individual)}>{eok(flowK.individual)}</b>
               </div>
             </div>
           )}
-        </Panel>
-
-        <Panel title="주요 뉴스" sub={news.data?.items[0] ? `마지막 ${hm(news.data.items[0].at)}` : undefined} more="#/news" cls="news">
-          {!news.data && <div className="bd-empty">{news.error ?? "뉴스를 받는 중…"}</div>}
-          {news.data && (
-            <ul className="bd-news">
-              {news.data.items.slice(0, 8).map((n) => (
-                <li key={n.link}>
-                  <span className="bd-news-t">{hm(n.at)}</span>
-                  <a href={n.link} target="_blank" rel="noreferrer" className="bd-news-title">
-                    {n.title}
-                  </a>
-                  <span className="bd-news-press">{n.press}</span>
-                  {(newsLeads[n.link] ?? []).slice(0, 3).map((s) => (
-                    <button key={s.code} type="button" className="bd-chip tiny" onClick={() => onSelectStock(s.code, s.name)}>
+          {m.where.lead.length + m.where.fresh.length > 0 && (
+            <div className="bdp-sec">
+              <small>돈이 가는 곳</small>
+              {[...m.where.fresh, ...m.where.lead].slice(0, 4).map((t) => (
+                <div key={t.key} className="bdp-theme">
+                  <b className={signClass(t.changeRate)}>
+                    {t.name} {pct(t.changeRate, 1)}
+                  </b>
+                  {t.stocks.slice(0, 3).map((s) => (
+                    <button key={s.code} type="button" className="bd-chip tiny" onClick={() => pick(s.code, s.name)}>
                       {s.name}
                     </button>
                   ))}
-                </li>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
-        </Panel>
-      </div>
+          {m.buyers.length > 0 && (
+            <div className="bdp-sec">
+              <small>지금 사는 손</small>
+              <div className="bdp-chips">
+                {m.buyers.slice(0, 6).map((b) => (
+                  <button key={b.code} type="button" className={`bd-chip ${signClass(b.rate ?? 0)}`} onClick={() => pick(b.code, b.name)}>
+                    {b.name} <b>{pct(b.rate, 1)}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </MiniPop>
+      )}
 
       {indexDetail && <IndexDetailSheet code={indexDetail} onClose={() => setIndexDetail(null)} />}
       {chart && <YahooChartSheet target={chart} onClose={() => setChart(null)} />}

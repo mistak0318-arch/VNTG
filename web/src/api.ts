@@ -2255,7 +2255,18 @@ export const api = {
   signboardTop: () =>
     getJson<{
       at: string;
-      labels: { id: string; label: string; page: number; pageName: string; avg: number | null; up: number; dn: number; n: number }[];
+      labels: {
+        id: string;
+        label: string;
+        page: number;
+        pageName: string;
+        avg: number | null;
+        up: number;
+        dn: number;
+        n: number;
+        /** 레이블 속 종목 (2026-12-17 — 전광판 팝업). 옛 서버엔 없다 */
+        stocks?: { code: string; name: string; rate: number | null }[];
+      }[];
     }>("/api/rank/signboard/top"),
   sectorFlow: (subject = "foreign", window = 5) =>
     getJson<SectorFlowResult>(`/api/sector-flow?subject=${subject}&window=${window}`),

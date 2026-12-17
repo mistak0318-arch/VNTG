@@ -39,8 +39,37 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
    * (15:30~20:00)엔 조용하다. ka10095 는 여러 종목을 한 번에 받으므로,
    * `_AL` 로 통합 현재가·등락률만 가볍게 얹는다. 화면은 5초로 묻는다.
    */
+  /*
+   * **50개씩 끊고, 5초 묶고, 실패하면 지난 값** (2026-12-17 — 벤티지 전광판 캡처: 관심종목 칸에
+   * 「허용된 요청 개수를 초과하였습니다[1634]」). 관심종목이 늘어(ETF 그룹만 37) ka10095 한 번에 전부
+   * 실어 보냈다 — 다른 자리(cisRun·market/quotes·signboard/top)는 진작 50개씩 끊는다. 그리고 화면이
+   * 여럿(관심종목 5초·전광판·마이페이지)이라 같은 조회를 5초 안에 몇 번씩 하므로 서버에서 묶는다.
+   */
+  let quotesShot: { at: number; quotes: Record<string, { price: number; changeRate: number }> } | null = null;
+  let quotesRun: Promise<Record<string, { price: number; changeRate: number }>> | null = null;
   router.get("/quotes", async (_req, res, next) => {
+    if (quotesShot && Date.now() - quotesShot.at < 5_000) {
+      res.json({ quotes: quotesShot.quotes });
+      return;
+    }
     try {
+      quotesRun ??= buildQuotes().finally(() => {
+        quotesRun = null;
+      });
+      const quotes = await quotesRun;
+      quotesShot = { at: Date.now(), quotes };
+      res.json({ quotes });
+    } catch (err) {
+      /* 한도·지연으로 실패하면 2분 안의 지난 값을 준다 — 빈 칸보다 낫다 */
+      if (quotesShot && Date.now() - quotesShot.at < 120_000) {
+        res.json({ quotes: quotesShot.quotes, stale: true });
+        return;
+      }
+      next(err);
+    }
+  });
+  async function buildQuotes(): Promise<Record<string, { price: number; changeRate: number }>> {
+    {
       const items = await listWatchlist();
       /*
        * ⚠️ **ETF 코드는 숫자가 아니다** (2026-12-02 — 벤티지가 ETF 37개를 담자마자
@@ -51,19 +80,17 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
        * 썼는데 정작 원본을 안 고쳤다.** 여섯 자리 영숫자로 받는다.
        */
       const codes = [...new Set(items.map((i) => i.code).filter((c) => /^[0-9A-Z]{6}$/i.test(c)))];
-      if (codes.length === 0) {
-        res.json({ quotes: {} });
-        return;
+      if (codes.length === 0) return {};
+      const rows: Record<string, unknown>[] = [];
+      for (let i = 0; i < codes.length; i += 50) {
+        const { data } = await client.request<Record<string, unknown>>(
+          "/api/dostk/stkinfo",
+          "ka10095",
+          /* `_AL` 은 숫자 6자리에만 — `0177R0_AL` 은 조회가 통째로 깨진다 (`alCode`) */
+          { stk_cd: codes.slice(i, i + 50).map((c) => alCode(c)).join("|") },
+        );
+        if (Array.isArray(data.atn_stk_infr)) rows.push(...(data.atn_stk_infr as Record<string, unknown>[]));
       }
-      const { data } = await client.request<Record<string, unknown>>(
-        "/api/dostk/stkinfo",
-        "ka10095",
-        /* `_AL` 은 숫자 6자리에만 — `0177R0_AL` 은 조회가 통째로 깨진다 (`alCode`) */
-        { stk_cd: codes.map((c) => alCode(c)).join("|") },
-      );
-      const rows = Array.isArray(data.atn_stk_infr)
-        ? (data.atn_stk_infr as Record<string, unknown>[])
-        : [];
       const num = (v: unknown) => {
         const n = Number(String(v ?? "").replace(/[+,\s]/g, ""));
         return Number.isFinite(n) ? n : 0;
@@ -92,11 +119,9 @@ export function createWatchlistRouter(client: KiwoomClient): Router {
           }
         }
       }
-      res.json({ quotes });
-    } catch (err) {
-      next(err);
+      return quotes;
     }
-  });
+  }
 
   /**
    * **ETF 펼치기** (2026-12-02 — 벤티지: "관심종목에 etf 펼치기 그룹 하나 추가해서 거기에는

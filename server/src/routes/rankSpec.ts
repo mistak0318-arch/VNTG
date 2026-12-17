@@ -921,10 +921,13 @@ export function createRankSpecRouter(client: KiwoomClient): Router {
           if (n != null) rate.set(bare(r.stk_cd), n);
         }
       }
+      /* 전광판(시장)의 팝업이 레이블 속 종목을 바로 그린다 (2026-12-17) — 이름은 전종목 캐시, 조회 0 */
+      const index = await getStockIndex(client).catch(() => null);
       const labels = board.pages.flatMap((p, pi) =>
         p.sections.map((s) => {
           const rs = s.codes.map((c) => rate.get(c)).filter((x): x is number => x != null);
           return {
+            stocks: s.codes.map((c) => ({ code: c, name: String(index?.get(c)?.name ?? c), rate: rate.get(c) ?? null })),
             id: s.id,
             label: s.label,
             page: pi,

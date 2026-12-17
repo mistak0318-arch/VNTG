@@ -120,7 +120,7 @@ const STEPS: { key: string; label: string }[] = [
    *   · 공매도·대차 — 공표가 저녁이라 15:40 엔 미집계다. 그래서 정규 회차에서는 아예 안 받는다
    */
   { key: "barsFinal", label: "일봉 마무리" },
-  { key: "ledgerFinal", label: "공매도·대차 확정" },
+  { key: "ledgerFinal", label: "공매도·대차·수급 확정" },
   { key: "afterReaction", label: "애프터 반응 기록" },
   { key: "naverAudit", label: "네이버 대조" },
 ];
@@ -925,10 +925,18 @@ export async function runAfterClose(
   if (want("ledgerFinal"))
     await step(
       "ledgerFinal",
-      "공매도·대차 확정값",
+      "공매도·대차·수급 확정값",
       async () => {
         if (collectProgress().running) throw new Error("다른 곳에서 이미 수집 중이라 건너뜀 — 재시도에 맡긴다");
-        const p = await startCollectDaily(client, ["short", "loan"]);
+        /*
+         * **수급(flow)도 다시 받는다** (2026-12-17 — 벤티지: SK하이닉스 외국인 당일이 시세분석 표 +465억,
+         * 상세 「투자자 수급」 탭 +1,966억). 9/16 에 「수급은 정규장 뒤 안 바뀐다」로 15:55 한 번만 받게 했는데,
+         * 그 실측(`flowAfterProbe`)은 **KRX 단독 코드**로 잰 것이었다. 12/06 에 원장을 통합(_AL)으로 옮긴 뒤로는
+         * 오늘 줄에 **NXT 애프터(~20:00) 체결이 계속 쌓인다** — 15:55 에 담은 값은 하루의 앞부분이다.
+         * 그래서 20:10 에 한 번 더 받아 덮는다(`alreadyGotToday` 가 「애프터 뒤 한 번 더」를 허용, `mergeRows` 가 덮어씀).
+         * 15:55 판정(신호등·종배)은 그때 값으로 이미 나갔으니 흔들리지 않는다.
+         */
+        const p = await startCollectDaily(client, ["short", "loan", "flow"]);
         /*
          * **시장 전체 합계를 여기서 센다** (2026-11-27). 원장이 막 확정값으로 채워진 자리다 —
          * 2,659개를 훑는 일이라(1.5초) 화면이 요청할 때마다 할 수는 없다. 단계를 새로 만들지 않고
