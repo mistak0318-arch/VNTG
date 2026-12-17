@@ -4,7 +4,7 @@ import { closeBetScanHealth } from "./closeBetScan.js";
 import { serverPicksState } from "./askNews.js";
 import { prevTvStats } from "./prevTradeValue.js";
 import { KiwoomClient } from "./kiwoomClient.js";
-import { flowAfterSnapshot } from "./flowAfterProbe.js";
+import { afterTrTestSnapshot, flowAfterSnapshot } from "./flowAfterProbe.js";
 import { hantooFutProbeSnapshot } from "./hantooFutProbe.js";
 import { hantooUsRankProbeSnapshot } from "./hantooUsRankProbe.js";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
@@ -359,6 +359,7 @@ async function writeOnceInner(): Promise<void> {
     전일거래대금: prevTvStats,
     /* 수급에 애프터가 들어가나 (2026-09-15) — 회차마다 달라진 종목 **수**만 */
     수급애프터: flowAfterSnapshot(),
+    장마감후시험: afterTrTestSnapshot(),
     /* 해외선물 키2 시험 (2026-09-15) — 된다/사유 문장뿐. 키·계좌·값은 없다 */
     해외선물시험: hantooFutProbeSnapshot(),
     한투해외순위시험: hantooUsRankProbeSnapshot(),
