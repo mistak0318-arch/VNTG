@@ -114,6 +114,17 @@ export interface CloseSnap {
   fgn: number | null;
   org: number | null;
   ind: number | null;
+  /** 기관 속살·나머지 — 12/18 사진부터 (2026-12-17 — 벤티지: "기관 수급 세부적으로는 안나오나?") */
+  fin?: number | null;
+  ins?: number | null;
+  trust?: number | null;
+  bank?: number | null;
+  pen?: number | null;
+  samo?: number | null;
+  natn?: number | null;
+  corp?: number | null;
+  natfor?: number | null;
+  etcFin?: number | null;
 }
 
 export function InvestorTrendTable({
@@ -331,7 +342,11 @@ export function InvestorTrendTable({
                * 위에는 통합인거고. 그럼 장외에 외국인 수급이 확 들어왔는지 아닌지 알 수 있잖아").
                * 위 줄(통합, 지금) − 15:55 사진. 15:55 이후 NXT 애프터·KRX 시간외에서 들어온 몫이다.
                */
-              const snapKey: Record<string, keyof CloseSnap> = { ind_invsr: "ind", frgnr_invsr: "fgn", orgn: "org" };
+              const snapKey: Record<string, keyof CloseSnap> = {
+                ind_invsr: "ind", frgnr_invsr: "fgn", orgn: "org",
+                fnnc_invt: "fin", insrnc: "ins", invtrt: "trust", bank: "bank", penfnd_etc: "pen",
+                samo_fund: "samo", natn: "natn", etc_corp: "corp", natfor: "natfor", etc_fnnc: "etcFin",
+              };
               const after =
                 isToday && closeSnap && closeSnap.d === dt ? (
                   <tr key="after" className="itr-after">
@@ -342,7 +357,7 @@ export function InvestorTrendTable({
                     <td />
                     {cols.map((c, j) => {
                       const k = snapKey[c.key];
-                      const base = k ? (closeSnap[k] as number | null) : null;
+                      const base = k ? ((closeSnap[k] as number | null | undefined) ?? null) : null;
                       const v = k && base !== null && r[c.key] !== undefined ? (Number(String(r[c.key]).replace(/[+,]/g, "")) || 0) - base : null;
                       return (
                         <td key={c.key} className={`${v === null ? "" : signClass(v)} ${cls(c, j)}`}>

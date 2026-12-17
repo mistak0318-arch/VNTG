@@ -79,7 +79,7 @@ export interface FlowRow {
    * **15:55 사진** — 마감 뒤 첫 바퀴(정규장 기준)에 받은 외인·기관·개인 (2026-12-17).
    * 20:10 확정 바퀴가 줄을 덮어써도 이건 남긴다 → 「장마감 뒤(NXT·애프터) 순매수 = 지금 − 사진」.
    */
-  c?: { fgn: number | null; org: number | null; ind: number | null };
+  c?: FlowSnap;
   /** 개인 */
   ind: number | null;
   /** 외국인 */
@@ -264,13 +264,24 @@ export async function saveExtraLedger(l: DailyLedger): Promise<void> {
  * 수급 원장 전용 merge — 같은 날 줄을 덮을 때 **15:55 사진(c)을 지킨다**.
  * 옛 줄에 사진이 없고 그게 원장의 마지막 날이면, 옛 값 자체가 그날 첫 마감 뒤 값이니 사진으로 삼는다.
  */
+/** 15:55 사진 — 개인·외국인·기관계는 늘, 기관 속살·나머지는 12/18 부터 (12/17 사진은 셋뿐) */
+export type FlowSnap = { fgn: number | null; org: number | null; ind: number | null } & Partial<Record<FlowSnapKey, number | null>>;
+const SNAP_KEYS = ["fin", "ins", "trust", "bank", "pen", "samo", "natn", "corp", "natfor", "etcFin"] as const;
+type FlowSnapKey = (typeof SNAP_KEYS)[number];
+export function flowSnapOf(r: FlowRow): FlowSnap {
+  const out: FlowSnap = { fgn: r.fgn, org: r.org, ind: r.ind };
+  const src = r as unknown as Record<string, number | null | undefined>;
+  for (const k of SNAP_KEYS) if (src[k] !== undefined) out[k] = src[k] ?? null;
+  return out;
+}
+
 export function mergeFlowRows(oldRows: FlowRow[], got: FlowRow[], keep: number): FlowRow[] {
   const by = new Map(oldRows.map((r) => [r.d, r] as const));
   const lastD = oldRows.reduce((m, r) => (r.d > m ? r.d : m), "");
   const carried = got.map((r) => {
     const o = by.get(r.d);
     if (!o) return r;
-    const c = o.c ?? (o.d === lastD ? { fgn: o.fgn, org: o.org, ind: o.ind } : undefined);
+    const c = o.c ?? (o.d === lastD ? flowSnapOf(o) : undefined);
     return c ? { ...r, c } : r;
   });
   return mergeRows(oldRows, carried, keep);

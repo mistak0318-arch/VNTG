@@ -39,10 +39,10 @@ import { themeTrend, themeTrendOverview, TREND_DAYS } from "../themeTrend.js";
 import { themeChart, CHART_DAYS, type ChartDays } from "../themeChart.js";
 import { marketThermo, themeRotation, usOvernight } from "../marketLens.js";
 import { buildCloses, closesProgress, loadBars, loadCloses, regularCloseOf } from "../dailyCloses.js";
-import { loadExtraLedger, loadLedger as loadLedgerSnap, type DailyLedger } from "../dailyStore.js";
+import { flowSnapOf, loadExtraLedger, loadLedger as loadLedgerSnap, type DailyLedger, type FlowSnap } from "../dailyStore.js";
 
 /** 오늘 수급 원장 줄의 15:55 사진 — 없으면 null */
-async function closeSnapOf(code: string): Promise<{ d: string; fgn: number | null; org: number | null; ind: number | null } | null> {
+async function closeSnapOf(code: string): Promise<({ d: string } & FlowSnap) | null> {
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
   for (const load of [loadLedgerSnap, loadExtraLedger] as ((c: string) => Promise<DailyLedger>)[]) {
     const led = await load(code).catch(() => null);
@@ -51,7 +51,7 @@ async function closeSnapOf(code: string): Promise<{ d: string; fgn: number | nul
     if (row.c) return { d: today, ...row.c };
     const at = Date.parse(String(led?.fetchedAt?.flow ?? ""));
     const hm = Number.isFinite(at) ? new Date(at + 9 * 3600_000).toISOString().slice(11, 16) : "";
-    return hm && hm < "20:00" ? { d: today, fgn: row.fgn, org: row.org, ind: row.ind } : null;
+    return hm && hm < "20:00" ? { d: today, ...flowSnapOf(row) } : null;
   }
   return null;
 }
