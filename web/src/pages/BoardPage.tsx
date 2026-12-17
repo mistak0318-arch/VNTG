@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { removePref, setPref } from "../prefs";
 import { api, pickList, type RawRecord } from "../api";
-import { InvestorTrendTable } from "../components/InvestorTrendTable";
+import { InvestorTrendTable, type CloseSnap } from "../components/InvestorTrendTable";
 import { ChartPanel } from "../components/ChartPanel";
 import { IndexChartCell } from "../components/IndexChartCell";
 import { OrderBookPanel } from "../components/OrderBookPanel";
@@ -71,14 +71,19 @@ import { winStore } from "../boardStore";
  */
 function InvestorBlock({ code }: { code: string }) {
   const [rows, setRows] = useState<RawRecord[] | null>(null);
+  /* 오늘 줄 밑 「15:55 뒤」 — 종목 상세와 같은 응답의 closeSnap (2026-12-17 — 벤티지: "보드의 투자자수급에는 안 붙어있네") */
+  const [snap, setSnap] = useState<CloseSnap | null>(null);
 
   useEffect(() => {
     let alive = true;
     setRows(null);
+    setSnap(null);
     api
       .investorChart(code)
       .then((r) => {
-        if (alive) setRows(pickList(r as RawRecord, ["stk_invsr_orgn_chart"]));
+        if (!alive) return;
+        setRows(pickList(r as RawRecord, ["stk_invsr_orgn_chart"]));
+        setSnap(((r as RawRecord).closeSnap ?? null) as CloseSnap | null);
       })
       .catch(() => {
         if (alive) setRows([]);
@@ -89,7 +94,7 @@ function InvestorBlock({ code }: { code: string }) {
   }, [code]);
 
   if (rows === null) return <div className="empty">불러오는 중…</div>;
-  return <InvestorTrendTable rows={rows} />;
+  return <InvestorTrendTable rows={rows} closeSnap={snap} />;
 }
 
 /**
