@@ -25622,3 +25622,19 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 투자자 수급 — 오늘 줄 밑 「15:55 뒤」 (2026-12-17) */
 .itr tr.itr-after td { font-size: 0.85em; border-top: 1px dashed var(--border); }
 .itr tr.itr-after td.sticky-col { color: var(--muted); font-weight: 600; white-space: nowrap; padding-left: 1.2em; }
+/* 테마 추이 — 구성종목 (2026-12-19) */
+.tc-members { margin-top: 0.6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); padding: 0.5rem 0.6rem; }
+.tc-members-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; margin-bottom: 0.4rem; font-size: 0.95rem; }
+.tc-members-sub { color: var(--muted); font-size: 0.75rem; }
+.tc-members-h .tc-x { margin-left: auto; }
+.tc-members-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr)); gap: 0.25rem 0.8rem; max-height: 22rem; overflow-y: auto; }
+.tc-mem { display: grid; grid-template-columns: minmax(6rem, 1fr) 4.4rem 3.6rem 4.2rem; width: 100%; font-size: 0.88rem; align-items: baseline; gap: 0.4rem; padding: 0.3rem 0.4rem; border: 0; border-bottom: 1px dashed var(--border); background: none; color: var(--text); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tc-mem:hover:not(:disabled) { background: var(--hover, rgba(255,255,255,0.04)); }
+.tc-mem:disabled { cursor: default; }
+.tc-mem b { text-align: right; }
+.tc-mem-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tc-mem-d { font-size: 0.8em; text-align: right; }
+.tc-mem-v { font-size: 0.8em; color: var(--muted); text-align: right; }
+.tc-mem-btn { border: 1px solid var(--border); border-radius: 6px; background: none; color: inherit; padding: 0 0.35rem; cursor: pointer; font: inherit; }
+.tc-mem-btn.on { border-color: var(--accent); color: var(--accent); }
+.tc-stats .tc-members { margin: 0 0 0.6rem; }

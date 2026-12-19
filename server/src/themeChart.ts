@@ -65,6 +65,11 @@ export interface ChartTheme {
   worst: number | null;
   /** 기간 동안 오른 종목 비율(%) */
   breadth: number | null;
+  /**
+   * 구성종목 — 기간 등락률 순 (2026-12-19 — 벤티지: "테마 추이에서 테마 선택하면은 테마별 종목을 확인할 수 있게").
+   * ret 기간 %, today 마지막 칸 하루 %, avgValue 기간 하루 평균 거래대금(억, 어림)
+   */
+  stocks: { code: string; name: string; ret: number | null; today: number | null; avgValue: number }[];
 }
 
 export interface ChartResult {
@@ -168,7 +173,28 @@ export async function themeChart(
 
   const out: ChartTheme[] = [];
   for (const g of groups) {
-    const lines = [...new Set(g.codes)].map(lineOf).filter((x): x is { c: (number | null)[]; tv: number[] } => x !== null);
+    const uniq = [...new Set(g.codes)];
+    const lines = uniq.map(lineOf).filter((x): x is { c: (number | null)[]; tv: number[] } => x !== null);
+    const stocks = uniq
+      .map((code) => {
+        const l = perCode.get(code);
+        if (!l) return null;
+        const first = l.c.find((v) => v !== null) ?? null;
+        const last = [...l.c].reverse().find((v) => v !== null) ?? null;
+        const k = l.c.length - 1;
+        const a = l.c[k - 1];
+        const b = l.c[k];
+        const tvs = l.tv.slice(1).filter((v) => v > 0);
+        return {
+          code,
+          name: snap?.byCode.get(code)?.name ?? code,
+          ret: first && last ? Math.round((last / first - 1) * 10000) / 100 : null,
+          today: a && b ? Math.round((b / a - 1) * 10000) / 100 : null,
+          avgValue: tvs.length ? Math.round(tvs.reduce((x, y) => x + y, 0) / tvs.length) : 0,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((x, y) => (y.ret ?? -1e9) - (x.ret ?? -1e9));
     if (lines.length === 0) continue;
     const series = new Array<number | null>(dates.length).fill(null);
     const tvDay = new Array<number>(dates.length).fill(0);
@@ -241,6 +267,7 @@ export async function themeChart(
       best: Math.round(Math.max(...rets) * 100) / 100,
       worst: Math.round(Math.min(...rets) * 100) / 100,
       breadth: measured > 0 ? Math.round((up / measured) * 1000) / 10 : null,
+      stocks,
     });
   }
   out.sort((a, b) => (b.ret ?? -1e9) - (a.ret ?? -1e9));

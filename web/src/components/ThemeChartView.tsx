@@ -74,7 +74,7 @@ function ticks(lo: number, hi: number): number[] {
   return out;
 }
 
-export function ThemeChartView({ initialSource }: { initialSource?: Source }) {
+export function ThemeChartView({ initialSource, onSelectStock }: { initialSource?: Source; onSelectStock?: (code: string, name: string) => void }) {
   const [s, setS] = useState<Saved>(() => {
     const v = loadSaved();
     return initialSource ? { ...v, source: initialSource } : v;
@@ -241,10 +241,10 @@ export function ThemeChartView({ initialSource }: { initialSource?: Source }) {
       {loading && !data && <div className="empty">불러오는 중...</div>}
 
       {data && s.view === "chart" && (
-        <LineChart data={data} lines={shown} onRemove={s.pick === "custom" ? toggleCustom : undefined} />
+        <LineChart data={data} lines={shown} onRemove={s.pick === "custom" ? toggleCustom : undefined} onSelectStock={onSelectStock} />
       )}
       {data && s.view === "stats" && (
-        <StatsTable rows={pool} selected={new Set(shown.map((t) => t.key))} onToggle={toggleCustom} />
+        <StatsTable rows={pool} selected={new Set(shown.map((t) => t.key))} onToggle={toggleCustom} onSelectStock={onSelectStock} />
       )}
 
       {data && (
@@ -263,10 +263,12 @@ function LineChart({
   data,
   lines,
   onRemove,
+  onSelectStock,
 }: {
   data: ThemeChartResult;
   lines: ThemeChartTheme[];
   onRemove?: (key: string) => void;
+  onSelectStock?: (code: string, name: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(800);
@@ -392,7 +394,7 @@ function LineChart({
             key={t.key}
             className={`tc-leg${focus === t.key ? " on" : ""}`}
             onClick={() => setFocus((f) => (f === t.key ? null : t.key))}
-            title={`구성 ${t.members}종목 · 기간 평균 거래대금 ${eok(t.avgValue)} · 누르면 이 선만 진하게`}
+            title={`구성 ${t.members}종목 · 기간 평균 거래대금 ${eok(t.avgValue)} · 누르면 이 선만 진하게 + 구성종목`}
           >
             <i style={{ background: COLORS[k % COLORS.length] }} />
             {t.name} <b className={cls(t.ret)}>{pct(t.ret)}</b>
@@ -412,6 +414,59 @@ function LineChart({
           </span>
         ))}
       </div>
+      {(() => {
+        const t = lines.find((l) => l.key === focus);
+        return t ? <ThemeMembers t={t} onSelectStock={onSelectStock} onClose={() => setFocus(null)} /> : null;
+      })()}
+    </div>
+  );
+}
+
+/*
+ * **테마 구성종목** (2026-12-19 — 벤티지: "테마 추이에서 테마 선택하면은 테마별 종목을 확인할 수 있게").
+ * 범례(또는 통계 표의 종목 수)를 누르면 펼친다. 기간 등락률 순 · 마지막 날 등락 · 기간 평균 거래대금.
+ */
+function ThemeMembers({
+  t,
+  onSelectStock,
+  onClose,
+}: {
+  t: ThemeChartTheme;
+  onSelectStock?: (code: string, name: string) => void;
+  onClose?: () => void;
+}) {
+  const rows = t.stocks ?? [];
+  return (
+    <div className="tc-members">
+      <div className="tc-members-h">
+        <b>{t.name}</b> 구성 {rows.length}종목 <span className={cls(t.ret)}>{pct(t.ret)}</span>
+        <span className="tc-members-sub">기간 등락률 순 · 하루 = 마지막 날 · 거래대금 = 기간 하루 평균</span>
+        {onClose && (
+          <button type="button" className="tc-x" onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">구성종목 정보가 없습니다 — 서버가 새 판으로 바뀌면 나옵니다</div>
+      ) : (
+        <div className="tc-members-list">
+          {rows.map((r) => (
+            <button
+              key={r.code}
+              type="button"
+              className="tc-mem"
+              disabled={!onSelectStock}
+              onClick={() => onSelectStock?.(r.code, r.name)}
+            >
+              <span className="tc-mem-n">{r.name}</span>
+              <b className={cls(r.ret)}>{pct(r.ret)}</b>
+              <span className={`tc-mem-d ${cls(r.today)}`}>{r.today === null ? "" : pct(r.today)}</span>
+              <span className="tc-mem-v">{eok(r.avgValue)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -421,11 +476,15 @@ function StatsTable({
   rows,
   selected,
   onToggle,
+  onSelectStock,
 }: {
   rows: ThemeChartTheme[];
   selected: Set<string>;
   onToggle: (key: string) => void;
+  onSelectStock?: (code: string, name: string) => void;
 }) {
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const opened = openKey ? rows.find((t) => t.key === openKey) ?? null : null;
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: "ret", desc: true });
   const val = (t: ThemeChartTheme, k: SortKey): number | string =>
     k === "name"
@@ -452,6 +511,7 @@ function StatsTable({
   if (rows.length === 0) return <div className="empty">문턱을 넘는 테마가 없습니다.</div>;
   return (
     <div className="tc-stats">
+      {opened && <ThemeMembers t={opened} onSelectStock={onSelectStock} onClose={() => setOpenKey(null)} />}
       <table className="data-table tc-table">
         <thead>
           <tr>
@@ -485,7 +545,19 @@ function StatsTable({
               <td className={cls(t.best)}>{pct(t.best)}</td>
               <td className={cls(t.worst)}>{pct(t.worst)}</td>
               <td>{eok(t.avgValue)}</td>
-              <td>{t.members}</td>
+              <td>
+                <button
+                  type="button"
+                  className={`tc-mem-btn${openKey === t.key ? " on" : ""}`}
+                  title="구성종목 보기"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenKey((k) => (k === t.key ? null : t.key));
+                  }}
+                >
+                  {t.members} ▾
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

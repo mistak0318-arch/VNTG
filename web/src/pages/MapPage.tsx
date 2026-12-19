@@ -156,7 +156,7 @@ export function MapPage({ onSelectStock }: { onSelectStock: (code: string, name:
           </>
         )}
       </div>
-      {side === "us" ? <UsThemeMap /> : krView === "chart" ? <ThemeChartView /> : <MapPageKr onSelectStock={onSelectStock} />}
+      {side === "us" ? <UsThemeMap /> : krView === "chart" ? <ThemeChartView onSelectStock={onSelectStock} /> : <MapPageKr onSelectStock={onSelectStock} />}
     </div>
   );
 }

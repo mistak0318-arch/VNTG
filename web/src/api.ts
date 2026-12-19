@@ -9526,6 +9526,8 @@ export interface ThemeChartTheme {
   best: number | null;
   worst: number | null;
   breadth: number | null;
+  /** 구성종목 — 기간 등락률 순 (2026-12-19) */
+  stocks?: { code: string; name: string; ret: number | null; today: number | null; avgValue: number }[];
 }
 export interface ThemeChartResult {
   source: "mine" | "naver";
