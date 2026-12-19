@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type ThemeChartResult, type ThemeChartTheme } from "../api";
+import { api, type ThemeChartResult, type ThemeChartTheme, type ThemeMemberRow } from "../api";
 
 /**
  * **테마 추이 차트** (2026-12-15 — 벤티지: MTN 「반도체 vs 비반도체」 선 그래프를 보고
@@ -435,36 +435,89 @@ function ThemeMembers({
   onSelectStock?: (code: string, name: string) => void;
   onClose?: () => void;
 }) {
-  const rows = t.stocks ?? [];
+  const base = t.stocks ?? [];
+  const [rows, setRows] = useState<ThemeMemberRow[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  type MKey = Exclude<keyof ThemeMemberRow, "code" | "name">;
+  const [sort, setSort] = useState<{ k: MKey; desc: boolean }>({ k: "r20", desc: true });
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    setErr(null);
+    if (base.length === 0) return;
+    api
+      .themeMembers(base.map((r) => r.code))
+      .then((r) => alive && setRows(r.rows))
+      .catch((e: Error) => alive && setErr(e.message));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.key]);
+  const sorted = (rows ?? []).slice().sort((a, b) => {
+    const A = a[sort.k] ?? -1e12;
+    const B = b[sort.k] ?? -1e12;
+    return sort.desc ? B - A : A - B;
+  });
+  const th = (k: MKey, label: string, extra = "") => (
+    <th className={`sortable${sort.k === k ? " sorted" : ""}${extra}`} onClick={() => setSort((p) => ({ k, desc: p.k === k ? !p.desc : true }))}>
+      {label}
+      {sort.k === k ? (sort.desc ? "▼" : "▲") : ""}
+    </th>
+  );
+  const ek = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${v.toLocaleString("ko-KR")}`);
   return (
     <div className="tc-members">
       <div className="tc-members-h">
-        <b>{t.name}</b> 구성 {rows.length}종목 <span className={cls(t.ret)}>{pct(t.ret)}</span>
-        <span className="tc-members-sub">기간 등락률 순 · 하루 = 마지막 날 · 거래대금 = 기간 하루 평균</span>
+        <b>{t.name}</b> 구성 {base.length}종목 <span className={cls(t.ret)}>{pct(t.ret)}</span>
+        <span className="tc-members-sub">등락률 % · 수급 억원 · 주포 = 투신+연기금+사모 · 머리글을 누르면 정렬</span>
         {onClose && (
           <button type="button" className="tc-x" onClick={onClose} aria-label="닫기">
             ×
           </button>
         )}
       </div>
-      {rows.length === 0 ? (
-        <div className="empty">구성종목 정보가 없습니다 — 서버가 새 판으로 바뀌면 나옵니다</div>
-      ) : (
-        <div className="tc-members-list">
-          {rows.map((r) => (
-            <button
-              key={r.code}
-              type="button"
-              className="tc-mem"
-              disabled={!onSelectStock}
-              onClick={() => onSelectStock?.(r.code, r.name)}
-            >
-              <span className="tc-mem-n">{r.name}</span>
-              <b className={cls(r.ret)}>{pct(r.ret)}</b>
-              <span className={`tc-mem-d ${cls(r.today)}`}>{r.today === null ? "" : pct(r.today)}</span>
-              <span className="tc-mem-v">{eok(r.avgValue)}</span>
-            </button>
-          ))}
+      {base.length === 0 && <div className="empty">구성종목 정보가 없습니다</div>}
+      {err && <div className="error-banner">{err}</div>}
+      {base.length > 0 && !rows && !err && <div className="empty">불러오는 중…</div>}
+      {rows && (
+        <div className="data-table-wrap tc-mem-wrap">
+          <table className="data-table tc-mem-table">
+            <thead>
+              <tr>
+                <th rowSpan={2} className="sticky-col">종목</th>
+                <th colSpan={5}>등락률</th>
+                <th colSpan={3} className="tc-msep">외국인</th>
+                <th colSpan={3} className="tc-msep">주포</th>
+              </tr>
+              <tr>
+                {th("today", "하루")}
+                {th("r5", "5일")}
+                {th("r10", "10일")}
+                {th("r20", "20일")}
+                {th("r60", "60일")}
+                {th("fgn1", "당일", " tc-msep")}
+                {th("fgn5", "5일")}
+                {th("fgn20", "20일")}
+                {th("smart1", "당일", " tc-msep")}
+                {th("smart5", "5일")}
+                {th("smart20", "20일")}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((r) => (
+                <tr key={r.code} className={onSelectStock ? "clickable-row" : undefined} onClick={() => onSelectStock?.(r.code, r.name)}>
+                  <td className="sticky-col tc-mem-n">{r.name}</td>
+                  {(["today", "r5", "r10", "r20", "r60"] as const).map((k) => (
+                    <td key={k} className={`num ${cls(r[k])}`}>{pct(r[k])}</td>
+                  ))}
+                  {(["fgn1", "fgn5", "fgn20", "smart1", "smart5", "smart20"] as const).map((k) => (
+                    <td key={k} className={`num ${cls(r[k])}${k === "fgn1" || k === "smart1" ? " tc-msep" : ""}`}>{ek(r[k])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

@@ -25638,3 +25638,9 @@ tr.gv-strong td:first-child { color: var(--text); }
 .tc-mem-btn { border: 1px solid var(--border); border-radius: 6px; background: none; color: inherit; padding: 0 0.35rem; cursor: pointer; font: inherit; }
 .tc-mem-btn.on { border-color: var(--accent); color: var(--accent); }
 .tc-stats .tc-members { margin: 0 0 0.6rem; }
+.tc-mem-wrap { max-height: 26rem; overflow: auto; }
+.tc-mem-table { font-size: 0.85rem; white-space: nowrap; }
+.tc-mem-table th, .tc-mem-table td { padding: 0.3rem 0.45rem; text-align: right; }
+.tc-mem-table thead tr:first-child th { text-align: center; }
+.tc-mem-table td.tc-mem-n, .tc-mem-table th.sticky-col { text-align: left; font-weight: 600; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+.tc-mem-table .tc-msep { border-left: 1px solid var(--border); }

@@ -36,7 +36,7 @@ import { themeStrength } from "../themeStrength.js";
 import { shortLoanMarket } from "../shortLoanMarket.js";
 /* 대세 테마 분석 — 기간별 흐름 (2026-10-08) */
 import { themeTrend, themeTrendOverview, TREND_DAYS } from "../themeTrend.js";
-import { themeChart, CHART_DAYS, type ChartDays } from "../themeChart.js";
+import { themeChart, themeMembers, CHART_DAYS, type ChartDays } from "../themeChart.js";
 import { marketThermo, themeRotation, usOvernight } from "../marketLens.js";
 import { buildCloses, closesProgress, loadBars, loadCloses, regularCloseOf } from "../dailyCloses.js";
 import { flowSnapOf, loadExtraLedger, loadLedger as loadLedgerSnap, type DailyLedger, type FlowSnap } from "../dailyStore.js";
@@ -1353,6 +1353,16 @@ export function createMarketRouter(client: KiwoomClient): Router {
    * **테마 추이 차트** (2026-12-15) — 테마마다 동일가중 지수(첫날 100)와 통계. 일봉 원장·파일·스냅샷만 써서 조회 0회.
    * `?source=mine|naver&days=60&imported=1`
    */
+  /** 테마 구성종목 상세 (2026-12-19) — `?codes=a,b,c` (최대 120) · 기간 등락률 · 외국인·주포 수급(억) */
+  router.get("/theme-members", async (req, res, next) => {
+    try {
+      const codes = String(req.query.codes ?? "").split(",").map((c) => c.trim()).filter((c) => /^[0-9A-Z]{6}$/.test(c));
+      res.json({ rows: await themeMembers(client, codes) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/theme-chart", async (req, res, next) => {
     try {
       const source = req.query.source === "naver" ? "naver" : "mine";

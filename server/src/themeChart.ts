@@ -276,3 +276,68 @@ export async function themeChart(
   cache.set(ck, { at: Date.now(), v });
   return v;
 }
+
+/**
+ * **테마 구성종목 상세** (2026-12-19 — 벤티지: "기간별 등락률도 같이 보여주면 좋을듯 5일 10일 20일 60일 …
+ * 수급현황도 보여주면 좋고 외국인이랑 주포랑"). 구성종목 패널을 펼칠 때만 부른다. 조회 0회 —
+ * 일봉 원장 + 스냅샷(장중이면 마지막 점) + 수급 원장(억원, 주포 = 투신+연기금+사모).
+ */
+export interface ThemeMemberRow {
+  code: string;
+  name: string;
+  today: number | null;
+  r5: number | null;
+  r10: number | null;
+  r20: number | null;
+  r60: number | null;
+  fgn1: number | null;
+  fgn5: number | null;
+  fgn20: number | null;
+  smart1: number | null;
+  smart5: number | null;
+  smart20: number | null;
+}
+
+export async function themeMembers(client: KiwoomClient, codes: string[]): Promise<ThemeMemberRow[]> {
+  const { flowSums } = await import("./dailyStore.js");
+  const uniq = [...new Set(codes)].slice(0, 120);
+  const [{ bars = {} }, snap, f1, f5, f20] = await Promise.all([
+    loadCloses(),
+    getMarketSnapshot(client).catch(() => null),
+    flowSums(uniq, 1).catch(() => new Map()),
+    flowSums(uniq, 5).catch(() => new Map()),
+    flowSums(uniq, 20).catch(() => new Map()),
+  ]);
+  const snapD = snap ? kstYmd(snap.at) : "";
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return uniq.map((code) => {
+    const b = (bars[code] ?? []).filter((x) => x.c > 0);
+    const s = snap?.byCode.get(code);
+    const closes = b.map((x) => x.c);
+    const lastBarD = b[b.length - 1]?.d ?? "";
+    /* 장중(스냅샷이 원장 마지막 날보다 뒤)이면 오늘 점을 하나 붙인다 */
+    if (snap?.traded && s && snapD > lastBarD && closes.length > 0 && Number.isFinite(s.changeRate)) {
+      closes.push(closes[closes.length - 1] * (1 + s.changeRate / 100));
+    }
+    const n = closes.length;
+    const ret = (k: number) => (n > k ? r2((closes[n - 1] / closes[n - 1 - k] - 1) * 100) : null);
+    const g1 = f1.get(code);
+    const g5 = f5.get(code);
+    const g20 = f20.get(code);
+    return {
+      code,
+      name: s?.name ?? code,
+      today: ret(1),
+      r5: ret(5),
+      r10: ret(10),
+      r20: ret(20),
+      r60: ret(60),
+      fgn1: g1?.fgn ?? null,
+      fgn5: g5?.fgn ?? null,
+      fgn20: g20?.fgn ?? null,
+      smart1: g1?.smart ?? null,
+      smart5: g5?.smart ?? null,
+      smart20: g20?.smart ?? null,
+    };
+  });
+}

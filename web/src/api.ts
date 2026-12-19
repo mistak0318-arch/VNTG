@@ -1939,6 +1939,9 @@ export const api = {
   /** 테마 추이 차트 (2026-12-15) — 테마별 동일가중 지수(첫날 100)와 통계. 조회 0회 */
   themeChart: (source: "mine" | "naver", days: number, imported = false) =>
     getJson<ThemeChartResult>(`/api/market/theme-chart?source=${source}&days=${days}${imported ? "&imported=1" : ""}`),
+  /** 테마 구성종목 상세 (2026-12-19) — 기간 등락률 · 외국인·주포 수급(억) */
+  themeMembers: (codes: string[]) =>
+    getJson<{ rows: ThemeMemberRow[] }>(`/api/market/theme-members?codes=${encodeURIComponent(codes.join(","))}`),
   themeStrength: (market: "kr" | "etf" | "us", includeHidden = false) =>
     getJson<{ themes: ThemeStrength[]; at: string; warming?: boolean; hidden: string[] }>(
       `/api/market/theme-strength/${market}${includeHidden ? "?hidden=1" : ""}`,
@@ -9528,6 +9531,21 @@ export interface ThemeChartTheme {
   breadth: number | null;
   /** 구성종목 — 기간 등락률 순 (2026-12-19) */
   stocks?: { code: string; name: string; ret: number | null; today: number | null; avgValue: number }[];
+}
+export interface ThemeMemberRow {
+  code: string;
+  name: string;
+  today: number | null;
+  r5: number | null;
+  r10: number | null;
+  r20: number | null;
+  r60: number | null;
+  fgn1: number | null;
+  fgn5: number | null;
+  fgn20: number | null;
+  smart1: number | null;
+  smart5: number | null;
+  smart20: number | null;
 }
 export interface ThemeChartResult {
   source: "mine" | "naver";
