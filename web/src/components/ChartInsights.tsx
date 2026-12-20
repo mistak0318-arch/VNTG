@@ -349,14 +349,14 @@ export function ChartInsights({
               */}
               <span className="pt-n">
                 {" "}
-                · 고점 대비 <b className="negative">{vsRef(ins.price, ins.yearHigh)}</b>
-                {" · "}저점 대비 <b className="positive">{vsRef(ins.price, ins.yearLow)}</b>
+                · 고점 <b className="negative">{vsRef(ins.price, ins.yearHigh)}</b>
+                {" · "}저점 <b className="positive">{vsRef(ins.price, ins.yearLow)}</b>
               </span>
             </span>
           )}
           {ins.volRatio !== null && (
             <span>
-              거래량 20일 평균의{" "}
+              거래량 20일 평균{" "}
               <b className={ins.volRatio >= 2 ? "positive" : ins.volRatio < 0.5 ? "negative" : ""}>
                 {ins.volRatio.toFixed(1)}배
               </b>
@@ -426,28 +426,25 @@ export function ChartInsights({
           <div className="ci-facts">
             {/* 올라가면 어디서 막히나 — 차트를 보며 가장 알고 싶은 것이라 맨 위에 둔다 */}
             {ins.wall ? (
-              <span>
-                위쪽 벽{" "}
+              /*
+                벤티지 (12/20): "좁게 표현해줄 수 있어? 자리를 너무 많이 차지한다".
+                %·비중은 위 막대 줄에 이미 있어서 여기선 **가격 구간만** 남긴다.
+                빨간 막대 = 벽, 파란 막대 = 가장 두꺼운 곳과 짝이 맞게 글자색을 준다.
+              */
+              <span title={`현재가 대비 ${gap(ins.price, (ins.wall.from + ins.wall.to) / 2)} · 전체의 ${Math.round(ins.wall.share * 100)}%`}>
+                <span className="ci-key wall">벽</span>{" "}
                 <b>
-                  {fmtNum(Math.round(ins.wall.from))} ~ {fmtNum(Math.round(ins.wall.to))}
-                </b>{" "}
-                <span className="pt-n">
-                  ({gap(ins.price, (ins.wall.from + ins.wall.to) / 2)} ·
-                  전체의 {Math.round(ins.wall.share * 100)}%)
-                </span>
+                  {fmtNum(Math.round(ins.wall.from))}~{fmtNum(Math.round(ins.wall.to))}
+                </b>
               </span>
             ) : (
-              <span className="pt-n">위쪽에 쌓인 물량이 없습니다 — 이 구간이 신고가입니다</span>
+              <span className="pt-n">위쪽 물량 없음 · 신고가 구간</span>
             )}
-            <span>
-              가장 두꺼운 곳{" "}
+            <span title={`현재가 대비 ${gap(ins.price, (ins.heaviest.from + ins.heaviest.to) / 2)} · 전체의 ${Math.round(ins.heaviest.share * 100)}%`}>
+              <span className="ci-key top">최대</span>{" "}
               <b>
-                {fmtNum(Math.round(ins.heaviest.from))} ~ {fmtNum(Math.round(ins.heaviest.to))}
-              </b>{" "}
-              <span className="pt-n">
-                ({gap(ins.price, (ins.heaviest.from + ins.heaviest.to) / 2)} ·
-                전체의 {Math.round(ins.heaviest.share * 100)}%)
-              </span>
+                {fmtNum(Math.round(ins.heaviest.from))}~{fmtNum(Math.round(ins.heaviest.to))}
+              </b>
             </span>
           </div>
         </div>

@@ -25771,3 +25771,32 @@ tr.gv-strong td:first-child { color: var(--text); }
   .jr-themes { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; }
   .jr-conds { max-width: 13rem; }
 }
+
+/*
+ * 판독 줄 납작하게 (2026-12-20) — 벤티지: "좁게 표현해줄 수 있어? 자리를 너무 많이 차지한다".
+ * 덮어쓰기로 둔다: 위 규칙은 보드 카드 폭 대응까지 얽혀 있어서 숫자만 조인다.
+ *  · 이평 카드 = 「5일 94,900 +2.4%」 한 줄 (좁으면 이격만 다음 줄로 접힘)
+ *  · 설명 문장 = 세로 나열 → 한 줄에 이어 쓰기
+ *  · 매물대 막대 줄 높이·여백 축소
+ */
+.ci-wrap { gap: 8px 14px; padding: 6px 0 7px; margin-bottom: 6px; }
+.ci-head { gap: 6px; margin-bottom: 5px; }
+.ci-order, .ci-overhead { padding: 1px 8px; }
+.ci-ma { gap: 4px; margin-bottom: 5px; }
+.ci-ma-item {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 5px;
+  row-gap: 0;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.ci-ma-value { font-size: 0.7667rem; }
+.ci-facts { flex-direction: row; flex-wrap: wrap; gap: 1px 12px; }
+.ci-bars { gap: 0; margin-bottom: 4px; }
+.ci-bar-row { padding: 0; line-height: 1.25; }
+.ci-bar-track { height: 7px; }
+.ci-key { font-weight: 700; }
+.ci-key.wall { color: var(--red); }
+.ci-key.top { color: var(--blue); }
