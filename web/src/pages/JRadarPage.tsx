@@ -602,11 +602,11 @@ function DuelSection() {
   const rows: { key: keyof JRadarDuel["sides"]; label: string }[] = [
     { key: "j", label: "J 신호등 초록 (A 진입)" },
     { key: "jB", label: "J 노랑 (B 대기)" },
-    { key: "gen6", label: "옛 신호등 초록 (세대 6)" },
+    { key: "gen6", label: "옛 신호등 초록 (세대 5)" },
   ];
   return (
     <section className="jr-duel">
-      <h4>실전 나란히 — 옛 신호등(세대 6) vs J</h4>
+      <h4>실전 나란히 — 옛 신호등(세대 5) vs J</h4>
       {err && <div className="error-banner">{err}</div>}
       {d && d.days === 0 && (
         <p className="muted jr-hint">아직 기록이 없습니다 — 다음 거래일 마감 뒤 정리부터 하루 한 줄씩 쌓입니다. 옛 편입 기록은 설정 › 보관함에서 계속 쫓아갑니다.</p>

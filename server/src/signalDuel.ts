@@ -1,10 +1,11 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KiwoomClient } from "./kiwoomClient.js";
 import { loadCloses, type DayBar } from "./dailyCloses.js";
 import { loadLiveFeats, scoreFeat } from "./signalSamples.js";
 import { engineOf } from "./signalEngines.js";
+import type { SignalConfig } from "./signalLight.js";
 import { jVerdictBook } from "./jRadar.js";
 
 /**
@@ -65,12 +66,42 @@ async function save(f: DuelFile): Promise<void> {
   await rename(tmp, FILE);
 }
 
+/**
+ * **옛 신호등 = 바꾸기 직전 실제로 돌던 설정** (2026-12-21). 처음엔 세대 6 으로 박았는데, 미니PC 에서 돌던 건
+ * 세대 5 였다(전환 로그 「옛 엔진 gen5」). 전환 때 보관한 `signalConfig.archive-*.json` 중 가장 새것 —
+ * 벤티지가 손본 값까지 그대로 — 을 쓰고, 없으면 표식의 옛 엔진, 그것도 없으면 세대 6.
+ */
+let oldCfgCache: { cfg: SignalConfig; label: string } | null = null;
+async function oldConfig(): Promise<{ cfg: SignalConfig; label: string } | null> {
+  if (oldCfgCache) return oldCfgCache;
+  const data = join(here, "..", "data");
+  try {
+    const names = (await readdir(data)).filter((n) => /^signalConfig\.archive-.*\.json$/.test(n)).sort();
+    for (const n of names.reverse()) {
+      const c = JSON.parse(await readFile(join(data, n), "utf-8")) as SignalConfig;
+      if (c && Array.isArray(c.checks) && c.engine !== "jradar") return (oldCfgCache = { cfg: c, label: c.engine ?? "옛 설정" });
+    }
+  } catch {
+    /* 폴더가 없으면 아래로 */
+  }
+  try {
+    const m = JSON.parse(await readFile(join(data, "jSignalSwitch.json"), "utf-8")) as { from?: string | null };
+    const e = m.from ? engineOf(m.from) : undefined;
+    if (e) return (oldCfgCache = { cfg: e.config, label: e.id });
+  } catch {
+    /* 표식 없음 */
+  }
+  const g6 = engineOf("gen6");
+  return g6 ? (oldCfgCache = { cfg: g6.config, label: g6.id }) : null;
+}
+
 /** 마감 뒤에 한 번 — 같은 날은 덮어쓴다(재료가 늦게 고쳐졌을 수 있다). 마지막 400일만 */
 export async function runDuelPick(client: KiwoomClient): Promise<string> {
   const live = await loadLiveFeats();
   if (!live || live.rows.length === 0) return "오늘치 표본 재료가 없다 — 건너뜀";
-  const g6 = engineOf("gen6")?.config;
-  if (!g6) return "세대 6 정의가 없다";
+  const old = await oldConfig();
+  if (!old) return "옛 신호등 설정을 못 찾았다";
+  const g6 = old.cfg;
   const regime = g6.regimeMode === "bull" || g6.regimeMode === "bear" ? g6.regimeMode : undefined;
   const scored = live.rows
     .map((r) => ({ code: r.code, sc: scoreFeat(r, g6, regime) }))
@@ -98,7 +129,7 @@ export async function runDuelPick(client: KiwoomClient): Promise<string> {
   if (f.days.length > 400) f.days = f.days.slice(-400);
   await save(f);
   duelCache = null;
-  return `${live.date} 세대6 초록 ${day.gen6.length} · J A ${j.length} · B ${jB.length}`;
+  return `${live.date} 옛 신호등(${old.label}) 초록 ${day.gen6.length} · J A ${j.length} · B ${jB.length}`;
 }
 
 /* ───────── 성적 ───────── */
@@ -232,7 +263,7 @@ export async function duelSummary(): Promise<DuelSummary> {
     recent: f.days.slice(-10).reverse().map((d) => ({ date: d.date, gen6: d.gen6.length, j: d.j.length, jB: d.jB.length })),
     note:
       "다음 날 시가에 사서 k 거래일 뒤 종가 · 시장 = 같은 창의 전 종목 단순평균 · 비용 안 뺌. " +
-      "세대 6 은 그날 표본 재료(거래대금 상위 250) 안에서, J 는 전 종목에서 고른다 — 실전 신호등이 돈 그대로.",
+      "옛 신호등은 바꾸기 직전 실제로 돌던 설정(세대 5)으로, 그날 표본 재료(거래대금 상위 250) 안에서 고른다. J 는 전 종목에서 — 실전 신호등이 돈 그대로.",
   };
   duelCache = { at: Date.now(), data };
   return data;
