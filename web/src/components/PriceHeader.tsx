@@ -541,7 +541,12 @@ export function PriceHeader({
          * 같은 숫자를 한 번 더 적고 있었다. 장외에 궁금한 건 「정규장 끝나고 얼마나 더 움직였나」다.
          * 아래 「애프터」 칸의 정규장 대비와 같은 셈(현재가 ÷ 오늘 정규장 종가).
          */}
-        {!rolled && regular && regular.close > 0 && regular.date === new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) && Math.abs(Number(mainPrice)) > 0 ? (() => {
+        {/*
+          ⚠️ 「그날만」이 너무 좁았다 (2026-12-21 — 벤티지: "NXT 전일대비 나오는거 내가 정규장 대비로 바꾸라고 한거 왜 안나오냐").
+          자정이 넘거나 주말이면 정규장 날짜가 오늘이 아니라 NXT 칩으로 되돌아갔다. 장이 닫힌 국면(gap·after·closed)이면
+          마지막 정규장이 곧 지금 값의 기준이다. 프리·정규장 중엔 정규장 대비 = 전일 대비라 예전처럼 NXT 칩.
+        */}
+        {!rolled && regular && regular.close > 0 && (regular.date === new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) || (phase !== "pre" && phase !== "regular")) && Math.abs(Number(mainPrice)) > 0 ? (() => {
           const r = ((Math.abs(Number(mainPrice)) - regular.close) / regular.close) * 100;
           return (
             <div className={`ph-nxt ${r > 0 ? "positive" : r < 0 ? "negative" : ""}`} title={`정규장 종가 ${fmtNum(regular.close)} 대비 — 장 마감 뒤(애프터) 움직임`}>

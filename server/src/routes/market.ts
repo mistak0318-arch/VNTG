@@ -46,6 +46,13 @@ async function closeSnapOf(code: string): Promise<({ d: string } & FlowSnap) | n
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
   for (const load of [loadLedgerSnap, loadExtraLedger] as ((c: string) => Promise<DailyLedger>)[]) {
     const led = await load(code).catch(() => null);
+    /*
+     * 맨 끝 줄이 15:55 사진을 갖고 있으면 날짜와 상관없이 준다 (2026-12-21 — 벤티지: "정규장외 표시하라고 한
+     * 부분 왜 안나오냐"). 「오늘」만 찾아서 자정이 넘거나 주말이면 금요일 장외 몫이 통째로 사라졌다.
+     * 화면은 그 날짜가 맨 위 줄과 같을 때만 붙인다.
+     */
+    const lastRow = led?.flow?.[led.flow.length - 1];
+    if (lastRow?.c && lastRow.d !== today) return { d: lastRow.d, ...lastRow.c };
     const row = led?.flow?.find((r) => r.d === today);
     if (!row) continue;
     if (row.c) return { d: today, ...row.c };

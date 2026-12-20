@@ -348,10 +348,12 @@ export function InvestorTrendTable({
                 samo_fund: "samo", natn: "natn", etc_corp: "corp", natfor: "natfor", etc_fnnc: "etcFin",
               };
               const after =
-                isToday && closeSnap && closeSnap.d === dt ? (
+                /* 「오늘」만 보이던 것을 맨 위 줄이면 보이게 (2026-12-21 — 벤티지: "밑에 한칸 더 빼고 정규장외 표시하라고 한 부분 왜 안나오냐").
+                   자정·주말엔 맨 위가 「최근」이라 통째로 숨었다. 사진 날짜(closeSnap.d)가 그 줄 날짜와 같으면 된다 */
+                latest && closeSnap && closeSnap.d === dt ? (
                   <tr key="after" className="itr-after">
                     <td className="sticky-col" title="위 줄(통합·지금) − 15:55 에 받아 둔 값 · NXT 애프터와 시간외에서 들어온 몫">
-                      └ 15:55 뒤
+                      └ 정규장외
                     </td>
                     <td />
                     <td />
