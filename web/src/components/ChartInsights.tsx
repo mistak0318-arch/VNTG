@@ -104,7 +104,18 @@ function sma(values: number[], n: number, end: number): number | null {
   return sum / n;
 }
 
-function compute(candles: Candle[], profileDays: number): Insights | null {
+/**
+ * **봉마다 따로 잰다** (2026-12-21 — 벤티지: "차트가 주봉인데 일봉기준으로 뜨네 … 월봉일때 주봉일때 나눠줘야지").
+ * 예전엔 「5일선은 5거래일」이라며 늘 일봉으로 쟀는데, 주봉을 보는 사람은 그 차트의 5주선·20주선을 묻는다.
+ * 이제 보는 봉 그대로 잰다 — 5·20·60·120 **봉**, 매물대도 그 봉 n개, 52주 창은 봉 수로 환산.
+ */
+export type InsightPeriod = "day" | "week" | "month";
+/* 월봉은 「개월」 — 「5월선」은 5월달로 읽힌다 */
+const UNIT: Record<InsightPeriod, string> = { day: "일", week: "주", month: "개월" };
+/** 52주 = 일봉 250개 · 주봉 52개 · 월봉 12개 */
+const YEAR_BARS: Record<InsightPeriod, number> = { day: 250, week: 52, month: 12 };
+
+function compute(candles: Candle[], profileDays: number, period: InsightPeriod = "day"): Insights | null {
   if (candles.length === 0) return null;
   const closes = candles.map((c) => c.close);
   const last = candles.length - 1;
@@ -136,7 +147,7 @@ function compute(candles: Candle[], profileDays: number): Insights | null {
   const nowDiff = diffAt(last);
   if (nowDiff !== null) {
     fastAbove = nowDiff > 0;
-    for (let i = last - 1; i >= 0 && last - i <= 250; i--) {
+    for (let i = last - 1; i >= 0 && last - i <= YEAR_BARS[period] * 2; i--) {
       const d = diffAt(i);
       if (d === null) break;
       if (d > 0 !== nowDiff > 0) {
@@ -148,7 +159,7 @@ function compute(candles: Candle[], profileDays: number): Insights | null {
   }
 
   // 52주 — 거래일로 250일. 데이터가 짧으면 있는 만큼만 본다
-  const yearWin = candles.slice(-250);
+  const yearWin = candles.slice(-YEAR_BARS[period]);
   const yearHigh = yearWin.length > 0 ? Math.max(...yearWin.map((c) => c.high)) : null;
   const yearLow = yearWin.length > 0 ? Math.min(...yearWin.map((c) => c.low)) : null;
   const yearPos =
@@ -255,8 +266,11 @@ function vsRef(price: number, ref: number): string {
 export function ChartInsights({
   code,
   candles,
+  period = "day",
 }: {
   code: string;
+  /** 어느 봉으로 잴지 — 차트가 보는 봉. 분봉이면 일봉(day)으로 넘긴다 */
+  period?: InsightPeriod;
   /**
    * 차트가 이미 일봉을 받아 놨으면 그대로 넘긴다 — 같은 걸 두 번 받지 않으려는 것이다.
    * 주봉·월봉·분봉을 보고 있을 때는 넘기지 않고, 여기서 일봉을 따로 받는다.
@@ -273,8 +287,8 @@ export function ChartInsights({
     setOwn(null);
     void (async () => {
       try {
-        const raw = (await api.dailyChart(code)) as RawRecord;
-        if (alive) setOwn(toCandles(raw, "day"));
+        const raw = (await (period === "week" ? api.weeklyChart(code) : period === "month" ? api.monthlyChart(code) : api.dailyChart(code))) as RawRecord;
+        if (alive) setOwn(toCandles(raw, period));
       } catch {
         // 판독 줄 하나 때문에 차트가 막히면 안 된다
       }
@@ -282,10 +296,11 @@ export function ChartInsights({
     return () => {
       alive = false;
     };
-  }, [need, code]);
+  }, [need, code, period]);
 
   const rows = candles ?? own;
-  const ins = rows ? compute(rows, prefs.profileDays) : null;
+  const ins = rows ? compute(rows, prefs.profileDays, period) : null;
+  const u = UNIT[period];
   if (!ins) return null;
 
   const orderLabel =
@@ -310,11 +325,11 @@ export function ChartInsights({
           <span className={`ci-order ${orderClass}`}>{orderLabel}</span>
           {ins.fastAbove !== null && (
             <span className={`ci-cross ${ins.fastAbove ? "up" : "down"}`}>
-              5일선이 20일선 {ins.fastAbove ? "위" : "아래"}
+              5{u}선이 20{u}선 {ins.fastAbove ? "위" : "아래"}
               {ins.crossAgo !== null && (
                 <span className="pt-n">
                   {" "}
-                  · {ins.crossGolden ? "골든" : "데드"}크로스 {ins.crossAgo}일 전
+                  · {ins.crossGolden ? "골든" : "데드"}크로스 {ins.crossAgo}{u} 전
                 </span>
               )}
             </span>
@@ -327,7 +342,7 @@ export function ChartInsights({
             const above = v !== null && ins.price >= v;
             return (
               <div key={p} className={`ci-ma-item ${v === null ? "none" : above ? "up" : "down"}`}>
-                <span className="ci-ma-label">{p}일</span>
+                <span className="ci-ma-label">{p}{u}</span>
                 <span className="ci-ma-value">{v === null ? "-" : fmtNum(Math.round(v))}</span>
                 {/* 이격도 — 선에서 얼마나 벌어져 있나. 붙어 있으면 곧 방향이 갈린다 */}
                 <span className="ci-ma-gap">{v === null ? "" : gap(v, ins.price)}</span>
@@ -356,7 +371,7 @@ export function ChartInsights({
           )}
           {ins.volRatio !== null && (
             <span>
-              거래량 20일 평균{" "}
+              거래량 20{u} 평균{" "}
               <b className={ins.volRatio >= 2 ? "positive" : ins.volRatio < 0.5 ? "negative" : ""}>
                 {ins.volRatio.toFixed(1)}배
               </b>
@@ -369,7 +384,7 @@ export function ChartInsights({
       {prefs.profileOn && ins.heaviest && (
         <div className="ci-col ci-profile">
           <div className="ci-head">
-            <span className="ci-title">매물대 {prefs.profileDays}일</span>
+            <span className="ci-title">매물대 {prefs.profileDays}{u}</span>
             {ins.overhead !== null && (
               <span
                 className={`ci-overhead ${ins.overhead >= 0.5 ? "heavy" : ins.overhead <= 0.2 ? "light" : ""}`}

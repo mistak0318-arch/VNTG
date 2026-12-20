@@ -754,7 +754,9 @@ export function ChartPanel({
     */
     <ChartInsights
       code={code}
-      candles={period === "day" && curVenue === "krx" && !loading ? candles : undefined}
+      /* 일·주·월봉은 그 봉으로 잰다(2026-12-21). 분봉은 일봉으로 — 분봉 5개 이평은 판독 줄이 답할 물음이 아니다 */
+      period={period === "week" || period === "month" ? period : "day"}
+      candles={(period === "day" || period === "week" || period === "month") && curVenue === "krx" && !loading ? candles : undefined}
     />
   );
 
