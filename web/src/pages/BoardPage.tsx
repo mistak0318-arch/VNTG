@@ -1359,7 +1359,8 @@ export function BoardPage({ onSelectStock }: { onSelectStock?: (c: string, n: st
                       key={code}
                       code={code}
                       name={name}
-                      height={Math.max(140, height - 150)}
+                      height={height}
+                      fitHeight
                       sizeTick={tick}
                       /*
                         칸의 인스턴스 id 를 준다 — 이걸로 봉·거래소·구간을 기억한다.

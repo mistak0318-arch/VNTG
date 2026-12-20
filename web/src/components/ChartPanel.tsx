@@ -102,7 +102,19 @@ export function ChartPanel({
   height,
   sizeTick = 0,
   viewId,
+  fitHeight = false,
 }: {
+  /**
+   * **`height` 를 차트가 아니라 「이 패널 전체」에 쓸 높이로 읽는다** (2026-12-21).
+   *
+   * 벤티지: "보드에서 각 칸의 크기에 맞춰서 다 볼 수 있게는 못해주나? 사각형 아래로 늘려도
+   * 한칸에 다 안 들어오네". 보드가 칸 높이에서 **150 을 어림으로** 빼 넘겼는데, 도구줄 +
+   * 판독 줄 + 접기 단추가 그보다 커서(판독 줄 펼침 ≈ 200) 거래량·RSI 가 늘 아래로 밀렸다.
+   * 칸을 키워도 차트가 같이 커지니 밀린 만큼은 그대로였다.
+   * 켜면 위아래 붙은 것들의 실제 높이를 재서 빼고 남는 만큼만 차트에 준다 — 판독 줄을
+   * 접거나 폭이 좁아져 줄이 늘어도 저절로 맞는다.
+   */
+  fitHeight?: boolean;
   code: string;
   /** 툴팁 머리에 쓸 종목명 */
   name?: string;
@@ -494,7 +506,46 @@ export function ChartPanel({
 
   const showInsights = insights && prefs.insightsOn && (!full || fullInsights);
 
-  const chartHeight = fullHeight(height ?? bigChartH());
+  /*
+   * 맞춤 높이 — 패널 전체 높이 − (패널 높이 − 지금 차트 높이). 뺄 몫은 차트 키와 무관해서
+   * 한 번 재면 멈춘다(2px 안쪽 흔들림은 무시해 되먹임 고리를 끊는다).
+   */
+  /*
+   * ⚠️ 칸이 넘겨 주는 `height` 는 머리줄을 어림값(HEAD_PX)으로 빼서 실제보다 23px 컸다(목업 실측).
+   * 그래서 `height` 는 「다시 재라」는 신호로만 쓰고, 자리는 **칸 안쪽(부모)의 clientHeight** 로 직접 잰다.
+   * 차트 상자의 아래 여백(margin)은 패널 밖으로 새어 나가 offsetHeight 에 안 잡히므로 따로 더한다.
+   */
+  const [fit, setFit] = useState<{ avail: number; overhead: number } | null>(null);
+  /* 폰(≤720)은 보드 칸 높이가 auto 라 칸 높이가 곧 내용 높이다 — 거기서 맞추면 제 꼬리를 문다 */
+  const fitOn = fitHeight && height !== undefined && !full && !(typeof window !== "undefined" && window.matchMedia("(max-width: 720px)").matches);
+  const baseH = fitOn
+    ? Math.max(160, (fit?.avail ?? height ?? 0) - (fit?.overhead ?? 220))
+    : (height ?? bigChartH());
+  const chartHeight = fullHeight(baseH);
+  const baseRef = useRef(baseH);
+  baseRef.current = baseH;
+  useEffect(() => {
+    if (!fitOn) return;
+    const host = hostRef.current;
+    const parent = host?.parentElement;
+    if (!host || !parent || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      /* 차트가 아직 없으면(불러오는 중) 잴 게 없다 — 뺄 몫이 엉뚱하게 작게 잡힌다 */
+      const wrap = host.querySelector(".chart-wrap");
+      if (!wrap) return;
+      const mb = parseFloat(getComputedStyle(wrap).marginBottom) || 0;
+      // offsetHeight·clientHeight 는 보드 zoom 과 같은 좌표 · 2 는 반올림 여유
+      const oh = Math.round(host.offsetHeight + mb - baseRef.current) + 2;
+      const avail = parent.clientHeight;
+      if (oh <= 0 || avail <= 0) return;
+      setFit((p) => (p && Math.abs(p.overhead - oh) <= 2 && Math.abs(p.avail - avail) <= 1 ? p : { avail, overhead: oh }));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    ro.observe(parent);
+    measure();
+    return () => ro.disconnect();
+  }, [fitOn, hostRef, height]);
 
   const toolbar = (
     <div className="period-toggle">
