@@ -1590,7 +1590,7 @@ export function CandleChart({
     };
     fillBarRef.current = fillBar;
 
-    const onMove = (param: { time?: Time; point?: { x: number; y: number } }) => {
+    const onMoveNow = (param: { time?: Time; point?: { x: number; y: number } }) => {
       const tip = tipRef.current;
       if (!tip) return;
       /*
@@ -1742,6 +1742,40 @@ export function CandleChart({
       tip.style.left = `${Math.max(4, left)}px`;
       tip.style.top = "8px";
     };
+    /*
+     * **확대·이동 중엔 말풍선을 쉰다 · 그려도 한 프레임에 한 번** (2026-12-21 — 벤티지: "차트에서 스크롤
+     * 하니깐 차트 확대 축소 옆으로 옮기기가 좀 딜레이 생기는데").
+     *
+     * 십자선은 휠을 굴리거나 끄는 동안에도 매 이벤트 움직인다. 그때마다 말풍선 innerHTML 을 새로 짓고
+     * `offsetWidth`·`clientWidth` 를 읽었다 — 읽는 순간 브라우저가 **페이지 전체 배치를 다시 계산**한다.
+     * 한 칸짜리 화면에선 안 보이지만 보드(표·차트 수십 개)에선 그게 매번 무거워 확대가 끌렸다.
+     *  · 휠·끌기 중(마지막 움직임 + 180ms)엔 말풍선을 숨기고 아무것도 안 잰다
+     *  · 그 밖에도 여러 번 와도 **다음 프레임에 마지막 것 하나만** 그린다
+     */
+    let movePending: { time?: Time; point?: { x: number; y: number } } | null = null;
+    let moveRaf = 0;
+    let busyUntil = 0;
+    const onMove = (param: { time?: Time; point?: { x: number; y: number } }) => {
+      movePending = param;
+      if (moveRaf) return;
+      moveRaf = requestAnimationFrame(() => {
+        moveRaf = 0;
+        const p = movePending;
+        movePending = null;
+        if (!p || performance.now() < busyUntil) return;
+        onMoveNow(p);
+      });
+    };
+    const markBusy = () => {
+      busyUntil = performance.now() + 180;
+      const tip = tipRef.current;
+      if (tip && tip.style.display !== "none") tip.style.display = "none";
+    };
+    const onPtrMove = (e: PointerEvent) => {
+      if (e.buttons & 1) markBusy();
+    };
+    el.addEventListener("wheel", markBusy, { passive: true });
+    el.addEventListener("pointermove", onPtrMove, { passive: true });
     tipMoveRef.current = onMove;
     chart.subscribeCrosshairMove(onMove);
 
@@ -1962,6 +1996,9 @@ export function CandleChart({
     drawHRef.current = [];
     setChartEpoch((e) => e + 1);
     return () => {
+      if (moveRaf) cancelAnimationFrame(moveRaf);
+      el.removeEventListener("wheel", markBusy);
+      el.removeEventListener("pointermove", onPtrMove);
       window.removeEventListener("resize", resize);
       ro.disconnect();
       chart.remove();
