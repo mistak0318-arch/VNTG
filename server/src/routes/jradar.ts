@@ -41,6 +41,16 @@ export function createJRadarRouter(client: KiwoomClient): Router {
     }
   });
 
+  /* 옛 신호등(세대 6) vs J — 실전 나란히 성적 (2026-12-21) */
+  router.get("/duel", async (_req, res, next) => {
+    try {
+      const { duelSummary } = await import("../signalDuel.js");
+      res.json(await duelSummary());
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/scan", async (req, res, next) => {
     try {
       res.json(await scanRadar(client, { force: req.query.force === "1" }));

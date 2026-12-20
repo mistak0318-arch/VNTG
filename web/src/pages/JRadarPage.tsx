@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
   type JRadarBtState,
+  type JRadarDuel,
   type JRadarBtSummary,
   type JRadarConfig,
   type JRadarHold,
@@ -463,6 +464,8 @@ function BtTab({ onSelectStock }: { onSelectStock?: (code: string, name: string)
   const main = r?.variants.find((v) => v.key === "main") ?? null;
   return (
     <>
+      <DuelSection />
+      <h4>규칙 백테스트</h4>
       <div className="jr-sum">
         <span>신호를 볼 기간</span>
         {[60, 120, 160].map((d) => (
@@ -582,6 +585,77 @@ function BtTab({ onSelectStock }: { onSelectStock?: (code: string, name: string)
       )}
       {!r && st?.state !== "running" && <p className="muted">아직 돌린 결과가 없습니다.</p>}
     </>
+  );
+}
+
+/**
+ * **실전 나란히 — 옛 신호등(세대 6) vs J** (2026-12-21). 신호등을 J레이더로 갈아 끼우면서 옛것은 뒤에서 계속
+ * 채점한다(벤티지: 「뒤에서 계속 돌려 나란히」). 마감 뒤 정리가 매일 한 줄씩 적고, 성적은 일봉으로 자란다.
+ */
+function DuelSection() {
+  const [d, setD] = useState<JRadarDuel | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    void api.jradarDuel().then(setD).catch((e: Error) => setErr(e.message));
+  }, []);
+  const p = (v: number | null, unit = "%") => (v === null ? "-" : `${v > 0 ? "+" : ""}${v.toFixed(2)}${unit}`);
+  const rows: { key: keyof JRadarDuel["sides"]; label: string }[] = [
+    { key: "j", label: "J 신호등 초록 (A 진입)" },
+    { key: "jB", label: "J 노랑 (B 대기)" },
+    { key: "gen6", label: "옛 신호등 초록 (세대 6)" },
+  ];
+  return (
+    <section className="jr-duel">
+      <h4>실전 나란히 — 옛 신호등(세대 6) vs J</h4>
+      {err && <div className="error-banner">{err}</div>}
+      {d && d.days === 0 && (
+        <p className="muted jr-hint">아직 기록이 없습니다 — 다음 거래일 마감 뒤 정리부터 하루 한 줄씩 쌓입니다. 옛 편입 기록은 설정 › 보관함에서 계속 쫓아갑니다.</p>
+      )}
+      {d && d.days > 0 && (
+        <>
+          <p className="muted jr-hint">
+            {dateDot(d.first ?? "")} ~ {dateDot(d.last ?? "")} · {d.days}거래일 기록 · {d.note}
+          </p>
+          <div className="jr-tablewrap">
+            <table className="jr-table jr-mini">
+              <thead>
+                <tr>
+                  <th>무엇</th>
+                  <th>건수</th>
+                  <th>하루</th>
+                  <th>1일</th>
+                  <th>5일</th>
+                  <th>5일 시장대비</th>
+                  <th>5일 승률</th>
+                  <th>20일</th>
+                  <th>20일 시장대비</th>
+                  <th>20일 승률</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const s = d.sides[r.key];
+                  return (
+                    <tr key={r.key}>
+                      <td>{r.label}</td>
+                      <td>{s.n}</td>
+                      <td>{s.perDay.toFixed(1)}</td>
+                      <td className={sign(s.d1)}>{p(s.d1)}</td>
+                      <td className={sign(s.d5)}>{p(s.d5)}</td>
+                      <td className={sign(s.ex5)}>{p(s.ex5, "%p")}</td>
+                      <td>{s.win5 === null ? "-" : `${s.win5.toFixed(0)}% (${s.n5})`}</td>
+                      <td className={sign(s.d20)}>{p(s.d20)}</td>
+                      <td className={sign(s.ex20)}>{p(s.ex20, "%p")}</td>
+                      <td>{s.win20 === null ? "-" : `${s.win20.toFixed(0)}% (${s.n20})`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

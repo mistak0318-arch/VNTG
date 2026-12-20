@@ -1954,6 +1954,8 @@ export const api = {
   jradarResetConfig: () => postJson<{ cfg: JRadarConfig; defaults: JRadarConfig }>("/api/jradar/config/reset"),
   jradarScan: (force = false) => getJson<JRadarScan>(`/api/jradar/scan${force ? "?force=1" : ""}`),
   jradarBacktest: () => getJson<JRadarBtState>("/api/jradar/backtest"),
+  /** 옛 신호등(세대 6) vs J — 실전 나란히 (2026-12-21) */
+  jradarDuel: () => getJson<JRadarDuel>("/api/jradar/duel"),
   jradarRunBacktest: (days: number) => postJson<JRadarBtState>("/api/jradar/backtest", { days }),
   jradarHold: () => getJson<{ rows: JRadarHold[] }>("/api/jradar/hold"),
   jradarAddHold: (h: { code: string; name: string; entryDate: string; entryPrice: number; memo?: string }) =>
@@ -9819,4 +9821,27 @@ export interface JRadarHold {
   signalAt: string | null;
   dist: { stop: number | null; target: number | null; trail: number | null };
   checks: { label: string; ok: boolean | null; value: string }[];
+}
+
+/** 옛 신호등(세대 6) vs J 신호등 — 같은 날짜로 나란히 (2026-12-21) */
+export interface JRadarDuelSide {
+  n: number;
+  perDay: number;
+  d1: number | null;
+  d5: number | null;
+  d20: number | null;
+  ex5: number | null;
+  ex20: number | null;
+  win5: number | null;
+  win20: number | null;
+  n5: number;
+  n20: number;
+}
+export interface JRadarDuel {
+  days: number;
+  first: string | null;
+  last: string | null;
+  sides: { gen6: JRadarDuelSide; j: JRadarDuelSide; jB: JRadarDuelSide };
+  recent: { date: string; gen6: number; j: number; jB: number }[];
+  note: string;
 }

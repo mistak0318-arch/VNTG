@@ -441,6 +441,15 @@ void syncSuperGroup()
     }
   })
   .catch(() => undefined);
+/*
+ * 신호등 세대 7(J레이더)로 한 번 갈아 끼운다 (2026-12-21) — 옛 원장은 보관함으로. 표식 파일이 있으면 아무것도 안 한다.
+ * 일봉 예열(2초 뒤)과 겹치지 않게 1분 뒤에.
+ */
+setTimeout(() => {
+  void import("./jSignal.js")
+    .then((m) => m.ensureJSignalSwitch())
+    .catch((e) => console.error("[jSignal] 전환 실패:", e));
+}, 60_000).unref?.();
 /* 장중 상시 감시 — 1분마다 팔 자리와 흔들림을 본다. AI 는 안 부른다 */
 startCisWatch(client);
 startChannelScheduler();

@@ -192,12 +192,52 @@ export interface RadarResult {
 }
 
 let scanCache: { at: number; key: string; data: RadarResult } | null = null;
+
+/**
+ * **종목 하나의 J 판정** (2026-12-21 — 신호등이 J레이더 기준이 되면서). 레이더 화면은 A·B·C 만
+ * 보여 주지만, 신호등은 **아무 종목**이나 묻는다 — 체에서 떨어진 것, 대세 테마 밖인 것까지.
+ * 그래서 스캔이 도는 김에 전 종목의 판정을 한 장에 남긴다(조회 0회 · 같은 재료 · 같은 순간).
+ */
+export type JVerdict =
+  | { stage: "universe"; name: string; metrics: StockMetrics }
+  | { stage: "theme"; name: string; metrics: StockMetrics }
+  | { stage: "eval"; name: string; tier: Tier | null; fails: number; conds: CondResult[]; metrics: StockMetrics; themes: string[] };
+
+export interface JVerdictBook {
+  asOf: string;
+  at: number;
+  live: boolean;
+  cfg: JRadarConfig;
+  mkt: number | null;
+  map: Map<string, JVerdict>;
+}
+let verdictBook: JVerdictBook | null = null;
+/** 스캔이 이미 돌고 있으면 그걸 같이 기다린다 — 신호등이 종목마다 부르면 스캔이 겹쳐 돈다 */
+let scanInflight: Promise<RadarResult> | null = null;
+
+/**
+ * 판정 장부 — `maxAgeMs` 안이면 있는 걸 그대로, 아니면 스캔을 한 번 돌린다(동시에 여럿이 물어도 한 번).
+ */
+export async function jVerdictBook(client: KiwoomClient, maxAgeMs: number): Promise<JVerdictBook | null> {
+  const cfg = await getConfig();
+  if (verdictBook && JSON.stringify(verdictBook.cfg) === JSON.stringify(cfg) && Date.now() - verdictBook.at < maxAgeMs) return verdictBook;
+  await scanRadar(client, { force: true });
+  return verdictBook;
+}
 const SCAN_TTL_LIVE = 20_000;
 const SCAN_TTL_IDLE = 10 * 60_000;
 const TAPE_WATCH = 20;
 const C_LIMIT = 40;
 
 export async function scanRadar(client: KiwoomClient, opts: { force?: boolean } = {}): Promise<RadarResult> {
+  if (scanInflight) return scanInflight;
+  scanInflight = scanRadarInner(client, opts).finally(() => {
+    scanInflight = null;
+  });
+  return scanInflight;
+}
+
+async function scanRadarInner(client: KiwoomClient, opts: { force?: boolean }): Promise<RadarResult> {
   const cfg = await getConfig();
   const live = shouldRun();
   const key = JSON.stringify(cfg);
@@ -219,6 +259,7 @@ export async function scanRadar(client: KiwoomClient, opts: { force?: boolean } 
   const snap = peekSnapshot();
   const store = peekRealtime().store;
   const rows: RadarRow[] = [];
+  const verdicts = new Map<string, JVerdict>();
   let universe = 0;
   let gated = 0;
   const passedByTheme = new Map<string, number>();
@@ -227,10 +268,16 @@ export async function scanRadar(client: KiwoomClient, opts: { force?: boolean } 
     if (i < 0 || s.d[i] !== asOf) continue;
     /* 체만 먼저 — 수급 원장(파일)은 체를 넘은 종목만 연다 */
     const m0 = metricsAt(cfg, s, i, null, -1);
-    if (!passesUniverse(cfg, m0, i + 1)) continue;
+    if (!passesUniverse(cfg, m0, i + 1)) {
+      verdicts.set(s.code, { stage: "universe", name: s.name, metrics: m0 });
+      continue;
+    }
     universe += 1;
     const themesOf = td.codeThemes.get(s.code) ?? [];
-    if (cfg.themeOn && themesOf.length === 0) continue;
+    if (cfg.themeOn && themesOf.length === 0) {
+      verdicts.set(s.code, { stage: "theme", name: s.name, metrics: m0 });
+      continue;
+    }
     gated += 1;
     const f = await flowSeriesOf(s.code);
     const fi = flowIdx(f, asOf);
@@ -246,6 +293,7 @@ export async function scanRadar(client: KiwoomClient, opts: { force?: boolean } 
       liveX = { strength: Number.isFinite(v) && v > 0 ? v : null, tape: tapeX };
     }
     const ev = evalStock(cfg, s, i, f, fi, td.mkt, liveX);
+    verdicts.set(s.code, { stage: "eval", name: s.name, tier: ev.tier, fails: ev.fails, conds: ev.conds, metrics: ev.metrics, themes: themesOf.slice(0, 4) });
     if (!ev.tier) continue;
     if (ev.tier === "A") for (const t of themesOf) passedByTheme.set(t, (passedByTheme.get(t) ?? 0) + 1);
     const sn = snap?.byCode.get(s.code) ?? null;
@@ -314,6 +362,7 @@ export async function scanRadar(client: KiwoomClient, opts: { force?: boolean } 
     notes,
   };
   scanCache = { at: Date.now(), key, data };
+  verdictBook = { asOf, at: Date.now(), live, cfg, mkt: td.mkt, map: verdicts };
   return data;
 }
 

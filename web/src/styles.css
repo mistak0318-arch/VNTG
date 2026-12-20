@@ -25800,3 +25800,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 .ci-key { font-weight: 700; }
 .ci-key.wall { color: var(--red); }
 .ci-key.top { color: var(--blue); }
+
+/* J레이더 실전 나란히 (2026-12-21) */
+.jr-duel { margin-bottom: 0.8rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }

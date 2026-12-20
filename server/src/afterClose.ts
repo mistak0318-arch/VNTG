@@ -111,6 +111,7 @@ const STEPS: { key: string; label: string }[] = [
   { key: "finance", label: "실적 캐시" },
   { key: "samples", label: "표본" },
   { key: "shadow", label: "항해일지 꾸러미 (나란히)" },
+  { key: "duel", label: "옛 신호등 vs J (나란히)" },
   { key: "race", label: "시나리오 레이스" },
   /*
    * **마무리 회차** (2026-09-16) — 정규 회차(15:40)에는 안 돈다. 20:10 에 따로 돈다.
@@ -881,6 +882,16 @@ export async function runAfterClose(
       const picked = await runShadowPick();
       const filled = await fillShadowOutcomes();
       return `${picked.date || "—"} ${picked.picked}개 · ${picked.note} · 성적 채움 ${filled.filled} (대기 ${filled.pending})`;
+    });
+
+  /*
+   * ⑨-2 **옛 신호등(세대 6) vs J 신호등 — 같은 날짜로 나란히** (2026-12-21 — 벤티지: 「뒤에서 계속 돌려 나란히」).
+   * 위 ⑨ 의 오늘치 재료로 세대 6 초록을, J레이더 장부로 A·B 를 적는다. 조회 0회 · 실패해도 안 세운다.
+   */
+  if (want("duel"))
+    await step("duel", "옛 신호등 vs J (나란히)", async () => {
+      const { runDuelPick } = await import("./signalDuel.js");
+      return runDuelPick(client);
     });
 
   /*

@@ -94,6 +94,8 @@ export const AXES: { key: Axis; label: string; hint: string }[] = [
 ];
 
 export type CheckKey =
+  /* 세대 7 = J레이더 (2026-12-21) — 판정은 jRadarEngine 이 하고 jSignal 이 이 모양으로 옮긴다 */
+  | `j:${string}`
   | "trend"
   | "nearHigh"
   | "newHigh"
@@ -2385,7 +2387,15 @@ export async function getConfig(): Promise<SignalConfig> {
  */
 export async function configFingerprint(): Promise<string> {
   const c = await getConfig();
+  /*
+   * 세대 7(J레이더)은 신호등 설정이 아니라 **J레이더 설정**이 초록을 정한다 — 그걸 지문에 넣는다.
+   * 안 넣으면 J레이더 설정을 바꿔도 원장이 「같은 기준」으로 섞인다.
+   */
+  const jPart = c.engine === "jradar"
+    ? await import("./jRadar.js").then((m) => m.getConfig()).then((j) => `J${JSON.stringify(j)}`).catch(() => "J?")
+    : "";
   const parts = [
+    jPart,
     `g${c.greenAt}-${c.greenTo}y${c.yellowAt}`,
     /* 커버리지 문턱은 「무엇이 초록이 되나」를 통째로 바꾼다 — 지문에 반드시 넣는다 */
     `mc${c.minCoverage}`,
@@ -2713,9 +2723,23 @@ export async function evaluateSignal(
   const override = typeof opts === "boolean" ? undefined : opts.config;
 
   const hit = evalCache.get(code);
-  if (!override && !force && hit && Date.now() - hit.at < EVAL_TTL_MS) return hit.data;
+  /* J 판정(세대 7)은 장중 체결강도가 들어가서 2분만 — 옛 엔진은 DART·키움을 불러 15분 */
+  const ttl = hit?.data.checks.some((c) => c.key.startsWith("j:")) ? 2 * 60_000 : EVAL_TTL_MS;
+  if (!override && !force && hit && Date.now() - hit.at < ttl) return hit.data;
 
   const cfg = override ?? (await getConfig());
+
+  /*
+   * **세대 7 = J레이더** (2026-12-21 — 벤티지: "신호등 체계도 J 레이더에 맞춰서 … 모든걸 그 기준으로").
+   * 엔진이 jradar 면 아래 기준들을 재지 않고 J레이더의 판정을 그대로 옮긴다(jSignal.ts).
+   * 조건 검색(override)은 예전 기준 그대로 — 그건 기준을 골라 묻는 도구다.
+   */
+  if (!override && cfg.engine === "jradar") {
+    const { evaluateJSignal } = await import("./jSignal.js");
+    const r = await evaluateJSignal(client, code);
+    evalCache.set(code, { data: r, at: Date.now() });
+    return r;
+  }
 
   /*
    * ## 장세에 따라 기준을 갈아 끼운다 (2026-09-01)
