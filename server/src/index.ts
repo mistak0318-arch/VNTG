@@ -130,6 +130,7 @@ import { createChannelsRouter } from "./routes/channels.js";
 import { createCalendarVisionRouter } from "./routes/calendarVision.js";
 import { createFocusRouter } from "./routes/focus.js";
 import { createRealtimeRouter } from "./routes/realtime.js";
+import { createJRadarRouter } from "./routes/jradar.js";
 import { startRealtimeScheduler } from "./realtimeHub.js";
 import { healthFileState, startHealthFile } from "./healthFile.js";
 import { startUsWsProbe } from "./usWsProbe.js";
@@ -401,6 +402,8 @@ app.use("/api/calendar-vision", createCalendarVisionRouter());
 app.use("/api/focus", createFocusRouter());
 /* 실시간 웹소켓 — 접속 규약 확인 단계 */
 app.use("/api/realtime", createRealtimeRouter(client));
+/* J레이더 (2026-12-20) — 대세 테마 + 수급 + 차트 + 체결, 후보 3단과 매도 전략 */
+app.use("/api/jradar", createJRadarRouter(client));
 app.use("/api/report", createReportRouter(client));
 app.use("/api/news-keywords", createNewsKeywordRouter());
 app.use("/api/naver-sync", createNaverSyncRouter(client));

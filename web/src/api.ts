@@ -1948,6 +1948,17 @@ export const api = {
       `/api/realtime/xray?min=${min}${code ? `&code=${encodeURIComponent(code)}` : ""}`,
     ),
   /** 체결 탭 — 같은 수량 반복 체결 (2026-12-20). win 분, null 이면 담은 전부 */
+  /** J레이더 (2026-12-20) — 대세 테마 + 수급 + 차트 + 체결 → 후보 3단, 매도 전략, 백테스트 */
+  jradarConfig: () => getJson<{ cfg: JRadarConfig; defaults: JRadarConfig }>("/api/jradar/config"),
+  jradarSaveConfig: (cfg: Partial<JRadarConfig>) => putJson<{ cfg: JRadarConfig; defaults: JRadarConfig }>("/api/jradar/config", cfg),
+  jradarResetConfig: () => postJson<{ cfg: JRadarConfig; defaults: JRadarConfig }>("/api/jradar/config/reset"),
+  jradarScan: (force = false) => getJson<JRadarScan>(`/api/jradar/scan${force ? "?force=1" : ""}`),
+  jradarBacktest: () => getJson<JRadarBtState>("/api/jradar/backtest"),
+  jradarRunBacktest: (days: number) => postJson<JRadarBtState>("/api/jradar/backtest", { days }),
+  jradarHold: () => getJson<{ rows: JRadarHold[] }>("/api/jradar/hold"),
+  jradarAddHold: (h: { code: string; name: string; entryDate: string; entryPrice: number; memo?: string }) =>
+    postJson<{ rows: JRadarHold[] }>("/api/jradar/hold", h),
+  jradarRemoveHold: (code: string) => deleteJson<{ rows: JRadarHold[] }>(`/api/jradar/hold/${encodeURIComponent(code)}`),
   tape: (code: string, win: number | null) =>
     getJson<TapeResult>(`/api/realtime/tape/${encodeURIComponent(code)}?win=${win == null ? "all" : win}`),
   themeStrength: (market: "kr" | "etf" | "us", includeHidden = false) =>
@@ -9645,4 +9656,167 @@ export interface FlowToday {
   fgn: FlowTodayRow[];
   org: FlowTodayRow[];
   both: FlowTodayRow[];
+}
+
+/* ───────── J레이더 (server/src/jRadarEngine.ts · jRadar.ts) ───────── */
+export interface JRadarConfig {
+  capMin: number;
+  capMax: number | null;
+  tvMin: number;
+  themeOn: boolean;
+  themeDays: 5 | 10 | 20;
+  themeExcess: number;
+  themeBreadth: number;
+  themeTop: number;
+  themeMinMembers: number;
+  flowDays: 5 | 10 | 20;
+  needFgn: boolean;
+  needFgn5: boolean;
+  needSmart: boolean;
+  needPen: boolean;
+  needSamo: boolean;
+  needTrust: boolean;
+  minMajor: number;
+  fgnBpMin: number | null;
+  aboveMa20: boolean;
+  ma20Up: boolean;
+  maAlign: boolean;
+  maxGap20: number | null;
+  nearHighPct: number | null;
+  volRatioMin: number | null;
+  stockExcess: number | null;
+  maxVol20: number | null;
+  strengthMin: number | null;
+  tapeBuy: boolean;
+  stopPct: number;
+  targetPct: number | null;
+  trailPct: number | null;
+  exitMa20: boolean;
+  exitFlow: boolean;
+  maxHold: number;
+}
+export interface JRadarCond {
+  key: string;
+  group: "수급" | "차트" | "장중";
+  label: string;
+  pass: boolean | null;
+  value: string;
+}
+export interface JRadarMetrics {
+  close: number;
+  cap: number;
+  tv20: number | null;
+  gap20: number | null;
+  fromHi60: number | null;
+  ret: number | null;
+  r5: number | null;
+  r20: number | null;
+  r60: number | null;
+  vol20: number | null;
+  fgnBp: number | null;
+  flow: { fgn: number | null; pen: number | null; samo: number | null; trust: number | null; smart: number | null; days: number };
+  flow5: { fgn: number | null; smart: number | null };
+}
+export type JRadarTier = "A" | "B" | "C";
+export interface JRadarRow {
+  code: string;
+  name: string;
+  tier: JRadarTier;
+  fails: number;
+  themes: string[];
+  conds: JRadarCond[];
+  metrics: JRadarMetrics;
+  now: { price: number; changeRate: number; tradeValue: number | null } | null;
+  plan: { base: number; stop: number; target: number | null };
+  score: number;
+}
+export interface JRadarHotTheme {
+  no: number;
+  name: string;
+  ret: number;
+  excess: number;
+  breadth: number;
+  measured: number;
+  members: number;
+  passed: number;
+}
+export interface JRadarScan {
+  asOf: string;
+  at: string;
+  live: boolean;
+  cfg: JRadarConfig;
+  mkt: number | null;
+  hot: JRadarHotTheme[];
+  counts: { universe: number; gated: number; A: number; B: number; C: number };
+  A: JRadarRow[];
+  B: JRadarRow[];
+  C: JRadarRow[];
+  tapeWatched: number;
+  notes: string[];
+}
+export interface JRadarBtTrade {
+  code: string;
+  name: string;
+  signal: string;
+  entryDate: string;
+  entry: number;
+  exitDate: string;
+  exit: number;
+  ret: number;
+  excess: number | null;
+  days: number;
+  reason: string;
+  themes: string[];
+}
+export interface JRadarBtSummary {
+  trades: number;
+  perDay: number;
+  winRate: number | null;
+  avg: number | null;
+  median: number | null;
+  avgWin: number | null;
+  avgLoss: number | null;
+  pf: number | null;
+  avgExcess: number | null;
+  avgDays: number | null;
+  worst: number | null;
+  best: number | null;
+  byReason: Record<string, { n: number; avg: number }>;
+  byMonth: { month: string; n: number; avg: number; win: number }[];
+}
+export interface JRadarBtState {
+  state: "idle" | "running" | "done" | "error";
+  progress: { done: number; total: number };
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  cfg: JRadarConfig | null;
+  days: number;
+  result: {
+    from: string;
+    to: string;
+    signalDays: number;
+    universe: number;
+    variants: { key: "main" | "flip"; label: string; summary: JRadarBtSummary; openCount: number; trades: JRadarBtTrade[] }[];
+    notes: string[];
+  } | null;
+}
+export interface JRadarHold {
+  code: string;
+  name: string;
+  entryDate: string;
+  entryPrice: number;
+  addedAt: string;
+  memo?: string;
+  last: number | null;
+  ret: number | null;
+  days: number;
+  peak: number;
+  stop: number;
+  target: number | null;
+  trailLine: number | null;
+  signal: "손절" | "익절" | "트레일링" | "20일선 이탈" | "수급 이탈" | "보유 기간" | "보유 중" | "보유";
+  signalAt: string | null;
+  dist: { stop: number | null; target: number | null; trail: number | null };
+  checks: { label: string; ok: boolean | null; value: string }[];
 }

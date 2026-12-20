@@ -63,6 +63,7 @@ import { MyPage } from "./pages/MyPage";
 import { NewsPage } from "./pages/NewsPage";
 import { TopicPage } from "./pages/TopicPage";
 import { MarketBoardPage } from "./pages/MarketBoardPage";
+import { JRadarPage } from "./pages/JRadarPage";
 import { LeadersPage } from "./pages/LeadersPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProgramTradePage } from "./pages/ProgramTradePage";
@@ -122,6 +123,7 @@ type Tab =
   | "signalScreen"
   | "condSearch"
   | "closeBetPick"
+  | "jradar"
   | "signboard"
   | "superSignal"
   | "listTrack"
@@ -283,6 +285,8 @@ export const MENU: {
        * 고르면 그 창이 아니라 **본창**이 그 종목으로 간다 — 보드 창은 보드로 남는다.
        */
       { key: "boardWin", label: "보드 새창 열기", icon: "🗔" },
+      /* J레이더 (2026-12-20) — 대세 테마·수급·차트·체결로 후보 3단 + 매도 전략·백테스트. 실전 투자용 */
+      { key: "jradar", label: "J레이더", icon: "🎯" },
       { key: "screener", label: "시세분석", icon: "🔬" },
       /* 섹터 전광판 (2026-12-14 — 벤티지: "시세분석의 전광판 부분 따로 메뉴로") — 「전광판」(시장)과 이름이 겹쳐 「섹터」를 붙였다 */
       { key: "signboard", label: "섹터 전광판", icon: "🟨" },
@@ -1019,6 +1023,7 @@ export default function App() {
       case "signalScreen": return <ScreenPage onSelectStock={onSelectStock} />;
       case "condSearch": return <CondSearchPage onSelectStock={onSelectStock} />;
       case "closeBetPick": return <CloseBetPickPage onSelectStock={onSelectStock} />;
+      case "jradar": return <JRadarPage onSelectStock={onSelectStock} />;
       case "superSignal": return <SuperDashboardPage onSelectStock={onSelectStock} />;
       case "listTrack": return <ListTrackPage onSelectStock={onSelectStock} />;
       case "cis": return <CisPage onSelectStock={onSelectStock} />;
