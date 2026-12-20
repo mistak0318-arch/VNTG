@@ -8,6 +8,7 @@
  * 「300 조회에서 뒤쪽은 왜 안 움직이냐」에 답할 수 있다.
  */
 const RT_OVERLAY_MAX = 120;
+import { XrayPanel } from "../components/XrayPanel";
 import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
 import { useSubscribedCodes } from "../useSubscribedCodes";
 import { useViewingCodes } from "../useViewingCodes";
@@ -384,6 +385,8 @@ export const SCREENER_TABS = [
    * **두 손이 같은 쪽으로 미는** 종목만 위로 온다. 앞의 둘 바로 뒤가 제자리다.
    */
   { key: "flow/smartFgn", label: "주포+외국인 순매수 상위", kind: "rank" as const },
+  /* X-Ray — 외국계 창구 순간체결 (2026-12-20, 책 「솔고바이오-2」) */
+  { key: "xray", label: "X-Ray 외국계", kind: "page" as const },
   { key: "top-traders", label: "수익률 상위고객", kind: "page" as const },
   { key: "same-net", label: "기관/외국인 동일 순매매", kind: "page" as const },
   { key: "cont", label: "기관/외국인 연속매매", kind: "page" as const },
@@ -1960,6 +1963,7 @@ export function ScreenerPage({
       {tab === "same-net" && <SameNetTradeRankingPage onSelectStock={onSelectStock ?? (() => {})} />}
       {tab === "cont" && <ContinuousTradePage onSelectStock={onSelectStock ?? (() => {})} />}
       {tab === "top-traders" && <TopTradersTable onSelectStock={onSelectStock} />}
+      {tab === "xray" && <XrayPanel onSelectStock={onSelectStock} />}
 
       {current?.kind !== "page" && (
         /*

@@ -1,4 +1,5 @@
 import { noteFrame } from "./afterProbe.js";
+import { isForeignBroker } from "./foreignBroker.js";
 import { appendFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
@@ -207,6 +208,24 @@ export function viDirText(v: ViEvent): string {
   return `${dir === "up" ? "▲상방" : "▼하방"} ${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`;
 }
 
+/** X-Ray 한 건 — 외국계 창구로 그 순간 체결된 수량 */
+export interface XrayEvent {
+  /** 우리가 받은 시각 HHmmss (0F 는 체결시각을 안 준다) */
+  at: string;
+  code: string;
+  broker: string;
+  /** 1 매수 · -1 매도 */
+  side: 1 | -1;
+  /** 그 순간 늘어난 수량(주) */
+  qty: number;
+  /** 그 창구의 오늘 누적(주). 상위5 밖 몫이면 null */
+  cum: number | null;
+  /** 그때 현재가 — 모르면 0 */
+  price: number;
+  /** 외국계 전체 순매수 누적(주, 267) */
+  fxNet: number | null;
+}
+
 /** 틱 한 건 — 수량 부호가 방향(음수 = 매도 체결) */
 export interface TapeTick {
   /** HHmmss */
@@ -332,6 +351,87 @@ export class RealtimeStore {
   private readonly tapes = new Map<string, TapeTick[]>();
   private static readonly TAPE_TTL_MS = 10 * 60_000;
   private static readonly TAPE_CAP = 4000;
+
+  /**
+   * **X-Ray — 외국계 창구 순간체결** (2026-12-20, 벤티지: 책 「솔고바이오-2」 "xray? 기능이 뭐야? 우리도 구현할 수 있나").
+   *
+   * 거래원 실시간(`0F`)은 상위 5개 창구의 **오늘 누적 수량**과 외국계 합계(261 매도 · 263 매수)를 준다. 프레임마다
+   * 직전 값과 빼면 그게 「그 순간 그 창구로 체결된 수량」이다 — 키움 X-Ray 순간체결량이 보여주는 바로 그것.
+   * TR 을 하나도 안 쓴다. 실시간을 물고 있는 종목(관심종목·거래대금 상위 등 수백 개)만 잡힌다.
+   *
+   * 외국계 이름의 창구가 늘면 그 창구 이름으로, 외국계 합계는 늘었는데 상위 5 안 외국계로 설명이 안 되는 몫은
+   * 「외국계(상위5 밖)」으로 남긴다. 한 건 500만원 미만은 버린다. 메모리만 — 하루 4,000건.
+   */
+  private readonly xPrev = new Map<string, { buy: Map<string, number>; sell: Map<string, number>; fb: number; fs: number }>();
+  private xray: XrayEvent[] = [];
+  private static readonly XRAY_CAP = 4000;
+  private static readonly XRAY_MIN = 5_000_000;
+
+  getXray(code?: string, limit = 300): XrayEvent[] {
+    const out: XrayEvent[] = [];
+    for (let i = this.xray.length - 1; i >= 0 && out.length < limit; i--) {
+      if (!code || this.xray[i].code === code) out.push(this.xray[i]);
+    }
+    return out;
+  }
+
+  private takeXray(item: string, v: Record<string, string>): void {
+    const n = (x: unknown) => Math.abs(Number(String(x ?? "").replace(/[+,\s]/g, "")));
+    const prev = this.xPrev.get(item);
+    const buy = new Map(prev?.buy ?? []);
+    const sell = new Map(prev?.sell ?? []);
+    const names = new Map<string, string>();
+    const curBuy: [string, number][] = [];
+    const curSell: [string, number][] = [];
+    for (let i = 0; i < 5; i++) {
+      const sc = String(v[String(146 + i)] ?? "").trim();
+      const bc = String(v[String(156 + i)] ?? "").trim();
+      const sq = n(v[String(161 + i)]);
+      const bq = n(v[String(171 + i)]);
+      if (sc && Number.isFinite(sq)) {
+        curSell.push([sc, sq]);
+        names.set(sc, String(v[String(141 + i)] ?? "").trim());
+      }
+      if (bc && Number.isFinite(bq)) {
+        curBuy.push([bc, bq]);
+        names.set(bc, String(v[String(151 + i)] ?? "").trim());
+      }
+    }
+    const fb = n(v["263"]);
+    const fs = n(v["261"]);
+    const fxRaw = Number(String(v["267"] ?? "").replace(/[+,\s]/g, ""));
+    const fxNet = Number.isFinite(fxRaw) && String(v["267"] ?? "").trim() !== "" ? fxRaw : null;
+    const price = Math.abs(Number(String(this.latest.get(`0B:${item}`)?.values?.["10"] ?? "").replace(/[+,\s]/g, ""))) || 0;
+    const at = hhmmss();
+
+    const emit = (side: 1 | -1, cur: [string, number][], base: Map<string, number>, total: number, prevTotal: number | undefined) => {
+      let attributed = 0;
+      for (const [code, qty] of cur) {
+        const was = base.get(code);
+        base.set(code, qty);
+        const name = names.get(code) ?? "";
+        if (was === undefined || !isForeignBroker(name)) continue;
+        const d = qty - was;
+        if (d <= 0) continue;
+        attributed += d;
+        if (price > 0 ? d * price < RealtimeStore.XRAY_MIN : d < 1000) continue;
+        this.pushXray({ at, code: item, broker: name.replace(/\s+/g, ""), side, qty: d, cum: qty, price, fxNet });
+      }
+      if (prevTotal === undefined || !Number.isFinite(total) || !Number.isFinite(prevTotal)) return;
+      const rest = total - prevTotal - attributed;
+      if (rest > 0 && (price > 0 ? rest * price >= RealtimeStore.XRAY_MIN : rest >= 1000)) {
+        this.pushXray({ at, code: item, broker: "외국계(상위5 밖)", side, qty: rest, cum: null, price, fxNet });
+      }
+    };
+    emit(1, curBuy, buy, fb, prev?.fb);
+    emit(-1, curSell, sell, fs, prev?.fs);
+    this.xPrev.set(item, { buy, sell, fb, fs });
+  }
+
+  private pushXray(e: XrayEvent): void {
+    this.xray.push(e);
+    if (this.xray.length > RealtimeStore.XRAY_CAP) this.xray.splice(0, this.xray.length - RealtimeStore.XRAY_CAP);
+  }
 
   /** 체결 탭이 불렀다 — 이 종목 틱을 10분 더 담는다. 처음이면 true */
   watchTape(item: string): boolean {
@@ -600,6 +700,8 @@ export class RealtimeStore {
       this.sampledAt.clear();
       this.tapes.clear();
       this.tapeWatch.clear();
+      this.xPrev.clear();
+      this.xray = [];
     }
 
     for (const d of f.data) {
@@ -623,6 +725,13 @@ export class RealtimeStore {
       const key = `${type}:${item}`;
       this.latest.set(key, { at: Date.now(), values });
       if (type === "0B" && this.tapeWatch.size > 0) this.takeTape(item, values);
+      if (type === "0F") {
+        try {
+          this.takeXray(item, values);
+        } catch {
+          /* X-Ray 는 곁가지 — 시세 저장을 멈추면 안 된다 */
+        }
+      }
       /*
        * 애프터마켓 관측창 (2026-09-14) — 거래소·장구분 **분류 값과 개수만** 센다. 종목코드는 안 넘긴다.
        * 셈이 터져도 시세 수신이 멈추면 안 되므로 감싼다.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { XrayPanel } from "./XrayPanel";
 import type React from "react";
 import { useSheetBack } from "../useSheetBack";
 import { FlowSeries, useMinutePrices, type FlowSample, type FlowSeriesData } from "./FlowSeries";
@@ -422,6 +423,8 @@ export function BrokerFlowPanel({ code }: { code: string }) {
 
   return (
     <div className="bf">
+      {/* X-Ray — 외국계 창구 순간체결 (2026-12-20). 누적 순위 위에 「언제 얼마씩」 */}
+      <XrayPanel code={code} />
       <div className="filter-row bf-fx">
         <span className="pt-n">{data.at} 기준</span>
         {/*

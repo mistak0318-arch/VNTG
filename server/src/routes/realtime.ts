@@ -7,6 +7,7 @@ import { dualEnabled, getRealtime, peekRealtime, secondInfo, shouldRun, subCode,
 import { currentPhase, phaseSummary, readPhaseLog } from "../marketPhase.js";
 import { runUsWsProbe } from "../usWsProbe.js";
 import { analyzeTape } from "../tapeRepeat.js";
+import { getStockIndex } from "../stockListCache.js";
 import type { TapeTick } from "../realtimeStore.js";
 
 /**
@@ -570,6 +571,36 @@ export function createRealtimeRouter(client: KiwoomClient): Router {
    * 최근 체결(`ka10003`)을 앞에 깐다 — 탭을 열자마자 빈 화면이 아니게. 그 뒤로는 TR 을 안 부른다.
    * `win` 분(기본 30, `all` 이면 담은 전부) 안에서 무늬를 센다.
    */
+  /**
+   * X-Ray — 외국계 창구 순간체결 (2026-12-20). `code` 를 주면 그 종목만, 없으면 실시간 받는 전 종목에서.
+   * `min` 원 이상만(기본: 전 종목 3천만 · 종목 0). TR 을 안 부른다 — 실시간 저장소가 이미 센 것을 꺼낼 뿐이다.
+   */
+  router.get("/xray", async (req, res, next) => {
+    try {
+      const code = String(req.query.code ?? "").replace(/_(AL|NX)$/i, "").toUpperCase();
+      const one = /^[0-9A-Z]{6}$/.test(code) ? code : "";
+      const min = Number(req.query.min ?? (one ? 0 : 30_000_000)) || 0;
+      const { store } = peekRealtime();
+      const raw = store?.getXray(one || undefined, 2000) ?? [];
+      const events = raw.filter((e) => e.price === 0 || e.qty * e.price >= min).slice(0, one ? 300 : 400);
+      let names: Record<string, string> = {};
+      if (!one && events.length > 0) {
+        try {
+          const idx = await getStockIndex(client);
+          for (const e of events) {
+            const nm = idx.get(e.code)?.name;
+            if (nm) names[e.code] = nm;
+          }
+        } catch {
+          names = {};
+        }
+      }
+      res.json({ live: shouldRun(), events, names });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/tape/:code", async (req, res, next) => {
     try {
       const code = String(req.params.code).replace(/_(AL|NX)$/i, "").toUpperCase();

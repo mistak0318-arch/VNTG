@@ -17,8 +17,8 @@ import type { TapeTick } from "./realtimeStore.js";
  *     33」「파파파팍」. 금액 문턱 없이 잡는다(12주짜리도). 붙어 나오는 건 우연이 아니다.
  *   - 「간격이 일정한가」는 따로 표시만 한다 — 시간 분할(TWAP)이면 일정하고, 몰아치기면 1초씩 붙는다.
  *
- * **큰 덩어리** (같은 날 책 「셀트리온-4」 — 돌파 실패에 12,297주·13억이 한 방에 매도): 한 건이 창의 보통
- * 체결(금액 중앙값)의 30배를 넘고 5천만원 이상이면 따로 뽑는다. 쪼개기와 반대로 「급해서 몰아 던진」 무늬다.
+ * **큰 덩어리** (같은 초·같은 방향 체결은 한 주문으로 묶어 잰다 — 아래 「걸어가기」) (같은 날 책 「셀트리온-4」 — 돌파 실패에 12,297주·13억이 한 방에 매도): 한 건이 창의 보통
+ * 체결(금액 중앙값)의 30배를 넘고 3천만원 이상이면 따로 뽑는다(책 「웰비스」 걸어가기가 약 4,300만원). 쪼개기와 반대로 「급해서 몰아 던진」 무늬다.
  *
  * **몰아치기** (같은 날 책 「보해양조-3·4」 — 2초 안에 15,251·15,044·29,705·10,000주 시장가 매도가 호가를
  * 긁어내리고, 2,000원 지지선에 20,000·17,000주가 계속 꽂힌 투매): 10초 창에서 한쪽이 8할 넘고 금액이 보통
@@ -65,7 +65,8 @@ export interface TapeView {
   /** 창 안 전체 체결 금액(원) — 반복 몫이 얼마나 되나 */
   totalValue: number;
   /** 큰 덩어리 체결 — 최근 것부터 */
-  blocks: { t: string; p: number; q: number; value: number; times: number }[];
+  /** fills = 묶인 체결 수, levels = 먹은 호가 칸 수, pFrom → p 로 밀었다 */
+  blocks: { t: string; p: number; q: number; value: number; times: number; fills: number; levels: number; pFrom: number }[];
   /** 몰아치기 — 최근 것부터 */
   bursts: { from: string; to: string; side: 1 | -1; value: number; count: number; pFrom: number; pTo: number }[];
   /** 창의 체결 한 건 금액 중앙값(원) — 덩어리 기준 */
@@ -82,7 +83,7 @@ const sec = (t: string): number => {
 };
 
 const MIN_VALUE = 500_000;
-const BLOCK_MIN = 50_000_000;
+const BLOCK_MIN = 30_000_000;
 const BLOCK_X = 30;
 
 export function analyzeTape(all: TapeTick[], windowMin: number | null, recentN = 120): TapeView {
@@ -149,15 +150,46 @@ export function analyzeTape(all: TapeTick[], windowMin: number | null, recentN =
   const vals = ticks.map((x) => Math.abs(x.q) * x.p).sort((a, b) => a - b);
   const medianValue = vals.length > 0 ? vals[Math.floor(vals.length / 2)] : 0;
   const bigLine = Math.max(BLOCK_MIN, medianValue * BLOCK_X);
-  const isBig = (x: TapeTick) => Math.abs(x.q) * x.p >= bigLine;
-  const blocks = ticks
-    .filter(isBig)
-    .map((x) => {
-      const value = Math.abs(x.q) * x.p;
-      return { t: x.t, p: x.p, q: x.q, value, times: medianValue > 0 ? Math.round(value / medianValue) : 0 };
+  /*
+   * **걸어가기** (같은 날 책 「웰비스」 — 14:06:32 에 16,779·2,401주가 같은 초·같은 값으로 붙어 찍힘). 주문 하나가
+   * 호가 한 칸(또는 여러 칸)을 통째로 먹으면 체결이 여럿으로 쪼개져 보인다. **같은 초·같은 방향으로 이어진 틱은
+   * 한 주문으로 묶어** 덩어리를 잰다. 같은 초 10건 이상이면 「파바박」(책 「서울반도체-3」)으로 금액이 작아도 뽑는다. 칸 수(서로 다른 가격 수)가 2 이상이면 호가를 밀고 올라간(내려간) 것이다.
+   */
+  const clusters: { i0: number; i1: number; qty: number; value: number; levels: number }[] = [];
+  for (let i = 0; i < ticks.length; i++) {
+    const x = ticks[i];
+    const c = clusters[clusters.length - 1];
+    const prev = i > 0 ? ticks[i - 1] : null;
+    if (c && prev && prev.t === x.t && prev.q > 0 === x.q > 0 && c.i1 === i - 1) {
+      c.i1 = i;
+      c.qty += Math.abs(x.q);
+      c.value += Math.abs(x.q) * x.p;
+      if (x.p !== prev.p) c.levels += 1;
+    } else clusters.push({ i0: i, i1: i, qty: Math.abs(x.q), value: Math.abs(x.q) * x.p, levels: 1 });
+  }
+  const bigIdx = new Set<number>();
+  const blocks = clusters
+    /* 파바박 (책 「서울반도체-3」) — 같은 초에 같은 방향 10건 넘게 쏟아지면 금액이 덩어리에 못 미쳐도 잡는다 */
+    .filter((c) => c.value >= bigLine || (c.i1 - c.i0 + 1 >= 10 && c.value >= 10_000_000))
+    .map((c) => {
+      for (let i = c.i0; i <= c.i1; i++) bigIdx.add(i);
+      const a = ticks[c.i0];
+      const b = ticks[c.i1];
+      return {
+        t: a.t,
+        p: b.p,
+        q: a.q > 0 ? c.qty : -c.qty,
+        value: c.value,
+        times: medianValue > 0 ? Math.round(c.value / medianValue) : 0,
+        fills: c.i1 - c.i0 + 1,
+        levels: c.levels,
+        pFrom: a.p,
+      };
     })
     .reverse()
     .slice(0, 12);
+  const startIdx = ticks.length - Math.min(ticks.length, recentN);
+  const isBig = (i: number) => bigIdx.has(i);
 
   /* 몰아치기 — 10초 창을 밀며 한쪽 쏠림을 찾고, 겹치거나 붙은 창은 합친다 */
   const burstLine = Math.max(100_000_000, medianValue * 60);
@@ -205,8 +237,9 @@ export function analyzeTape(all: TapeTick[], windowMin: number | null, recentN =
   const idx = new Map(top.map((g, i) => [`${g.side}:${g.qty}`, i]));
   const recent = ticks
     .slice(-recentN)
+    .map((x, j) => ({ x, i: startIdx + j }))
     .reverse()
-    .map((x) => {
+    .map(({ x, i }) => {
       const g = idx.get(`${x.q > 0 ? 1 : -1}:${Math.abs(x.q)}`);
       return {
         t: x.t,
@@ -214,7 +247,7 @@ export function analyzeTape(all: TapeTick[], windowMin: number | null, recentN =
         q: x.q,
         ...(x.x ? { x: x.x } : {}),
         ...(g !== undefined ? { g } : {}),
-        ...(isBig(x) ? { big: true } : {}),
+        ...(isBig(i) ? { big: true } : {}),
       };
     });
 

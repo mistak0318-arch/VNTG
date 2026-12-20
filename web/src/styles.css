@@ -25672,3 +25672,20 @@ tr.gv-strong td:first-child { color: var(--text); }
 .tape-run { font-size: 0.7rem; color: var(--accent, #1c7ed6); font-weight: 600; }
 .ob-catch { outline: 2px solid #e8590c; outline-offset: 1px; border-radius: 3px; }
 .ob-catch-tag { font-style: normal; font-size: 0.62rem; color: #fff; background: #e8590c; border-radius: 3px; padding: 0 0.25rem; margin-left: 0.25rem; position: relative; z-index: 1; }
+.tape-walk { color: #e8590c; font-weight: 600; }
+/* ── X-Ray 외국계 순간체결 (2026-12-20) ── */
+.xr { display: flex; flex-direction: column; gap: 0.5rem; }
+.xr-one { margin-bottom: 0.9rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+.xr-one .tape-gtable tbody { display: block; max-height: 14rem; overflow-y: auto; }
+.xr-one .tape-gtable thead, .xr-one .tape-gtable tbody tr { display: table; width: 100%; table-layout: fixed; }
+.xr-title { font-size: 0.85rem; }
+.xr-click { cursor: pointer; }
+.xr-click:hover td { background: color-mix(in srgb, var(--accent, #1c7ed6) 10%, transparent); }
+.xr-name { font-weight: 600; max-width: 8rem; overflow: hidden; text-overflow: ellipsis; }
+.xr-brk { max-width: 8rem; overflow: hidden; text-overflow: ellipsis; }
+.xr section, .xr > .tape-gtable { overflow-x: auto; max-width: 100%; }
+.xr .tape-grid > section { min-width: 0; }
+@media (max-width: 600px) { .xr .tape-gtable th, .xr .tape-gtable td { padding: 0.2rem 0.25rem; font-size: 0.76rem; } .xr-name, .xr-brk { max-width: 5.5rem; } }
+.tape-grid > section { min-width: 0; }
+.tape-groups { overflow-x: auto; }
+.tape-groups .tape-gtable td:last-child { white-space: normal; }

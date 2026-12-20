@@ -188,7 +188,7 @@ export function TapePanel({ code }: { code: string }) {
           )}
           {data.blocks.length > 0 && (
             <>
-              <div className="tape-sub">큰 덩어리 체결 <span className="tape-dim">· 보통 한 건 {won(data.medianValue)}</span></div>
+              <div className="tape-sub">큰 덩어리·걸어가기 <span className="tape-dim">· 보통 한 건 {won(data.medianValue)}</span></div>
               <table className="tape-gtable">
                 <tbody>
                   {data.blocks.map((b, i) => (
@@ -199,7 +199,15 @@ export function TapePanel({ code }: { code: string }) {
                       <td>
                         <b>{won(b.value)}</b>
                       </td>
-                      <td className="tape-dim">{b.times > 0 ? `보통의 ${b.times.toLocaleString()}배` : ""}</td>
+                      <td className="tape-dim">
+                        {b.fills > 1 ? (
+                          <span className="tape-walk" title={`같은 초에 ${b.fills}건으로 쪼개져 찍힌 한 주문 — 걸어가기`}>
+                            {b.fills >= 10 ? "파바박" : "걸어가기"} {b.fills}건{b.levels > 1 ? ` · ${b.levels}칸 ${b.pFrom.toLocaleString()}→${b.p.toLocaleString()}` : ""}
+                          </span>
+                        ) : null}
+                        {b.fills > 1 ? " · " : ""}
+                        {b.times > 0 ? `보통의 ${b.times.toLocaleString()}배` : ""}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -243,7 +251,7 @@ export function TapePanel({ code }: { code: string }) {
 
       <p className="tape-note">
         단주(100의 배수가 아닌 수량 — 260·1,210 도 단주)는 4번, 동그란 수량은 8번 넘게 같은 방향으로 찍히면 잡아요. 같은 수량이 연달아 3번(동그란 수량 4번) 붙어 나오면 금액이 작아도 「연」으로 잡아요(89·89·89, 12·12·12 같은 것). 200주 넘는 단주가 2~3번이면
-        「약」으로 흐리게 보여요. 한 건이 보통 체결의 30배·5천만원을 넘으면 「큰 덩어리」로 따로 뽑아요. 10초 안에 한쪽으로 1억 넘게(보통의 60배) 쏟아지면 「몰아치기」 — 매도 몰아치기 땐 받지 않는 게 책의 말이에요. ⏱ 는 간격이 일정한 것(시간 분할 주문)이에요. 누가 넣었는지는 체결에 안 나오니까 장
+        「약」으로 흐리게 보여요. 한 건이 보통 체결의 30배·3천만원을 넘으면 「큰 덩어리」로 따로 뽑아요(같은 초에 같은 방향으로 붙어 찍힌 체결은 한 주문으로 묶어요 — 「걸어가기」, 10건 넘게 쏟아지면 금액이 작아도 「파바박」). 10초 안에 한쪽으로 1억 넘게(보통의 60배) 쏟아지면 「몰아치기」 — 매도 몰아치기 땐 받지 않는 게 책의 말이에요. ⏱ 는 간격이 일정한 것(시간 분할 주문)이에요. 누가 넣었는지는 체결에 안 나오니까 장
         마감 뒤 투자자 수급으로 맞춰 봐야 해요. 이 탭을 연 뒤부터 담고, 처음엔 키움 최근 체결 몇십 건을 깔아 둬요.
       </p>
     </div>

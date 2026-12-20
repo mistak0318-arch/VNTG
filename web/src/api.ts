@@ -1942,6 +1942,11 @@ export const api = {
   /** 테마 구성종목 상세 (2026-12-19) — 기간 등락률 · 외국인·주포 수급(억) */
   themeMembers: (codes: string[]) =>
     getJson<{ rows: ThemeMemberRow[] }>(`/api/market/theme-members?codes=${encodeURIComponent(codes.join(","))}`),
+  /** X-Ray — 외국계 창구 순간체결 (2026-12-20). code 없으면 전 종목 */
+  xray: (code: string | undefined, min: number) =>
+    getJson<{ live: boolean; events: XrayEvent[]; names: Record<string, string> }>(
+      `/api/realtime/xray?min=${min}${code ? `&code=${encodeURIComponent(code)}` : ""}`,
+    ),
   /** 체결 탭 — 같은 수량 반복 체결 (2026-12-20). win 분, null 이면 담은 전부 */
   tape: (code: string, win: number | null) =>
     getJson<TapeResult>(`/api/realtime/tape/${encodeURIComponent(code)}?win=${win == null ? "all" : win}`),
@@ -9535,6 +9540,17 @@ export interface ThemeChartTheme {
   /** 구성종목 — 기간 등락률 순 (2026-12-19) */
   stocks?: { code: string; name: string; ret: number | null; today: number | null; avgValue: number }[];
 }
+export interface XrayEvent {
+  at: string;
+  code: string;
+  broker: string;
+  side: 1 | -1;
+  qty: number;
+  cum: number | null;
+  price: number;
+  fxNet: number | null;
+}
+
 export interface TapeGroup {
   qty: number;
   side: 1 | -1;
@@ -9566,7 +9582,7 @@ export interface TapeResult {
   sellValue: number;
   totalValue: number;
   /** 큰 덩어리 체결 — 한 건이 창의 보통 체결 30배·5천만원 이상 */
-  blocks: { t: string; p: number; q: number; value: number; times: number }[];
+  blocks: { t: string; p: number; q: number; value: number; times: number; fills: number; levels: number; pFrom: number }[];
   /** 몰아치기 — 10초 안에 한쪽 8할·보통의 60배·1억 이상 */
   bursts: { from: string; to: string; side: 1 | -1; value: number; count: number; pFrom: number; pTo: number }[];
   medianValue: number;
