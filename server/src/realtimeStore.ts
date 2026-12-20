@@ -207,6 +207,18 @@ export function viDirText(v: ViEvent): string {
   return `${dir === "up" ? "▲상방" : "▼하방"} ${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`;
 }
 
+/** 틱 한 건 — 수량 부호가 방향(음수 = 매도 체결) */
+export interface TapeTick {
+  /** HHmmss */
+  t: string;
+  p: number;
+  q: number;
+  /** 누적거래량 — 중복 거르기용. 조회로 깐 것엔 없다 */
+  acc?: number;
+  /** 거래소(9081) — KRX/NXT */
+  x?: string;
+}
+
 export interface Point {
   /** HHmmss */
   t: string;
@@ -309,6 +321,62 @@ export class RealtimeStore {
   private day = sessionDay();
   /** 아직 파일에 안 적은 줄들 — 20초마다 덧붙인다 */
   private pending: string[] = [];
+  /**
+   * **틱 하나하나** — 체결 탭이 보고 있는 종목만 (2026-12-20, 벤티지: 책의 「같은 수량 반복 체결」).
+   *
+   * 시계열(series)은 30초에 한 점이라 589주·1,354주가 되풀이되는 무늬를 못 담는다. 그렇다고 물고 있는
+   * 300종목의 틱을 전부 들면 10월의 OOM 이 다시 온다. **화면이 최근 10분 안에 물어본 종목만** 담고,
+   * 종목당 4,000건에서 자른다. 파일로도 안 남긴다 — 「지금 누가 쪼개서 사나」를 보는 용도다.
+   */
+  private readonly tapeWatch = new Map<string, number>();
+  private readonly tapes = new Map<string, TapeTick[]>();
+  private static readonly TAPE_TTL_MS = 10 * 60_000;
+  private static readonly TAPE_CAP = 4000;
+
+  /** 체결 탭이 불렀다 — 이 종목 틱을 10분 더 담는다. 처음이면 true */
+  watchTape(item: string): boolean {
+    const first = !this.tapeWatch.has(item);
+    this.tapeWatch.set(item, Date.now() + RealtimeStore.TAPE_TTL_MS);
+    if (first && !this.tapes.has(item)) this.tapes.set(item, []);
+    return first;
+  }
+
+  getTape(item: string): TapeTick[] {
+    return this.tapes.get(item) ?? [];
+  }
+
+  /** 키움 조회(`ka10003`)로 받은 최근 체결을 **앞에** 깐다 — 탭을 열자마자 빈 화면이 아니게 */
+  seedTape(item: string, older: TapeTick[]): void {
+    const cur = this.tapes.get(item) ?? [];
+    const firstT = cur.length > 0 ? cur[0].t : "999999";
+    const seed = older.filter((x) => x.t < firstT);
+    this.tapes.set(item, [...seed, ...cur].slice(-RealtimeStore.TAPE_CAP));
+  }
+
+  private takeTape(item: string, v: Record<string, string>): void {
+    const until = this.tapeWatch.get(item);
+    if (until === undefined) return;
+    if (until < Date.now()) {
+      this.tapeWatch.delete(item);
+      this.tapes.delete(item);
+      return;
+    }
+    const n = (x: unknown) => Number(String(x ?? "").replace(/[+,\s]/g, "")) || 0;
+    const t = String(v["20"] ?? "").trim();
+    const p = Math.abs(n(v["10"]));
+    const q = n(v["15"]);
+    if (t.length < 6 || p <= 0 || q === 0) return;
+    const acc = n(v["13"]);
+    const arr = this.tapes.get(item) ?? [];
+    /* 두 연결이 같은 종목을 물면 같은 틱이 두 번 온다 — 누적거래량까지 같으면 버린다 */
+    for (let i = arr.length - 1; i >= 0 && i >= arr.length - 12; i--) {
+      const o = arr[i];
+      if (o.t === t && o.q === q && o.p === p && (o.acc ?? 0) === acc) return;
+    }
+    arr.push({ t, p, q, acc, x: String(v["9081"] ?? "").trim() || undefined });
+    if (arr.length > RealtimeStore.TAPE_CAP) arr.splice(0, arr.length - RealtimeStore.TAPE_CAP);
+    this.tapes.set(item, arr);
+  }
   /** 되짚어 읽은 지난 날 파일 — 화면이 15초마다 물어도 다시 파싱하지 않게 */
   private readonly dayCache = new Map<string, { at: number; series: SeriesMap }>();
   /**
@@ -530,6 +598,8 @@ export class RealtimeStore {
       this.vi = [];
       this.pending = [];
       this.sampledAt.clear();
+      this.tapes.clear();
+      this.tapeWatch.clear();
     }
 
     for (const d of f.data) {
@@ -552,6 +622,7 @@ export class RealtimeStore {
 
       const key = `${type}:${item}`;
       this.latest.set(key, { at: Date.now(), values });
+      if (type === "0B" && this.tapeWatch.size > 0) this.takeTape(item, values);
       /*
        * 애프터마켓 관측창 (2026-09-14) — 거래소·장구분 **분류 값과 개수만** 센다. 종목코드는 안 넘긴다.
        * 셈이 터져도 시세 수신이 멈추면 안 되므로 감싼다.

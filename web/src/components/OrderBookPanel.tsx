@@ -289,6 +289,17 @@ export function OrderBookPanel({
   const rate = (price: number): number | null =>
     book.basePrice > 0 && price > 0 ? ((price - book.basePrice) / book.basePrice) * 100 : null;
 
+  /*
+    **받치기** (2026-12-20 — 벤티지가 보여준 책 「신일산업」·「라온시큐어」). 매도 1호가 잔량과 **똑같은 수량**이
+    매수 1호가에 깔리면 누군가 하락을 막으려고 맞춰 넣은 것이다(4,160 = 4,160 · 2,369 = 2,369). 100주 이상의
+    애매한 수량(100의 배수 아님)만 — 동그란 수가 우연히 같은 건 흔하다. 그다음 그 수량이 체결되며 프로그램·거래원에
+    매수가 잡히는지 보라는 게 책의 말이다.
+  */
+  const ask1 = book.asks.reduce<{ step: number; qty: number } | null>((m, l) => (l.price > 0 && (!m || l.step < m.step) ? l : m), null);
+  const bid1 = book.bids.reduce<{ step: number; qty: number } | null>((m, l) => (l.price > 0 && (!m || l.step < m.step) ? l : m), null);
+  const catchQty = ask1 && bid1 && ask1.qty === bid1.qty && ask1.qty >= 100 && ask1.qty % 100 !== 0 ? ask1.qty : null;
+  const isCatch = (l: { step: number }, side: "ask" | "bid") =>
+    catchQty != null && l.step === (side === "ask" ? ask1?.step : bid1?.step);
   const row = (l: { step: number; price: number; qty: number }, side: "ask" | "bid") => {
     const r = rate(l.price);
     // 가격이 없으면 「이 단은 비었다」로 그린다. 현재가와 같다고 착각해 「종」이 붙지도 않게
@@ -321,7 +332,7 @@ export function OrderBookPanel({
           {side === "ask" && !empty && (
             <>
               <span className="ob-bar ask" style={{ width: `${(l.qty / mx) * 100}%` }} />
-              <b>{fmtNum(l.qty)}</b>
+              <b className={isCatch(l, "ask") ? "ob-catch" : undefined}>{fmtNum(l.qty)}</b>
               {/* 직전대비 — 붙는 물량인지 빠지는 물량인지는 이걸 봐야 안다 */}
               {delta?.[`ask-${l.step}`] ? (
                 <i className={`ob-d ${delta[`ask-${l.step}`] > 0 ? "up" : "down"}`}>
@@ -363,7 +374,10 @@ export function OrderBookPanel({
           {side === "bid" && !empty && (
             <>
               <span className="ob-bar bid" style={{ width: `${(l.qty / mx) * 100}%` }} />
-              <b>{fmtNum(l.qty)}</b>
+              <b className={isCatch(l, "bid") ? "ob-catch" : undefined} title={isCatch(l, "bid") ? "받치기 — 매도 1호가와 같은 수량이 매수 1호가에" : undefined}>
+                {fmtNum(l.qty)}
+              </b>
+              {isCatch(l, "bid") ? <i className="ob-catch-tag">받치기</i> : null}
               {delta?.[`bid-${l.step}`] ? (
                 <i className={`ob-d ${delta[`bid-${l.step}`] > 0 ? "up" : "down"}`}>
                   {delta[`bid-${l.step}`] > 0 ? "+" : ""}

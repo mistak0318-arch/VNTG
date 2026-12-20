@@ -25644,3 +25644,31 @@ tr.gv-strong td:first-child { color: var(--text); }
 .tc-mem-table thead tr:first-child th { text-align: center; }
 .tc-mem-table td.tc-mem-n, .tc-mem-table th.sticky-col { text-align: left; font-weight: 600; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 .tc-mem-table .tc-msep { border-left: 1px solid var(--border); }
+
+/* ── 체결 탭: 같은 수량 반복 체결 (2026-12-20) ── */
+.tape { display: flex; flex-direction: column; gap: 0.6rem; }
+.tape-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.tape-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.tape-seg button { background: none; border: 0; padding: 0.25rem 0.6rem; font-size: 0.8rem; color: var(--muted); cursor: pointer; }
+.tape-seg button.on { background: var(--accent, #1c7ed6); color: #fff; }
+.tape-meta { margin-left: auto; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tape-grid { display: grid; grid-template-columns: 1fr; gap: 0.8rem; }
+@media (min-width: 901px) { .tape-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; } }
+.tape-sum { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; font-size: 0.85rem; margin-bottom: 0.4rem; }
+.tape-sum b { font-variant-numeric: tabular-nums; }
+.tape-sub { font-size: 0.82rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
+.tape-dim { color: var(--muted); }
+.tape-gtable, .tape-list table { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tape-gtable th, .tape-list th { font-weight: 500; color: var(--muted); font-size: 0.74rem; text-align: right; padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--border); }
+.tape-gtable td, .tape-list td { text-align: right; padding: 0.22rem 0.4rem; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.tape-gtable th:first-child, .tape-gtable td:first-child, .tape-list th:first-child, .tape-list td:first-child { text-align: left; }
+.tape-gtable tr.weak td { opacity: 0.55; }
+.tape-weak { font-size: 0.7rem; color: var(--muted); }
+.tape-chip { display: inline-block; min-width: 2.6rem; text-align: right; padding: 0 0.3rem; border: 2px solid; border-radius: 4px; font-weight: 600; }
+.tape-list { max-height: 34rem; overflow-y: auto; }
+.tape-list tr.big td { background: color-mix(in srgb, #f59f00 18%, transparent); font-weight: 700; }
+.tape-nx { margin-left: 0.25rem; font-size: 0.62rem; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 0.15rem; }
+.tape-note { font-size: 0.74rem; color: var(--muted); line-height: 1.5; margin: 0; }
+.tape-run { font-size: 0.7rem; color: var(--accent, #1c7ed6); font-weight: 600; }
+.ob-catch { outline: 2px solid #e8590c; outline-offset: 1px; border-radius: 3px; }
+.ob-catch-tag { font-style: normal; font-size: 0.62rem; color: #fff; background: #e8590c; border-radius: 3px; padding: 0 0.25rem; margin-left: 0.25rem; position: relative; z-index: 1; }

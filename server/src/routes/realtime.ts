@@ -6,6 +6,8 @@ import { RealtimeClient } from "../realtimeClient.js";
 import { dualEnabled, getRealtime, peekRealtime, secondInfo, shouldRun, subCode, subscribedCount } from "../realtimeHub.js";
 import { currentPhase, phaseSummary, readPhaseLog } from "../marketPhase.js";
 import { runUsWsProbe } from "../usWsProbe.js";
+import { analyzeTape } from "../tapeRepeat.js";
+import type { TapeTick } from "../realtimeStore.js";
 
 /**
  * 실시간 웹소켓 — **아직 확인 단계다.**
@@ -561,6 +563,56 @@ export function createRealtimeRouter(client: KiwoomClient): Router {
    *
    * 칸마다 따로 물어보면 1초에 열 번이 나간다. 키를 콤마로 이어 보내면 한 번이다.
    */
+  /**
+   * 체결 탭 — **같은 수량 반복 체결** (2026-12-20).
+   *
+   * 물어본 종목만 틱을 담기 시작한다(10분마다 다시 물어야 계속 담는다). 처음 물을 때 한 번 키움
+   * 최근 체결(`ka10003`)을 앞에 깐다 — 탭을 열자마자 빈 화면이 아니게. 그 뒤로는 TR 을 안 부른다.
+   * `win` 분(기본 30, `all` 이면 담은 전부) 안에서 무늬를 센다.
+   */
+  router.get("/tape/:code", async (req, res, next) => {
+    try {
+      const code = String(req.params.code).replace(/_(AL|NX)$/i, "").toUpperCase();
+      if (!/^[0-9A-Z]{6}$/.test(code)) {
+        res.status(400).json({ error: "bad code" });
+        return;
+      }
+      const winQ = String(req.query.win ?? "30");
+      const win = winQ === "all" ? null : Math.max(1, Math.min(600, Number(winQ) || 30));
+      const live = shouldRun();
+      const { store } = peekRealtime();
+      let seeded = false;
+      if (RealtimeClient.enabled && live) {
+        const { client: rt, store: st } = await getRealtime(client);
+        await rt.connect();
+        rt.subscribeTransient("0B", subCode(code));
+        if (st.watchTape(code)) {
+          try {
+            const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10003", { stk_cd: code });
+            const rows = Array.isArray(data.cntr_infr) ? (data.cntr_infr as Record<string, unknown>[]) : [];
+            const n = (v: unknown) => Number(String(v ?? "").replace(/[+,\s]/g, "")) || 0;
+            const older: TapeTick[] = rows
+              .map((r) => ({
+                t: String(r.tm ?? "").trim(),
+                p: Math.abs(n(r.cur_prc)),
+                q: Number(String(r.cntr_trde_qty ?? "").replace(/[,\s]/g, "")) || 0,
+              }))
+              .filter((r) => r.t.length >= 6 && r.p > 0 && r.q !== 0)
+              .reverse();
+            st.seedTape(code, older);
+            seeded = true;
+          } catch {
+            /* 깔기는 덤이다 — 실시간만으로도 쌓인다 */
+          }
+        }
+      }
+      const tape = (peekRealtime().store ?? store)?.getTape(code) ?? [];
+      res.json({ code, live, seeded, collected: tape.length, ...analyzeTape(tape, win) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get("/latest", async (req, res, next) => {
     try {
       /*

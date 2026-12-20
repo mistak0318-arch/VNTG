@@ -1942,6 +1942,9 @@ export const api = {
   /** 테마 구성종목 상세 (2026-12-19) — 기간 등락률 · 외국인·주포 수급(억) */
   themeMembers: (codes: string[]) =>
     getJson<{ rows: ThemeMemberRow[] }>(`/api/market/theme-members?codes=${encodeURIComponent(codes.join(","))}`),
+  /** 체결 탭 — 같은 수량 반복 체결 (2026-12-20). win 분, null 이면 담은 전부 */
+  tape: (code: string, win: number | null) =>
+    getJson<TapeResult>(`/api/realtime/tape/${encodeURIComponent(code)}?win=${win == null ? "all" : win}`),
   themeStrength: (market: "kr" | "etf" | "us", includeHidden = false) =>
     getJson<{ themes: ThemeStrength[]; at: string; warming?: boolean; hidden: string[] }>(
       `/api/market/theme-strength/${market}${includeHidden ? "?hidden=1" : ""}`,
@@ -9532,6 +9535,44 @@ export interface ThemeChartTheme {
   /** 구성종목 — 기간 등락률 순 (2026-12-19) */
   stocks?: { code: string; name: string; ret: number | null; today: number | null; avgValue: number }[];
 }
+export interface TapeGroup {
+  qty: number;
+  side: 1 | -1;
+  count: number;
+  shares: number;
+  value: number;
+  first: string;
+  last: string;
+  gapSec: number | null;
+  regular: boolean;
+  round: boolean;
+  run: number;
+  strong: boolean;
+}
+
+export interface TapeResult {
+  code: string;
+  live: boolean;
+  seeded: boolean;
+  /** 서버가 담은 틱 수(창과 무관) */
+  collected: number;
+  ticks: number;
+  from: string | null;
+  to: string | null;
+  groups: TapeGroup[];
+  buyPatterns: number;
+  sellPatterns: number;
+  buyValue: number;
+  sellValue: number;
+  totalValue: number;
+  /** 큰 덩어리 체결 — 한 건이 창의 보통 체결 30배·5천만원 이상 */
+  blocks: { t: string; p: number; q: number; value: number; times: number }[];
+  /** 몰아치기 — 10초 안에 한쪽 8할·보통의 60배·1억 이상 */
+  bursts: { from: string; to: string; side: 1 | -1; value: number; count: number; pFrom: number; pTo: number }[];
+  medianValue: number;
+  recent: { t: string; p: number; q: number; x?: string; g?: number; big?: boolean }[];
+}
+
 export interface ThemeMemberRow {
   code: string;
   name: string;

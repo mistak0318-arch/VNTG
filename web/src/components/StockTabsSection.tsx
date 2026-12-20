@@ -26,6 +26,7 @@ import { BrokerFlowPanel } from "./BrokerFlowPanel";
 import { ProgramFlowPanel } from "./ProgramFlowPanel";
 import { CreditPanel, DailyDetailPanel, QuoteSummary, StrengthPanel } from "./StockDepthPanels";
 import { useCardOrder } from "../useCardOrder";
+import { TapePanel } from "./TapePanel";
 import { useSwipeTabs, visualOrder } from "../useSwipeTabs";
 import { useTabRows } from "../useTabRows";
 
@@ -50,6 +51,8 @@ export type StockTab =
   | "chart"
   | "chartOnly"
   | "orderbook"
+  /** 체결 — 같은 수량 반복 체결 (2026-12-20) */
+  | "tape"
   | "broker"
   | "program"
   | "investor"
@@ -85,6 +88,7 @@ export const STOCK_TABS: { key: StockTab; label: string }[] = [
   */
   { key: "chartOnly", label: "차트" },
   { key: "orderbook", label: "호가" },
+  { key: "tape", label: "체결" },
   { key: "broker", label: "거래원" },
   { key: "program", label: "프로그램" },
   { key: "investor", label: "투자자 수급" },
@@ -583,6 +587,7 @@ export function StockTabsSection({
         )}
         {tab === "chartOnly" && <ChartPanel code={code} name={name} viewId="detail.chartOnly" height={chartOnlyH} />}
         {tab === "orderbook" && <OrderBookPanel code={code} />}
+        {tab === "tape" && <TapePanel code={code} />}
         {tab === "broker" && <BrokerFlowPanel code={code} />}
         {tab === "program" && <ProgramFlowPanel code={code} />}
         {tab === "investor" && <InvestorTrendTable rows={investorRows} onNeedDays={setInvestorDays} closeSnap={investorSnap} />}
