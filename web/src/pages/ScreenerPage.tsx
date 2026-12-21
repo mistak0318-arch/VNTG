@@ -15,7 +15,7 @@ import { useViewingCodes } from "../useViewingCodes";
 import { diffFromRate } from "../krxTick";
 import { Freshness } from "../components/Freshness";
 import { MiniSpark } from "../components/MiniSpark";
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { removePref, setPref } from "../prefs";
 import { api, fmtNum, type EtfExpand, type EtfExpandItem, type FlowSum, type RankResult, type RankSpecGroup, type SignboardDto } from "../api";
 import { SignboardEditor } from "../components/SignboardEditor";
@@ -559,6 +559,20 @@ export function ScreenerPage({
     setListCols(v);
     try {
       localStorage.setItem("vntg.screener.cols", v);
+    } catch {
+      /* 저장 못 해도 이번엔 바뀐다 */
+    }
+  };
+  /*
+   * **표도 한 단 | 두 단** (2026-12-21 — 벤티지: "표도 1단 2단 옵션 넣어주고 시세분석의 시가총액 상위 부분만 이러고
+   * 있는데 다른데도 적용되게 해줘"). 두 단은 시가총액 상위에만 걸려 있었다. 이제 모든 탭이 이 한 값을 따른다.
+   * 넓은 화면(1100px~)에서만 뜻이 있다 — 좁으면 늘 한 단. 기본은 두 단(벤티지가 시총 화면을 보고 고른 모양).
+   */
+  const [tableCols, setTableCols] = useState<"1" | "2">(() => (localStorage.getItem("vntg.screener.tableCols") === "1" ? "1" : "2"));
+  const pickTableCols = (v: "1" | "2") => {
+    setTableCols(v);
+    try {
+      localStorage.setItem("vntg.screener.tableCols", v);
     } catch {
       /* 저장 못 해도 이번엔 바뀐다 */
     }
@@ -1283,6 +1297,14 @@ export function ScreenerPage({
     return () => mq.removeEventListener("change", on);
   }, []);
   /*
+   * **반 폭에 안 들어가는 탭은 한 단으로** (2026-12-21 — 두 단을 모든 탭에 열며). 칸이 많은 탭(거래대금 상위·수급 칸
+   * 켠 표)을 반으로 가르면 각 단이 clip 이라 **오른쪽 칸이 잘려 사라진다.** 그린 뒤 재 보고 잘렸으면 그 탭만
+   * 한 단으로 되돌린다. 탭·화면 폭이 바뀌면 다시 재 본다.
+   */
+  const [tooWide, setTooWide] = useState<string | null>(null);
+  const splitRef = useRef(false);
+  useEffect(() => setTooWide(null), [twoCol]);
+  /*
    * 틀고정 켬/끔 (2026-12-09 — 벤티지: "모바일에서는 틀고정 기능 꺼주라 화면도 작은데 답답하네
    * 아니면 켰다 껐다 하는 거 더보기 설정에 넣어주는 게 낫겠다"). 기기마다 따로 기억하고,
    * 한 번도 안 골랐으면 폰(768px 아래)은 끔·그 위는 켬.
@@ -1847,6 +1869,18 @@ export function ScreenerPage({
       : null;
   const estimated = capped.some((r) => r.tvEst);
   const on = filterOn;
+
+  /* 두 단이 잘렸나 — 그린 직후 잰다 (위 `tooWide` 머리말). 훅이라 이른 return 들보다 앞이어야 하므로 여기 */
+  useLayoutEffect(() => {
+    if (!splitRef.current || tooWide === tab) return;
+    const two = wrapRef.current?.parentElement;
+    if (!two) return;
+    const clipped = [...two.querySelectorAll<HTMLElement>(":scope > .data-table-wrap")].some((w) => {
+      const t = w.querySelector("table");
+      return t != null && t.scrollWidth > w.clientWidth + 4;
+    });
+    if (clipped) setTooWide(tab);
+  });
 
   return (
     <div {...swipe} className={`scr-root ${font.className}`} style={font.style}>
@@ -2795,6 +2829,20 @@ export function ScreenerPage({
                   간단히
                 </button>
               </span>
+              {view === "table" && twoCol && (
+                <span className="scr-view scr-colpick" role="group" aria-label="단">
+                  <button className={`filter-btn${tableCols === "1" ? " active" : ""}`} onClick={() => pickTableCols("1")} title="한 단 — 표를 넓게">
+                    한 단
+                  </button>
+                  <button
+                    className={`filter-btn${tableCols === "2" ? " active" : ""}`}
+                    onClick={() => pickTableCols("2")}
+                    title={tooWide === tab ? "이 탭은 칸이 많아 반 폭에 안 들어갑니다 — 한 단으로 보여 줍니다" : "두 단 — 반으로 갈라 나란히"}
+                  >
+                    두 단{tableCols === "2" && tooWide === tab ? " (칸 많아 한 단)" : ""}
+                  </button>
+                </span>
+              )}
               {view !== "table" && (
                 <span className="scr-view scr-colpick" role="group" aria-label="단">
                   <button className={`filter-btn${listCols === "1" ? " active" : ""}`} onClick={() => pickCols("1")} title="한 단 — 줄을 넓게">
@@ -3124,7 +3172,8 @@ export function ScreenerPage({
                     </td>
                   </tr>
                 ));
-              const splitTwo = tab === "market-cap" && drawn.length > 10 && twoCol && !sbBlocks;
+              const splitTwo = tableCols === "2" && tooWide !== tab && drawn.length > 10 && twoCol && !sbBlocks;
+              splitRef.current = splitTwo;
               const half = Math.ceil(drawn.length / 2);
               const parts = splitTwo ? [drawn.slice(0, half), drawn.slice(half)] : [tDrawn];
               /*
