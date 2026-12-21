@@ -530,6 +530,59 @@ export function StrengthPanel({ code }: { code: string }) {
 
 // ---------------------------------------------------------------- 일별 거래상세
 
+/** 백만원 → 억 (정수, 부호) */
+function eok(v: number): string {
+  const e = Math.round(v / 100);
+  return `${e > 0 ? "+" : ""}${e.toLocaleString("ko-KR")}`;
+}
+
+interface FlowSpan {
+  n: number;
+  fgn: number | null;
+  org: number | null;
+  ind: number | null;
+  pen: number | null;
+  trust: number | null;
+  samo: number | null;
+}
+interface FlowSummary {
+  asOf: string | null;
+  d1: FlowSpan;
+  d5: FlowSpan;
+  d20: FlowSpan;
+  fgnStreak: number;
+  orgStreak: number;
+}
+
+/** 일별상세 맨 위 수급 요약 두 줄 (2026-12-21 — 벤티지: "맨 위에는 수급별 요약 같은거 나왔으면 좋겠네 짧게 한두줄로") */
+function FlowSummaryLines({ sm }: { sm: FlowSummary }) {
+  const v = (x: number | null) => (x === null ? <span className="muted">-</span> : <b className={x > 0 ? "positive" : x < 0 ? "negative" : ""}>{eok(x)}억</b>);
+  const streak = (n: number) => (n === 0 ? null : <span className={n > 0 ? "positive" : "negative"}> · {Math.abs(n)}일 연속 {n > 0 ? "매수" : "매도"}</span>);
+  const who = (label: string, k: "fgn" | "org" | "ind", st?: number) => (
+    <span className="dd-sum-item">
+      <span className="dd-sum-key">{label}</span> 5일 {v(sm.d5[k])} · 20일 {v(sm.d20[k])}
+      {st !== undefined && streak(st)}
+    </span>
+  );
+  return (
+    <div className="dd-sum">
+      <div>
+        {who("외국인", "fgn", sm.fgnStreak)}
+        {who("기관", "org", sm.orgStreak)}
+        {who("개인", "ind")}
+      </div>
+      <div>
+        <span className="dd-sum-item">
+          <span className="dd-sum-key">주포</span> 연기금 5일 {v(sm.d5.pen)} · 투신 {v(sm.d5.trust)} · 사모 {v(sm.d5.samo)}
+        </span>
+        <span className="dd-sum-item muted">
+          기준 {sm.asOf ? `${sm.asOf.slice(4, 6)}/${sm.asOf.slice(6, 8)}` : "-"} 마감 · 통합
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function DailyDetailPanel({ code }: { code: string }) {
   const { data, loading, error } = useFetch(() => api.dailyDetail(code, 30), [code]);
 
@@ -537,6 +590,15 @@ export function DailyDetailPanel({ code }: { code: string }) {
   if (error) return <div className="error-banner">{error}</div>;
 
   const rows = pickList(data ?? undefined, ["daly_trde_dtl"]);
+  /* 서버가 우리 수급 원장(백만원)으로 채웠으면 억으로 보인다. 그날 원장이 아직 없으면 빈칸 → 「-」 (2026-12-21) */
+  const eokUnit = (data as RawRecord | null)?.flowUnit === "백만원";
+  const flowCol = (key: string, label: string): SeriesColumn => ({
+    key,
+    label: eokUnit ? `${label}(억)` : label,
+    get: (r) => num(r[key]),
+    render: (r) => (r[key] === "" || r[key] === undefined || r[key] === null ? "-" : eokUnit ? eok(num(r[key])) : fmtNum(r[key])),
+    sign: true,
+  });
   const columns: SeriesColumn[] = [
     { key: "dt", label: "일자", get: (r) => String(r.dt ?? ""), render: (r) => fmtDt(r.dt), sticky: true },
     {
@@ -561,17 +623,21 @@ export function DailyDetailPanel({ code }: { code: string }) {
       render: (r) => String(r.af_mkrt_trde_wght ?? "-"),
     },
     { key: "for_wght", label: "외인비중(%)", get: (r) => num(r.for_wght), render: (r) => String(r.for_wght || "-") },
-    { key: "for_netprps", label: "외인순매수", get: (r) => num(r.for_netprps), sign: true },
-    { key: "orgn_netprps", label: "기관순매수", get: (r) => num(r.orgn_netprps), sign: true },
-    { key: "ind_netprps", label: "개인순매수", get: (r) => num(r.ind_netprps), sign: true },
+    flowCol("for_netprps", "외인순매수"),
+    flowCol("orgn_netprps", "기관순매수"),
+    flowCol("ind_netprps", "개인순매수"),
   ];
+  const sm = (data as RawRecord | null)?.flowSummary as FlowSummary | undefined;
 
   return (
-    <SeriesTable
-      rows={rows}
-      columns={columns}
-      empty="일별 거래상세가 없습니다."
-      note="거래대금 단위: 백만원 · 장후 비중이 유독 높은 날은 시간외 대량매매(블록딜)를 의심해볼 수 있습니다."
-    />
+    <div className="dd-wide">
+      {sm && <FlowSummaryLines sm={sm} />}
+      <SeriesTable
+        rows={rows}
+        columns={columns}
+        empty="일별 거래상세가 없습니다."
+        note={`거래대금 단위: 백만원${eokUnit ? " · 순매수는 수급 원장(KRX+NXT 통합, 억원) — 오늘 줄은 마감 뒤 원장이 쌓이면 채워집니다" : ""} · 장후 비중이 유독 높은 날은 시간외 대량매매(블록딜)를 의심해볼 수 있습니다.`}
+      />
+    </div>
   );
 }

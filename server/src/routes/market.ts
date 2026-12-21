@@ -42,6 +42,58 @@ import { buildCloses, closesProgress, loadBars, loadCloses, regularCloseOf } fro
 import { flowSnapOf, loadExtraLedger, loadLedger as loadLedgerSnap, type DailyLedger, type FlowSnap } from "../dailyStore.js";
 
 /** 오늘 수급 원장 줄의 15:55 사진 — 없으면 null */
+/**
+ * **일별상세의 외인·기관·개인을 우리 수급 원장으로** (2026-12-21 — 벤티지: "외인비중 외인 순매수 기관 순매수 이런거
+ * 값 왜 안나와"). ka10015 를 통합(_AL)으로 부르면 수급 칸이 전부 0 으로 온다. 같은 날짜의 원장(ka10060 _AL,
+ * 백만원)·외국인 지분율로 채우고, 맨 위 요약(1·5·20일 합)도 같이 싣는다. 단위가 바뀌니 `flowUnit` 을 붙인다.
+ */
+async function fillDailyDetailFlow(data: Record<string, unknown>, code: string): Promise<void> {
+  const rows = (data.daly_trde_dtl as Record<string, unknown>[]) ?? [];
+  const led = await loadLedgerSnap(code).catch(() => null);
+  const flow = led?.flow ?? [];
+  if (flow.length === 0) return;
+  const byD = new Map(flow.map((r) => [r.d, r]));
+  const ratio = new Map((led?.fgnRatio ?? []).map((r) => [r.d, r.ratio]));
+  for (const r of rows) {
+    const d = String(r.dt ?? "");
+    const f = byD.get(d);
+    if (f) {
+      r.for_netprps = f.fgn ?? "";
+      r.orgn_netprps = f.org ?? "";
+      r.ind_netprps = f.ind ?? "";
+    } else {
+      r.for_netprps = r.orgn_netprps = r.ind_netprps = "";
+    }
+    const w = ratio.get(d);
+    if (w !== undefined && w !== null && !Number(r.for_wght)) r.for_wght = w.toFixed(2);
+  }
+  data.flowUnit = "백만원";
+  const sorted = [...flow].sort((a, b) => b.d.localeCompare(a.d));
+  const sum = (n: number, k: "fgn" | "org" | "ind" | "pen" | "trust" | "samo") => {
+    let t = 0;
+    let seen = 0;
+    for (const r of sorted.slice(0, n)) {
+      const v = r[k];
+      if (typeof v === "number") (t += v), (seen += 1);
+    }
+    return seen > 0 ? t : null;
+  };
+  const span = (n: number) => ({ n: Math.min(n, sorted.length), fgn: sum(n, "fgn"), org: sum(n, "org"), ind: sum(n, "ind"), pen: sum(n, "pen"), trust: sum(n, "trust"), samo: sum(n, "samo") });
+  /* 연속 순매수 일수 — 맨 위 줄부터 부호가 같은 날을 센다 */
+  const streak = (k: "fgn" | "org") => {
+    const first = sorted[0]?.[k];
+    if (typeof first !== "number" || first === 0) return 0;
+    let c = 0;
+    for (const r of sorted) {
+      const v = r[k];
+      if (typeof v !== "number" || Math.sign(v) !== Math.sign(first)) break;
+      c += 1;
+    }
+    return first > 0 ? c : -c;
+  };
+  data.flowSummary = { asOf: sorted[0]?.d ?? null, d1: span(1), d5: span(5), d20: span(20), fgnStreak: streak("fgn"), orgStreak: streak("org") };
+}
+
 async function closeSnapOf(code: string): Promise<({ d: string } & FlowSnap) | null> {
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
   for (const load of [loadLedgerSnap, loadExtraLedger] as ((c: string) => Promise<DailyLedger>)[]) {
@@ -950,6 +1002,7 @@ export function createMarketRouter(client: KiwoomClient): Router {
         req.params.code.replace(/_(AL|NX)$/i, ""),
         { priceKey: "close_pric" },
       );
+      await fillDailyDetailFlow(data, req.params.code.replace(/_(AL|NX)$/i, "")).catch(() => undefined);
       res.json(data);
     } catch (err) {
       next(err);

@@ -25803,3 +25803,37 @@ tr.gv-strong td:first-child { color: var(--text); }
 
 /* J레이더 실전 나란히 (2026-12-21) */
 .jr-duel { margin-bottom: 0.8rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+
+/* 일별상세 — PC 에서 표를 칸 폭에 맞춰 넓게 + 맨 위 수급 요약 (2026-12-21) */
+.dd-sum { display: flex; flex-direction: column; gap: 3px; padding: 6px 2px 2px; font-size: 0.8rem; }
+.dd-sum > div { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.dd-sum-key { font-weight: 700; margin-right: 4px; }
+.dd-sum b { font-variant-numeric: tabular-nums; }
+@media (min-width: 721px) {
+  .dd-wide .data-table { width: 100%; font-size: 0.8667rem; }
+  .dd-sum { font-size: 0.9rem; }
+  .dd-wide .data-table th, .dd-wide .data-table td { padding: 7px 10px; }
+}
+
+/* 지수 카드(IndexDetailSheet) — PC 에서 넓고 크게 (2026-12-21 — 벤티지: "각 지수 클릭했을때 나오는 카드도 좀 크게 보여줄래? 글씨가 너무 작아") */
+@media (min-width: 721px) {
+  .idx-sheet { max-width: min(1100px, 96vw); }
+  .idx-sheet .sheet-header h2, .idx-sheet .sheet-header h3 { font-size: 1.35rem; }
+  .idx-sheet .sheet-sub { font-size: 0.95rem; }
+  .idx-sheet .ohlc-label { font-size: 0.85rem; }
+  .idx-sheet .ohlc-cell i { font-size: 0.82rem; }
+  .idx-sheet .ohlc-cell b { font-size: 1.1rem; }
+  .idx-sheet .ohlc-cell small { font-size: 0.8rem; }
+  .idx-sheet .idx-h3 { font-size: 1.02rem; }
+  .idx-sheet .data-table { font-size: 0.88rem; }
+  .idx-sheet .data-table th, .idx-sheet .data-table td { padding: 7px 10px; }
+  .idx-sheet .pt-n, .idx-sheet .page-note, .idx-sheet .table-note { font-size: 0.84rem; }
+  .idx-sheet .fi-legend { font-size: 0.86rem; }
+  .idx-sheet .ff-head > b { font-size: 0.95rem; }
+  .idx-sheet .ifc-sub-lbl { font-size: 0.8rem; }
+  .idx-sheet .ifc-lbl { font-size: 0.85rem; }
+  .idx-sheet .ifc-main { font-size: 1.15rem; }
+  .idx-sheet .ifc-sub { font-size: 0.85rem; }
+  .idx-sheet .detail-tab { font-size: 0.95rem; }
+  .idx-sheet .filter-btn { font-size: 0.85rem; }
+}
