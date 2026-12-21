@@ -25,14 +25,36 @@ const MINS = [
   { v: 500_000_000, label: "5억+" },
 ];
 
-export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStock?: (code: string, name: string) => void }) {
+export function XrayPanel({
+  code,
+  onSelectStock,
+}: {
+  code?: string;
+  onSelectStock?: (code: string, name: string) => void;
+}) {
   const one = Boolean(code);
   const [min, setMin] = useState(one ? 0 : 30_000_000);
   const [side, setSide] = useState<0 | 1 | -1>(0);
-  const [data, setData] = useState<{ live: boolean; events: XrayEvent[]; names: Record<string, string> } | null>(null);
+  const [data, setData] = useState<{
+    live: boolean;
+    events: XrayEvent[];
+    names: Record<string, string>;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const marketOpen = useMarketOpen();
   const gen = useRef(0);
+  /*
+   * **종목 하나일 땐 접힌다 — 기본 접힘** (2026-12-21 — 벤티지: "보드의 거래원에서 X-Ray 부분 접을 수 있게 해줘 아래가
+   * 안보이잖아. 기본 접힘 설정으로 해줘"). 연 상태는 기기에 기억한다. 접혀 있어도 건수는 머리줄에 보인다.
+   */
+  const [open, setOpen] = useState(
+    () => !one || localStorage.getItem("vntg.xray.open") === "1",
+  );
+  const toggle = () =>
+    setOpen((v) => {
+      localStorage.setItem("vntg.xray.open", v ? "0" : "1");
+      return !v;
+    });
 
   useEffect(() => {
     const my = ++gen.current;
@@ -57,14 +79,34 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
     return () => clearInterval(t);
   }, [code, min, marketOpen]);
 
-  const events = useMemo(() => (data?.events ?? []).filter((e) => side === 0 || e.side === side), [data, side]);
+  const events = useMemo(
+    () => (data?.events ?? []).filter((e) => side === 0 || e.side === side),
+    [data, side],
+  );
 
   /* 전 종목 목록일 때 — 종목별로 모아 순매수 금액 순. 「지금 외국계가 어디로 들어가나」를 한눈에 */
   const byStock = useMemo(() => {
     if (one || !data) return [];
-    const m = new Map<string, { code: string; buy: number; sell: number; n: number; last: string; brokers: Set<string> }>();
+    const m = new Map<
+      string,
+      {
+        code: string;
+        buy: number;
+        sell: number;
+        n: number;
+        last: string;
+        brokers: Set<string>;
+      }
+    >();
     for (const e of data.events) {
-      const r = m.get(e.code) ?? { code: e.code, buy: 0, sell: 0, n: 0, last: e.at, brokers: new Set<string>() };
+      const r = m.get(e.code) ?? {
+        code: e.code,
+        buy: 0,
+        sell: 0,
+        n: 0,
+        last: e.at,
+        brokers: new Set<string>(),
+      };
       const v = e.qty * e.price;
       if (e.side > 0) r.buy += v;
       else r.sell += v;
@@ -73,7 +115,9 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
       if (!e.broker.startsWith("외국계")) r.brokers.add(e.broker);
       m.set(e.code, r);
     }
-    return [...m.values()].sort((a, b) => Math.abs(b.buy - b.sell) - Math.abs(a.buy - a.sell)).slice(0, 20);
+    return [...m.values()]
+      .sort((a, b) => Math.abs(b.buy - b.sell) - Math.abs(a.buy - a.sell))
+      .slice(0, 20);
   }, [data, one]);
 
   if (error && !data) return <div className="error-banner">{error}</div>;
@@ -84,18 +128,37 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
   return (
     <div className={`xr${one ? " xr-one" : ""}`}>
       <div className="tape-bar">
-        {one ? <b className="xr-title">X-Ray · 외국계 순간체결</b> : null}
-        <div className="tape-seg">
-          {([0, 1, -1] as const).map((s) => (
-            <button key={s} className={side === s ? "on" : ""} onClick={() => setSide(s)}>
-              {s === 0 ? "전체" : s > 0 ? "매수" : "매도"}
-            </button>
-          ))}
-        </div>
+        {one ? (
+          <button
+            type="button"
+            className="xr-title xr-fold"
+            onClick={toggle}
+            title={open ? "접기" : "펼치기"}
+          >
+            {open ? "▾" : "▸"} X-Ray · 외국계 순간체결
+          </button>
+        ) : null}
+        {open && (
+          <div className="tape-seg">
+            {([0, 1, -1] as const).map((s) => (
+              <button
+                key={s}
+                className={side === s ? "on" : ""}
+                onClick={() => setSide(s)}
+              >
+                {s === 0 ? "전체" : s > 0 ? "매수" : "매도"}
+              </button>
+            ))}
+          </div>
+        )}
         {!one && (
           <div className="tape-seg">
             {MINS.map((m) => (
-              <button key={m.v} className={min === m.v ? "on" : ""} onClick={() => setMin(m.v)}>
+              <button
+                key={m.v}
+                className={min === m.v ? "on" : ""}
+                onClick={() => setMin(m.v)}
+              >
                 {m.label}
               </button>
             ))}
@@ -104,7 +167,7 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
         <span className="tape-meta">{events.length}건</span>
       </div>
 
-      {events.length === 0 ? (
+      {!open ? null : events.length === 0 ? (
         <div className="empty">
           {data.live
             ? "아직 외국계 창구로 들어온 순간체결이 없어요."
@@ -127,14 +190,20 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
                 </thead>
                 <tbody>
                   {byStock.map((r) => (
-                    <tr key={r.code} className="xr-click" onClick={() => onSelectStock?.(r.code, nameOf(r.code))}>
+                    <tr
+                      key={r.code}
+                      className="xr-click"
+                      onClick={() => onSelectStock?.(r.code, nameOf(r.code))}
+                    >
                       <td className="xr-name">{nameOf(r.code)}</td>
                       <td className="up">{won(r.buy)}</td>
                       <td className="down">{won(r.sell)}</td>
                       <td className={r.buy - r.sell >= 0 ? "up" : "down"}>
                         <b>{won(r.buy - r.sell)}</b>
                       </td>
-                      <td className="tape-dim xr-brk">{[...r.brokers].slice(0, 2).join("·") || "-"}</td>
+                      <td className="tape-dim xr-brk">
+                        {[...r.brokers].slice(0, 2).join("·") || "-"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -160,15 +229,31 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
                   <tr
                     key={`${e.at}-${e.code}-${e.broker}-${i}`}
                     className={!one ? "xr-click" : ""}
-                    onClick={!one ? () => onSelectStock?.(e.code, nameOf(e.code)) : undefined}
+                    onClick={
+                      !one
+                        ? () => onSelectStock?.(e.code, nameOf(e.code))
+                        : undefined
+                    }
                   >
                     <td className="tape-dim">{hms(e.at)}</td>
                     {!one && <td className="xr-name">{nameOf(e.code)}</td>}
-                    <td className={e.broker.startsWith("외국계") ? "tape-dim" : ""}>{e.broker}</td>
-                    <td className={e.side > 0 ? "up" : "down"}>{e.side > 0 ? "매수" : "매도"}</td>
+                    <td
+                      className={
+                        e.broker.startsWith("외국계") ? "tape-dim" : ""
+                      }
+                    >
+                      {e.broker}
+                    </td>
+                    <td className={e.side > 0 ? "up" : "down"}>
+                      {e.side > 0 ? "매수" : "매도"}
+                    </td>
                     <td>{e.qty.toLocaleString()}</td>
                     <td>{e.price > 0 ? won(e.qty * e.price) : "-"}</td>
-                    {one && <td className="tape-dim">{e.cum != null ? e.cum.toLocaleString() : "-"}</td>}
+                    {one && (
+                      <td className="tape-dim">
+                        {e.cum != null ? e.cum.toLocaleString() : "-"}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -176,11 +261,15 @@ export function XrayPanel({ code, onSelectStock }: { code?: string; onSelectStoc
           </section>
         </div>
       )}
-      <p className="tape-note">
-        거래원 실시간의 창구별 누적이 늘어난 만큼을 그 순간 체결로 봐요(키움 X-Ray 순간체결량과 같은 셈). 상위 5개 창구 밖
-        외국계 몫은 「외국계(상위5 밖)」으로 묶여요. 한 건 500만원 미만은 안 담고, 실시간을 받는 종목(관심종목·거래대금 상위
-        등)만 잡혀요. 시각은 신호를 받은 시각이에요.
-      </p>
+      {open && (
+        <p className="tape-note">
+          거래원 실시간의 창구별 누적이 늘어난 만큼을 그 순간 체결로 봐요(키움
+          X-Ray 순간체결량과 같은 셈). 상위 5개 창구 밖 외국계 몫은
+          「외국계(상위5 밖)」으로 묶여요. 한 건 500만원 미만은 안 담고,
+          실시간을 받는 종목(관심종목·거래대금 상위 등)만 잡혀요. 시각은 신호를
+          받은 시각이에요.
+        </p>
+      )}
     </div>
   );
 }

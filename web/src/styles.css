@@ -25857,3 +25857,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (min-width: 1024px) {
   :root { --fs-lift: 1; }
 }
+
+/* X-Ray 접기 머리 (2026-12-21) */
+.xr-fold { background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; font-weight: 700; text-align: left; }
+.xr-fold:hover { color: var(--accent); }
