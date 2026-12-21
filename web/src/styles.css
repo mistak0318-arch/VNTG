@@ -25861,3 +25861,7 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* X-Ray 접기 머리 (2026-12-21) */
 .xr-fold { background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; font-weight: 700; text-align: left; }
 .xr-fold:hover { color: var(--accent); }
+
+/* 프로그램·수급 그래프 흰 점 설명 (2026-12-21) */
+.fs-cross-note { order: 3; font-size: calc(0.68rem + 0.132rem * var(--fs-lift)); color: var(--muted); margin-top: 2px; }
+.fs-cross-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text); vertical-align: middle; margin-right: 3px; }

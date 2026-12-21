@@ -404,6 +404,12 @@ export function FlowSeries({
             </span>
             <span>{`${String(Math.floor(t1 / 60)).padStart(2, "0")}:${String(t1 % 60).padStart(2, "0")}`}</span>
           </div>
+          {/* 흰 점 설명 (2026-12-21 — 벤티지: "체크 자체는 좋아. 대신 아래에 조그맣게 설명 좀 넣어줘") */}
+          {crosses.length > 0 && (
+            <div className="fs-cross-note">
+              <i className="fs-cross-dot" /> 누적 순매수가 0을 넘나든 자리 — 매수 우위↔매도 우위가 바뀐 시점
+            </div>
+          )}
         </>
       )}
     </div>
