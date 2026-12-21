@@ -478,7 +478,11 @@ export function StrengthPanel({ code }: { code: string }) {
    * 날마다 치르는 값이다.
    */
   const [mode, setMode] = useState<"daily" | "time">("time");
-  const { data, loading, error } = useFetch(() => api.strength(code, mode), [code, mode]);
+  /*
+   * 장중 30초마다 조용히 (2026-12-21 — 보드 카드로 붙이며). 한 번 받고 굳어 있으면 보드에 띄워 둘 까닭이 없다.
+   * 장이 닫혔거나 탭이 숨으면 useLive 가 알아서 쉰다.
+   */
+  const { data, loading, error } = useLive(() => api.strength(code, mode), [code, mode], 30_000);
 
   const rows = pickList(data ?? undefined, ["cntr_str_daly", "cntr_str_tm"]);
 

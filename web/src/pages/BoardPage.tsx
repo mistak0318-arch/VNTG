@@ -7,6 +7,7 @@ import { IndexChartCell } from "../components/IndexChartCell";
 import { OrderBookPanel } from "../components/OrderBookPanel";
 import { BrokerFlowPanel } from "../components/BrokerFlowPanel";
 import { ProgramFlowPanel } from "../components/ProgramFlowPanel";
+import { StrengthPanel } from "../components/StockDepthPanels";
 import { OpinionPanel } from "../components/OpinionPanel";
 import { SupplyDetailPanel } from "../components/SupplyDetailPanel";
 import { SignalPanel } from "../components/SignalLight";
@@ -180,6 +181,8 @@ const BLOCKS = [
   { key: "investor", label: "투자자 수급", wide: false },
   { key: "broker", label: "거래원", wide: false },
   { key: "program", label: "프로그램", wide: false },
+  /* 체결강도 — 상세 탭과 같은 패널, 시간별 먼저 (2026-12-21 — 벤티지: "보드에 체결강도 카드도 하나 넣자") */
+  { key: "strength", label: "체결강도", wide: false },
   { key: "supply", label: "공매도·대차", wide: false },
   { key: "opinion", label: "목표주가", wide: false },
   { key: "news", label: "뉴스", wide: false },
@@ -1386,6 +1389,7 @@ export function BoardPage({ onSelectStock }: { onSelectStock?: (c: string, n: st
                   {b.key === "investor" && <InvestorBlock key={code} code={code} />}
                   {b.key === "broker" && <BrokerFlowPanel key={code} code={code} />}
                   {b.key === "program" && <ProgramFlowPanel key={code} code={code} />}
+                  {b.key === "strength" && <StrengthPanel key={code} code={code} />}
                   {/* 고른 탭은 **칸(id)** 에 딸린다 — 종목을 넘겨도 그대로다 (2026-12-01) */}
                   {b.key === "supply" && <SupplyDetailPanel key={code} code={code} cellKey={id} />}
                   {b.key === "opinion" && <OpinionPanel key={code} code={code} />}
