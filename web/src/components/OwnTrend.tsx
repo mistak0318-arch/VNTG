@@ -145,7 +145,8 @@ export function OwnTrend({ ownership, candles }: { ownership: OwnershipSeries | 
     const k = ymdOf(c);
     if (k) closeOf.set(k, c.close);
   }
-  const blocks = [10, 20].map((n) => ({ n, ...analyze(n, ownership, closeOf, candles) })).filter((b) => b.parts.length > 0);
+  /* 5·10·20일 세 칸 (2026-12-21 — 벤티지: "5일 10일 20일 3개 섹션으로 해줘") */
+  const blocks = [5, 10, 20].map((n) => ({ n, ...analyze(n, ownership, closeOf, candles) })).filter((b) => b.parts.length > 0);
   if (blocks.length === 0) return <div className="own-trend empty">지분·공매도 원장이 아직 짧아 동향을 못 적습니다.</div>;
   return (
     <div className="own-trend">
