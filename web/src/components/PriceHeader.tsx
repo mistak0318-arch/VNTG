@@ -611,9 +611,11 @@ export function PriceHeader({
             { label: "고", value: rolled ? last!.high : krx?.high || (fillOk ? fill(info.high_pric, last?.high) : info.high_pric), nxtValue: rolled ? null : nxt?.high ?? null },
           ];
           const anyNxt = items.some((it) => it.nxtValue !== null && it.nxtValue > 0);
+          /* 일곱 자리(100만 원~)면 저·시·고가 옆 칸을 넘는다 — 그때만 숫자를 한 단 줄인다 (2026-12-21 벤티지, 삼성전기 1,004,000) */
+          const wide7 = items.some((it) => Math.abs(Number(it.value)) >= 1_000_000 || (it.nxtValue ?? 0) >= 1_000_000);
           return (
             <div className="ph-cell ph-ohl" style={{ gridColumn: "span 2" }}>
-              <div className="ph-ohl-grid">
+              <div className={`ph-ohl-grid${wide7 ? " ph-wide7" : ""}`}>
                 <span />
                 {items.map((it) => (
                   <span className="ph-ohl-h" key={`h-${it.label}`}>

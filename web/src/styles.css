@@ -24315,6 +24315,10 @@ tr.gv-strong td:first-child { color: var(--text); }
 .bd-psum .ph-ohl-grid { row-gap: 2px; column-gap: 7px; }
 .bd-psum .ph-ohl-h { font-size: calc(0.62rem + 0.132rem * var(--fs-lift)); padding-bottom: 0; }
 .bd-psum .ph-cell.ph-ohl { padding: 0.14rem 0.36rem; }
+/* 100만 원 넘는 종목 — 저·시·고 숫자가 옆 칸으로 넘쳐 겹쳤다 (2026-12-21). 그때만 한 단 작게 */
+.ph-ohl .ph-ohl-grid.ph-wide7 .ph-value { font-size: 0.86rem; letter-spacing: -0.4px; }
+.bd-psum .ph-ohl .ph-ohl-grid.ph-wide7 .ph-value { font-size: calc(0.74rem + 0.03rem * var(--fs-lift)); }
+.ph-ohl-grid.ph-wide7 { column-gap: 6px; }
 .bd-psum .ph-cell.ph-dim .ph-value { font-size: calc(0.7rem + 0.1rem * var(--fs-lift)); }
 .bd-psum .val-note { font-size: calc(0.6rem + 0.14rem * var(--fs-lift)); padding: 1px 9px 2px 0; }
 
