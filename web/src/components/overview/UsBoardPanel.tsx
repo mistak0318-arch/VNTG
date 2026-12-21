@@ -786,7 +786,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
     if (!tabActive) return;
     void load();
     // 미국장이 도는 동안 값이 움직인다. 20초면 전광판으로 충분하다
-    const t = setInterval(() => void load(true), 20_000);
+    const t = setInterval(() => void load(true), 10_000);
     return () => clearInterval(t);
   }, [load, tabActive]);
 
@@ -842,7 +842,8 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
   useEffect(() => {
     if (!fastSymbols) return;
     let alive = true;
-    const period = openMarket ? 3_000 : 30_000;
+    /* 도쿄 장중도 3초 (2026-12-21 — 벤티지 "해외시세 갱신 속도 좀 올려줘") */
+    const period = openMarket || jp ? 3_000 : 30_000;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       api
@@ -856,7 +857,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
       alive = false;
       clearInterval(t);
     };
-  }, [fastSymbols, openMarket]);
+  }, [fastSymbols, openMarket, jp]);
 
   function pickGroup(id: string) {
     setOpenId(id);
@@ -931,7 +932,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
             return {
               id: g.id,
               name: g.name,
-              rate: openMarket ? (liveMean(g.stocks, allFast) ?? g.changeRate) : g.changeRate,
+              rate: liveNow ? (liveMean(g.stocks, allFast) ?? g.changeRate) : g.changeRate,
               count: g.stocks.length,
               rising: ud?.rising ?? g.rising,
               falling: ud?.falling ?? g.falling,

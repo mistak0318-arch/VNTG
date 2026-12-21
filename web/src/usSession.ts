@@ -64,7 +64,7 @@ export function usFeActive(now = new Date()): boolean {
  * 장중에는 일본 종목이 60초마다 한 번씩만 움직였다 — 서버 캐시도 같은 병이었고
  * 거기도 고쳤다(`usWatchlist.jpSession`).
  *
- * TSE 는 09:00~11:30 · 12:30~15:00. JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
+ * TSE 는 09:00~11:30 · 12:30~15:30 (2024-11-05 부터 30분 연장 — 15:00 으로 두면 마지막 30분이 느려진다). JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
  * 점심시간은 체결이 없으므로 뺀다.
  */
 export function jpOpen(now = new Date()): boolean {
@@ -72,7 +72,7 @@ export function jpOpen(now = new Date()): boolean {
   const day = k.getUTCDay();
   if (day === 0 || day === 6) return false;
   const m = k.getUTCHours() * 60 + k.getUTCMinutes();
-  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60);
+  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60 + 30);
 }
 
 /** 야후로 받는 아시아 종목인가 — 일본(.T)·홍콩(.HK)·상해(.SS)·심천(.SZ) */
@@ -102,6 +102,8 @@ export function usSideSession(now = new Date()): boolean {
  * 그때 주간거래 자리에 남아 있는 건 **어제 값**이라 보여주면 거짓말이 된다.
  */
 export interface SessionQuote {
+  /** 있으면 아시아 종목을 가른다 — 아시아엔 애프터·주간거래가 없다 */
+  symbol?: string;
   afterPrice: number | null;
   afterChangeRate: number | null;
   dayPrice: number | null;
@@ -171,6 +173,8 @@ export function sessionAt(now = new Date()): UsSession {
 }
 
 export function sideQuote(row: SessionQuote, now = new Date()): SideQuote | null {
+  /* 일본·홍콩·중국은 미국 세션표와 상관없다 — 괄호를 안 쓴다 (2026-12-21, 도쿄 장중에 「직전 애프터장」이 떴다) */
+  if (row.symbol && isAsiaSym(row.symbol)) return null;
   const session = sessionAt(now);
 
   // 정규장이 열려 있으면 괄호를 띄우지 않는다 — 가격이 두 개면 어느 쪽이 지금 값인지 헷갈린다

@@ -543,7 +543,7 @@ const FAIL_TTL_MS = 5_000;
  * 60초여도 괜찮은 까닭은 3초짜리 빠른 겹이 덮기 때문인데, **그 겹은 미국 전용**이다.
  * 그래서 일본 종목만 1분마다 움직이는 것처럼 보였다.
  *
- * TSE 는 09:00~11:30 · 12:30~15:00 이고, JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
+ * TSE 는 09:00~11:30 · 12:30~15:30(2024-11-05 부터 30분 연장) 이고, JST 는 KST 와 같은 +9 라 한국 시각 그대로 쓴다.
  * 점심시간(11:30~12:30)은 체결이 없으므로 짧게 물을 까닭이 없다 — 빼 둔다.
  */
 function jpSession(now = new Date()): boolean {
@@ -551,7 +551,7 @@ function jpSession(now = new Date()): boolean {
   const day = k.getUTCDay();
   if (day === 0 || day === 6) return false;
   const m = k.getUTCHours() * 60 + k.getUTCMinutes();
-  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60);
+  return (m >= 9 * 60 && m < 11 * 60 + 30) || (m >= 12 * 60 + 30 && m < 15 * 60 + 30);
 }
 
 /** 일본·홍콩·중국처럼 **야후로 받는 아시아 종목**인가 — 접미로 가른다 */
@@ -879,14 +879,22 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
    * 한투 `last` 는 그 시간엔 애프터장 체결가라 「오늘 등락률」 자리에 쓸 수 없다.
    */
   const closed = !usRegularOpen();
-  const closes = closed ? await regularCloses(symbols).catch(() => new Map()) : new Map();
+  /*
+   * ⚠️ **미국 시간표는 미국 종목에만** (2026-12-21 — 벤티지: "일본은 지금 정규장인데 표시가 왜이래").
+   * 도쿄 장중에도 「미국 정규장이 닫혔다」로 일본 종목까지 이 길을 탔다. 그러면 한투가 준 **도쿄
+   * 실시간 값이 「직전 애프터장」 칸으로 밀려나고**, 앞자리엔 야후의 어제 종가가 앉았다. 일본·홍콩·
+   * 중국에는 애프터장이 없다 — 한투 값이 곧 그 장의 값이다.
+   */
+  const closes = closed
+    ? await regularCloses(symbols.filter((s) => !isJpSym(s))).catch(() => new Map())
+    : new Map();
 
   const after = new Map<string, { price: number; rate: number | null }>();
   const missing: string[] = [];
   for (const sym of symbols) {
     const h = hantoo.get(sym);
     if (h && h.price !== null) {
-      const rc = closes.get(sym);
+      const rc = isJpSym(sym) ? undefined : closes.get(sym);
       if (rc) {
         /*
          * 한투가 준 값은 정규장이 아니라 시간외다 — 자리를 옮겨 따로 보여 준다.

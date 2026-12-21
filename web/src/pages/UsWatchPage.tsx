@@ -239,7 +239,7 @@ export function UsWatchPage() {
         .filter((sym) => (openMarket ? true : isAsiaSym(sym)));
   const allFast = useUsAllFast(fastSyms, liveNow);
   const chipRate = (g: UsWatchGroup): number | null =>
-    openMarket ? (liveMean(g.stocks, allFast) ?? g.changeRate) : g.changeRate;
+    liveNow ? (liveMean(g.stocks, allFast) ?? g.changeRate) : g.changeRate;
   /* ▲▼ 도 같은 값으로 — 평균만 실시간이고 ▲17▼2 가 서버 것이면 또 갈린다 (2026-09-23) */
   const chipUpDown = (g: UsWatchGroup): { rising: number; falling: number } =>
     (openMarket ? liveUpDown(g.stocks, allFast) : null) ?? { rising: g.rising, falling: g.falling };
@@ -248,7 +248,8 @@ export function UsWatchPage() {
   useEffect(() => {
     if (!fastSymbols) return;
     let alive = true;
-    const period = openMarket ? 3_000 : 30_000;
+    /* 도쿄 장중도 3초 (2026-12-21 — 벤티지 "해외시세 갱신 속도 좀 올려줘") */
+    const period = openMarket || jp ? 3_000 : 30_000;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       api
@@ -262,7 +263,7 @@ export function UsWatchPage() {
       alive = false;
       clearInterval(t);
     };
-  }, [fastSymbols, openMarket]);
+  }, [fastSymbols, openMarket, jp]);
   /*
    * 본 시세(52주·강도·시간외 등) 자동 갱신 (2026-08-26 — 「5초 옵션 필요 없는거
    * 아니냐」는 지적이 맞았다).

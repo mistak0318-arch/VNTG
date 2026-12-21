@@ -12,16 +12,24 @@ import { api } from "./api";
  *
  * 값은 심볼 → { changeRate, price, at }. 없는 심볼은 부르는 쪽이 제 값을 쓴다.
  */
-export type FastQuote = { price: number; changeRate: number | null; at: number };
+export type FastQuote = {
+  price: number;
+  changeRate: number | null;
+  at: number;
+};
 
-export function useUsAllFast(symbols: string[], openMarket: boolean): Record<string, FastQuote> {
+export function useUsAllFast(
+  symbols: string[],
+  openMarket: boolean,
+): Record<string, FastQuote> {
   const [fast, setFast] = useState<Record<string, FastQuote>>({});
   const key = [...new Set(symbols)].sort().join(",");
   useEffect(() => {
     if (!key) return;
     let alive = true;
     const list = key.split(",");
-    const period = openMarket ? 15_000 : 60_000;
+    /* 장중 5초 (2026-12-21 — 15초는 칩·타일이 표보다 늦게 움직였다. 서버 spark 캐시 4초라 야후 부담은 같다) */
+    const period = openMarket ? 5_000 : 60_000;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
       /* 서버 상한 200 — 그 이상이면 나눠 묻는다 */

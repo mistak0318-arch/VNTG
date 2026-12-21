@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { UsQuoteRow } from "../api";
 import { MiniCandle } from "./MiniCandle";
-import { sessionAt, sideQuote, usFeActive, usSideSession } from "../usSession";
+import { isAsiaSym, sessionAt, sideQuote, usFeActive, usSideSession } from "../usSession";
 import { flagOfSymbol } from "../yahooFlag";
 import { useDragOrder } from "../useDragOrder";
 import { fid, useRealtime } from "../useRealtime";
@@ -254,7 +254,7 @@ export function UsWatchTable({
    */
   const vals = (s: UsQuoteRow) => {
     const session = sessionAt();
-    const sideNow = session === "pre" || session === "after";
+    const sideNow = (session === "pre" || session === "after") && !isAsiaSym(s.symbol);
     const sock = live(s.symbol);
     const lv = sideNow ? null : (sock ?? fastOf(s.symbol));
     const shownPrice = lv ? lv.price : s.price;
