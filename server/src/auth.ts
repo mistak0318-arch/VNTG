@@ -418,6 +418,23 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
 /* ── 로그인 흐름 ─────────────────────────────────────────────────────────── */
 
+/**
+ * **이중인증을 건너뛰는 주소** (2026-12-22 — 벤티지: "우리 IP는 프리패스 하게 해주자" · "이중인증도 패스하게 해줘").
+ *
+ * 벤티지 PC 의 **테일스케일 주소**만 넣는다. 테일스케일 주소는 기기 키에 묶여 있어 남이 흉내 낼 수 없고,
+ * `peerIp` 는 소켓 주소를 쓴다(헤더를 안 믿는다) — 헤더로 지어낸 주소는 여기 못 들어온다.
+ * 비밀번호는 그대로 묻는다. 빼는 것은 새 기기 OTP 하나뿐이다.
+ * 바꾸려면 미니PC 의 `.env` 에 `OTP_SKIP_IPS=주소1,주소2` (빈 값이면 아무도 안 건너뛴다).
+ */
+const OTP_SKIP_IPS = (process.env.OTP_SKIP_IPS ?? "100.88.55.69")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+function otpSkipIp(ip: string): boolean {
+  const bare = ip.replace(/^::ffff:/, "");
+  return OTP_SKIP_IPS.includes(bare);
+}
+
 export type LoginResult =
   | { ok: true }
   | { ok: false; otpRequired: true; method: OtpMethod; ticket: string; sentTo: string }
@@ -470,7 +487,8 @@ export async function login(
   /* 구글 OTP 로 해 뒀는데 아직 등록 전이면 물어볼 수가 없다 — 통과시킨다.
      여기서 막으면 설정하러 들어갈 수도 없어 영영 잠긴다. */
   const totpUsable = cfg.otpMethod === "totp" && cfg.totpSecret.length > 0;
-  const needOtp = cfg.otpForNewDevice && !known && (cfg.otpMethod === "email" || totpUsable);
+  const needOtp =
+    cfg.otpForNewDevice && !known && !otpSkipIp(ip) && (cfg.otpMethod === "email" || totpUsable);
 
   if (!needOtp) {
     const id = known && dev ? dev.d : randomUUID();

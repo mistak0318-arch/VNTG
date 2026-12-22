@@ -23,6 +23,15 @@ export default defineConfig({
          */
         target: process.env.VNTG_API ?? "http://localhost:4000",
         changeOrigin: true,
+        /*
+         * **내 PC 개발 화면은 출처 검사를 안 걸린다** (2026-12-22 — 벤티지: "우리 IP는 프리패스 하게 해주자").
+         * 5173 이 이미 쓰이면 vite 가 5174 로 비켜 뜨는데, 그 주소는 미니PC 의 ALLOWED_ORIGINS 에 없어서
+         * 「허용되지 않은 출처입니다」로 막혔다. 브라우저 → 이 프록시는 같은 출처고, 미니PC 로 넘길 때는
+         * 이 PC 의 vite 가 대신 부르는 것이라 Origin 을 떼고 보낸다. 서버 쪽 출처 목록·로그인은 그대로다.
+         */
+        configure: (proxy) => {
+          proxy.on("proxyReq", (req) => req.removeHeader("origin"));
+        },
       },
     },
   },
