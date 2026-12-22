@@ -379,6 +379,24 @@ export interface AuthState {
   username: string;
 }
 
+/**
+ * **개발 화면 자동 로그인** (2026-12-22 — 벤티지: "로그인도 프리패스하게 해" → 고른 것: 「개발 화면만」).
+ *
+ * 벤티지 PC 의 개발 화면(vite)은 미니PC 4000 에 **테일스케일로 곧장** 붙는다 — 그래서 소켓 주소가
+ * 그 PC 의 테일스케일 주소다. 같은 PC 라도 보통 브라우저로 hts 주소에 들어가면 Cloudflare 를 지나
+ * 공인 주소로 보이므로 여기 안 걸리고, 지금처럼 비밀번호를 묻는다.
+ * ⚠️ 그 PC 에서 미니PC:4000 을 곧장 부르는 프로그램이면 무엇이든 통과한다 — 벤티지가 알고 고른 범위다.
+ * 주문은 따로 아이디·비밀번호를 다시 묻는다(`verifyCredentials`) — 그건 그대로.
+ * 끄려면 미니PC `.env` 에 `DEV_PASS_IPS=` (빈 값).
+ */
+const DEV_PASS_IPS = (process.env.DEV_PASS_IPS ?? "100.88.55.69")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+function devPassIp(ip: string): boolean {
+  return DEV_PASS_IPS.includes(ip.replace(/^::ffff:/, ""));
+}
+
 export async function authState(req: Request): Promise<AuthState> {
   const cfg = await load();
   const c = cookies(req);
@@ -386,7 +404,7 @@ export async function authState(req: Request): Promise<AuthState> {
   const dev = readToken<DevicePayload>(cfg.secret, c[DEVICE_COOKIE]);
   return {
     enabled: cfg.enabled,
-    authed: !cfg.enabled || (sess !== null && sess.e > Date.now()),
+    authed: !cfg.enabled || (sess !== null && sess.e > Date.now()) || devPassIp(peerIp(req)),
     knownDevice: dev !== null && cfg.devices.some((d) => d.id === dev.d),
     mailReady: isMailConfigured(),
     otpForNewDevice: cfg.otpForNewDevice,
@@ -412,6 +430,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const c = cookies(req);
   const sess = readToken<SessionPayload>(cfg.secret, c[SESSION_COOKIE]);
   if (sess && sess.e > Date.now()) return next();
+  if (devPassIp(peerIp(req))) return next();
 
   res.status(401).json({ error: "로그인이 필요합니다", needLogin: true });
 }
