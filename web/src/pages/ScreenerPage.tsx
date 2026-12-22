@@ -2079,6 +2079,7 @@ export function ScreenerPage({
             {tabsOpen ? "접기 ▴" : `더보기 ▾ ${foldCount}`}
           </button>
         )}
+        {current?.kind === "page" && (
         <button
           className={`filter-btn scr-an-btn${analysis ? " active" : ""}`}
           style={{ order: 996.5 }}
@@ -2087,6 +2088,7 @@ export function ScreenerPage({
         >
           🔎 분석모드
         </button>
+        )}
         {/* 뉴스·텔레 며칠 안 — 시세분석·현미경의 모든 표에 한 값 (2026-09-10) */}
         <span className="scr-pc-only" style={{ order: 997, display: "inline-flex" }}>
           <BuzzDaysButtons />
@@ -3048,6 +3050,15 @@ export function ScreenerPage({
 
                 </span>
               )}
+              {/* 분석모드는 표 머리 오른쪽 (2026-12-22 — 벤티지가 짚은 자리). 탭 줄에는 하위 화면 탭에서만 */}
+              <button
+                style={{ marginLeft: "auto" }}
+                className={`filter-btn scr-an-btn${analysis ? " active" : ""}`}
+                onClick={() => (analysis ? stopAnalysis() : startAnalysis())}
+                title="분석모드 — ↑↓ 로 종목을 옮기면 연동된 보드가 따라옵니다. Enter 상세 · Esc 끄기"
+              >
+                🔎 분석모드
+              </button>
             </h3>
             {(() => {
               if (sbOverview) {
