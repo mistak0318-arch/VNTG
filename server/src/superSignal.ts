@@ -396,6 +396,23 @@ export async function saveSuperConfig(input: Partial<SuperConfig>): Promise<Supe
 const EMPTY: Store = { entries: [], lastRunDate: null };
 
 /**
+ * **편입 문턱 — J레이더면 A(진입)와 B(대기)까지** (2026-12-22 — 벤티지: "슈퍼신호등 안들어오네 이유가 있는걸까"
+ * → 「A+B까지 담기」).
+ *
+ * 세대 7(12/21)부터 초록 = J레이더 A 인데, A 는 시장 전체에서 하루 0~2개다(12/22 실측: 대세 테마 안 28종목 중
+ * A 1 · B 1 · C 6). 거기에 3곳 교집합까지 걸면 편입이 사실상 0이 된다. 그래서 슈퍼신호등만 B(하나 모자람,
+ * 노랑 60~69)까지 받는다. C(관찰, 50~59)는 안 받는다. 이탈도 같은 문턱 — 이틀 연속 B 미만.
+ * 옛 엔진(세대 6)이 돌 때는 예전처럼 초록만.
+ */
+function isJSignal(checks: { key?: string }[]): boolean {
+  return checks.some((c) => typeof c.key === "string" && c.key.startsWith("j:"));
+}
+function superPass(x: { level: string; score: number }, jEngine: boolean): boolean {
+  if (x.level === "green") return true;
+  return jEngine && x.level === "yellow" && x.score >= 60;
+}
+
+/**
  * **읽은 원장을 파일이 그대로인 동안 다시 쓴다** (2026-11-16 — 벤티지: "느려지는 원인
  * 분석해서 개선").
  *
@@ -719,7 +736,8 @@ async function recordSuperDaily(client: KiwoomClient, store: Store): Promise<Sup
 
       // 이틀 연속 초록 미만 → 자동 이탈
       const n = daily.length;
-      if (n >= 2 && daily[n - 1].level !== "green" && daily[n - 2].level !== "green") {
+      const jNow = isJSignal(sig.checks);
+      if (n >= 2 && !superPass(daily[n - 1], jNow) && !superPass(daily[n - 2], jNow)) {
         e.active = false;
         (e.exits ??= []).push({
           date: today,
@@ -1132,7 +1150,7 @@ export async function runSuperSignal(client: KiwoomClient, force = false): Promi
     for (const x of inter) {
       try {
         const sig = await evaluateSignal(client, x.c.code);
-        if (sig.level === "green") {
+        if (superPass(sig, isJSignal(sig.checks))) {
           const prev = have.get(x.c.code);
           if (prev) {
             // 이미 추적 중 — 오늘 또 걸렸다는 사실이 정보다
