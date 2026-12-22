@@ -1,6 +1,7 @@
 import { getCreed, setCreed } from "../journalCreed.js";
 import { BOARD_CATS, BOARD_COLORS, boardDates, boardOf, draftBoard, saveBoard, validDate } from "../journalBoard.js";
 import { Router } from "express";
+import { freezeDay, shotSvg, validShotKey } from "../journalShots.js";
 import type { KiwoomClient } from "../kiwoomClient.js";
 import { trackTrades } from "../tradeTrack.js";
 import { diaryOfDay, ordersOfDay, summarize } from "../journalOrders.js";
@@ -96,7 +97,36 @@ export function createJournalRouter(client: KiwoomClient): Router {
   router.put("/", async (req, res, next) => {
     try {
       await saveEntry(client, req.body ?? {});
-      res.json({ entries: await listEntries(90), stats: await journalStats() });
+      const entries = await listEntries(90);
+      res.json({ entries, stats: await journalStats() });
+      /* 차트 박제는 답을 보낸 뒤에 — 키움 조회 때문에 「저장 중…」이 길어지면 안 된다 */
+      const saved = entries.find((e) => e.date === req.body?.date);
+      if (saved) void freezeDay(client, saved).catch(() => undefined);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** 그날 차트 한 장 (2026-12-23) — 얼린 일봉으로 그린 이미지. journalShots.ts 머리말 */
+  router.get("/shot/:date/:key", async (req, res, next) => {
+    try {
+      const key = req.params.key.toUpperCase();
+      if (!validDate(req.params.date) || !validShotKey(key)) {
+        res.status(400).json({ error: "날짜나 종목이 잘못됐습니다" });
+        return;
+      }
+      const svg = await shotSvg(client, await listEntries(2000), {
+        date: req.params.date,
+        key,
+        name: typeof req.query.name === "string" ? req.query.name.slice(0, 40) : undefined,
+        light: req.query.theme === "light",
+        narrow: req.query.w === "s",
+        after: req.query.after === "1",
+      });
+      res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=60");
+      res.send(svg);
     } catch (err) {
       next(err);
     }

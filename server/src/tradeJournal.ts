@@ -12,6 +12,7 @@ import { futuresFlow, type FuturesFlowDay } from "./naverFuturesFlow.js";
 import { ordersOfDay, type JournalOrder } from "./journalOrders.js";
 /* 옛 기록을 메우는 데 쓴다 — 그날 종가 (2026-11-26) */
 import { loadBars } from "./dailyCloses.js";
+import { indexDetail } from "./indexDetail.js";
 /* 그날 지수·수급·해외·금리 — 대시보드가 이미 받아 둔 섹션 캐시를 그대로 박제한다 (2026-11-25) */
 import { getSection, type IndexCard, type MarketFlow } from "./marketOverview.js";
 import type { GlobalQuote } from "./globalMarket.js";
@@ -159,6 +160,8 @@ export const MOOD_TAGS = [
 
 /** 자동으로 채워 넣는 그날의 맥락 — 손으로 적게 하면 안 적는다 */
 export interface DayContext {
+  /** 지수가 그날 것인지 확인했다 (2026-12-23, `healContexts`) */
+  dayChecked?: boolean;
   /** 시장 신호등 */
   marketLevel: string;
   marketScore: number;
@@ -1237,6 +1240,7 @@ async function gradePicks(client: KiwoomClient): Promise<boolean> {
 /** 화면이 부르는 목록 — 열 때마다 밀린 예측을 채점하고 준다 */
 export async function listEntriesGraded(client: KiwoomClient, limit = 90): Promise<JournalEntry[]> {
   await gradePicks(client).catch(() => false);
+  await healContexts(client).catch((e) => console.warn("[일지] 시장 바로잡기 실패:", e instanceof Error ? e.message : e));
   return listEntries(limit);
 }
 
@@ -1251,6 +1255,116 @@ function kstDate(d = new Date()): string {
  * 무엇보다 **손으로 적으면 기억으로 적게 된다** — 그러면 복기의 근거가 흔들린다.
  */
 export async function captureContext(client: KiwoomClient, date: string): Promise<DayContext | null> {
+  if (date >= kstDate()) return liveContext(client);
+  /*
+   * ⚠️ **지난 날짜를 나중에 적으면 「지금 시장」이 그날 것으로 박혔다** (2026-12-23 발견).
+   * 12/21 노트를 12/23 새벽에 처음 저장했더니 [지수 현황]에 12/22 의 -2.21% 가 들어갔다
+   * (12/21 은 +2.72%). 지난 날은 **그날 봉과 그날 수급 창고**에서 꺼내고, 그날 것을 모르는 칸은 비운다.
+   */
+  const past = await pastDay(client, date);
+  if (!past) return null;
+  if (past.isLatest) {
+    /* 아직 다음 장이 안 열렸다 — 지금 값이 곧 그날 값이다. 등락률만 봉으로(장 전에는 0 으로 온다) */
+    const live = await liveContext(client);
+    const indices = (live.indices ?? past.indices).map((i) => {
+      const p = past.indices.find((x) => x.name === i.name);
+      return p ? { ...i, close: p.close, rate: p.rate } : i;
+    });
+    return { ...live, indices };
+  }
+  const fut = (await futuresFlow(400).catch(() => [] as FuturesFlowDay[])).find((f) => f.date === past.date);
+  return {
+    dayChecked: true,
+    marketLevel: "unknown",
+    marketScore: 0,
+    marketSummary: "지난 날짜 — 그날 지수와 수급만 남겼습니다",
+    breadth: null,
+    trend: null,
+    futures: fut ? { foreign: fut.foreign, institution: fut.institution, individual: fut.individual } : null,
+    topThemes: [],
+    bottomThemes: [],
+    indices: past.indices,
+    ...(past.investor ? { investor: past.investor } : {}),
+  };
+}
+
+/** 그날(휴일이면 바로 앞 거래일)의 지수 둘과 투자자 수급. 상승·하락 종목 수는 봉에 없어 0 으로 둔다 */
+async function pastDay(client: KiwoomClient, date: string) {
+  const [ks, kq] = await Promise.all([indexDetail(client, "001"), indexDetail(client, "101")]);
+  const d8 = date.replaceAll("-", "");
+  const pick = (d: typeof ks) => {
+    const at = d.candles.filter((c) => c.dt <= d8).length - 1;
+    const c = d.candles[at];
+    const p = d.candles[at - 1];
+    return c && p ? { dt: c.dt, name: d.name, close: rd(c.close) ?? 0, rate: rd((c.close / p.close - 1) * 100) ?? 0 } : null;
+  };
+  const a = pick(ks);
+  const b = pick(kq);
+  if (!a || !b) return null;
+  const day = `${a.dt.slice(0, 4)}-${a.dt.slice(4, 6)}-${a.dt.slice(6)}`;
+  const flow = (d: typeof ks) => {
+    const f = d.flows.find((x) => x.date === day);
+    return f ? { foreign: Math.round(f.foreign), institution: Math.round(f.institution), individual: Math.round(f.individual) } : null;
+  };
+  const fa = flow(ks);
+  const fb = flow(kq);
+  return {
+    date: day,
+    isLatest: ks.candles[ks.candles.length - 1].dt === a.dt,
+    /** 그 뒤 거래일들의 코스피 종가 — 「다음 날 값이 박혔나」를 가르는 데 쓴다 */
+    later: ks.candles.filter((c) => c.dt > a.dt).map((c) => rd(c.close) ?? 0),
+    indices: [a, b].map(({ name, close, rate }) => ({ name, close, rate, up: 0, flat: 0, down: 0 })),
+    investor: fa && fb ? { kospi: fa, kosdaq: fb } : null,
+  };
+}
+
+/**
+ * **이미 잘못 박힌 날을 바로잡는다** (2026-12-23) — 한 번 본 날은 `dayChecked` 로 다시 안 본다.
+ * 박힌 코스피가 **뒷날 종가와 똑같으면** 남의 날이므로 통째로 그날 것으로 바꾸고, 등락률만
+ * 0 으로 온 날(장 전 저장)은 지수 숫자만 고친다. 장중에 저장한 값은 그대로 둔다 — 그건 그때 본 값이 맞다.
+ */
+let healAt = 0;
+async function healContexts(client: KiwoomClient): Promise<void> {
+  /* 어제 노트는 다음 장이 열려야 판정된다 — 그때까지 열 때마다 조회하지 않게 10분에 한 번만 */
+  if (Date.now() - healAt < 600_000) return;
+  healAt = Date.now();
+  const today = kstDate();
+  const todo = (await readAll()).filter((r) => r.date < today && r.context?.indices?.length && !r.context.dayChecked);
+  if (todo.length === 0) return;
+  const fixed = new Map<string, DayContext>();
+  for (const r of todo.slice(0, 5)) {
+    const past = await pastDay(client, r.date);
+    if (!past || past.isLatest || !r.context?.indices) continue;
+    const saved = r.context.indices[0];
+    const own = past.indices[0];
+    let ctx: DayContext = r.context;
+    if (saved.close !== own.close && past.later.includes(saved.close)) {
+      const c = await captureContext(client, r.date);
+      if (!c) continue;
+      ctx = c;
+    } else if (saved.rate === 0 && own.rate !== 0) {
+      ctx = {
+        ...ctx,
+        indices: r.context.indices.map((i) => {
+          const p = past.indices.find((x) => x.name === i.name);
+          return p ? { ...i, close: p.close, rate: p.rate } : i;
+        }),
+      };
+    }
+    fixed.set(r.date, { ...ctx, dayChecked: true });
+  }
+  if (fixed.size === 0) return;
+  /* 조회하는 사이 저장이 끼어들 수 있다 — 쓰기 직전에 다시 읽어 시장 칸만 바꾼다 */
+  const rows = await readAll();
+  for (const r of rows) {
+    const c = fixed.get(r.date);
+    if (c) r.context = c;
+  }
+  await writeAll(rows);
+}
+
+/** 지금 시장 — 오늘 노트에 박히는 값 */
+async function liveContext(client: KiwoomClient): Promise<DayContext> {
   const [market, themes, futDays, idxSec, flowSec, globSec, usSec] = await Promise.all([
     evaluateMarket(client).catch(() => null),
     listThemes().catch(() => []),
@@ -1464,8 +1578,8 @@ export async function saveEntry(
      */
     stance: input.stance ?? prev?.stance ?? null,
     watchReasons: (input.watchReasons ?? prev?.watchReasons ?? []).slice(0, 12),
-    what: (input.what ?? prev?.what ?? "").slice(0, 1000),
-    why: (input.why ?? prev?.why ?? "").slice(0, 1000),
+    what: (input.what ?? prev?.what ?? "").slice(0, 4000),
+    why: (input.why ?? prev?.why ?? "").slice(0, 4000),
     followedRules: input.followedRules ?? prev?.followedRules ?? null,
     brokenRule: (input.brokenRule ?? prev?.brokenRule ?? "").slice(0, 300),
     trades: await withSignals(client, input.trades ?? prev?.trades ?? [], prev?.trades ?? []),
@@ -1473,8 +1587,18 @@ export async function saveEntry(
     orders: await ordersOfDay(date).catch(() => prev?.orders ?? []),
     mistakes: input.mistakes ?? prev?.mistakes ?? [],
     mood: input.mood ?? prev?.mood ?? "",
-    lesson: (input.lesson ?? prev?.lesson ?? "").slice(0, 500),
-    tomorrow: (input.tomorrow ?? prev?.tomorrow ?? "").slice(0, 500),
+    lesson: (input.lesson ?? prev?.lesson ?? "").slice(0, 4000),
+    tomorrow: (input.tomorrow ?? prev?.tomorrow ?? "").slice(0, 4000),
+    /*
+     * ⚠️ 2026-12-23 — **또 여기 빠져 있었다** (08-25 의 관망과 똑같은 실수). 11/25 에 칸을 만들면서
+     * 저장 조립에 안 넣어, 적은 섹터·종목·고찰과 시스 복기가 한 달 가까이 **소리 없이 버려졌다.**
+     * 칸을 새로 만들면 이 목록에 넣었는지부터 본다.
+     */
+    prevReview: (input.prevReview ?? prev?.prevReview ?? "").slice(0, 4000),
+    watchSector: (input.watchSector ?? prev?.watchSector ?? "").slice(0, 4000),
+    watchStocks: (input.watchStocks ?? prev?.watchStocks ?? "").slice(0, 4000),
+    aiReview: (input.aiReview ?? prev?.aiReview ?? "").slice(0, 20000),
+    aiReviewAt: input.aiReviewAt ?? prev?.aiReviewAt,
     picks: await withPickPrices(client, input.picks ?? prev?.picks ?? [], prev?.picks ?? [], context),
     context,
   };

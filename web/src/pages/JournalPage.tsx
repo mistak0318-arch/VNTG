@@ -22,6 +22,8 @@ import { RefreshBar } from "../components/RefreshBar";
 import { TradeTrackPanel } from "../components/TradeTrackPanel";
 import { IndexIntraday } from "../components/IndexIntraday";
 import { useListKeys } from "../useListKeys";
+import { ShotRow } from "../components/JournalShots";
+import { indexShots, JournalReview, tradeShots } from "../components/JournalReview";
 
 /**
  * 복기 노트.
@@ -31,8 +33,9 @@ import { useListKeys } from "../useListKeys";
  * 그날 시장·테마·거래는 자동으로 채운다 — 손으로 적게 하면 안 적고,
  * 적더라도 기억으로 적게 되어 복기의 근거가 흔들린다.
  *
- * 화면 순서가 곧 복기 순서다.
- *   오늘 적기 → 쌓인 나(트래킹) → 지난 기록
+ * **세 화면으로 나눴다** (2026-12-23 — 벤티지: "쓰기도 좋고 복기하기도 좋게"). 한 줄로
+ * 끝없이 내려가던 것을 하는 일로 갈랐다.
+ *   적기(왼쪽에 시장, 오른쪽에 글) · 돌려보기(차트 박제 + 앨범) · 쌓인 나(통계)
  */
 
 function today(): string {
@@ -57,6 +60,27 @@ function ymdOf(d: Date): string {
 function monthOf(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
+
+type JournalView = "write" | "read" | "me";
+const VIEWS: [JournalView, string][] = [
+  ["write", "적기"],
+  ["read", "돌려보기"],
+  ["me", "쌓인 나"],
+];
+
+/** 적는 순서 — 위 줄에서 눌러 건너뛰고, 적은 단계에는 점이 켜진다 */
+const STEPS = [
+  { id: "see", label: "본 것" },
+  { id: "trade", label: "매매" },
+  { id: "judge", label: "판단" },
+  { id: "next", label: "내일" },
+  { id: "review", label: "복기" },
+] as const;
+const Step = ({ id }: { id: (typeof STEPS)[number]["id"] }) => (
+  <h4 className="jn-step" id={`jn-step-${id}`}>
+    {STEPS.find((x) => x.id === id)?.label}
+  </h4>
+);
 
 /** 앞 빈칸 + 그 달의 날짜들 */
 function buildCalGrid(cursor: Date): (Date | null)[] {
@@ -495,6 +519,103 @@ function buildReviewPrompt(
   return L.join("\n");
 }
 
+/** 그날 [지수 현황] 카드 — 적기와 돌려보기가 같이 쓴다 */
+function MarketCards({ ctx, live }: { ctx: DayContext | null; live: boolean }) {
+  if (!ctx || !(ctx.indices || ctx.investor || ctx.usRates)) return null;
+  return (
+    <div className="jn-mkt">
+      <div className="jn-mkt-h">
+        [지수 현황]{" "}
+        <em className="pt-n">{live ? "지금 값 — 저장하면 이대로 박제됩니다" : "저장할 때 박제된 값"}</em>
+      </div>
+
+      {/*
+        **카드로 묶는다** (2026-11-26 — 벤티지: "이거 카드형식으로 보여줘야 눈에 확
+        들어올듯"). 넓은 화면에서 이름과 값이 **화면 양 끝으로 벌어져** 눈이 가로로
+        한참을 달려야 했다. 카드는 이름·값·단서가 **한 뼘 안에** 모인다.
+      */}
+      {ctx.indices && ctx.indices.length > 0 && (
+        <div className="jn-cards">
+          {ctx.indices.map((i) => (
+            <div className="jn-card" key={i.name}>
+              <em>{i.name}</em>
+              <b className="num">{i.close.toLocaleString("ko-KR")}</b>
+              <span className={`num ${i.rate > 0 ? "positive" : i.rate < 0 ? "negative" : ""}`}>{pct(i.rate)}</span>
+              {i.up + i.down > 0 && <small className="pt-n">▲{i.up} ▼{i.down}</small>}
+            </div>
+          ))}
+          {ctx.futuresQuote && (
+            <div className="jn-card">
+              <em>선물</em>
+              <b className="num">{ctx.futuresQuote.price?.toLocaleString("ko-KR") ?? "-"}</b>
+              <span className={`num ${(ctx.futuresQuote.rate ?? 0) > 0 ? "positive" : (ctx.futuresQuote.rate ?? 0) < 0 ? "negative" : ""}`}>
+                {ctx.futuresQuote.rate === null ? "-" : pct(ctx.futuresQuote.rate)}
+              </span>
+              <small className="pt-n">
+                베이시스 {ctx.futuresQuote.basis === null ? "-" : ctx.futuresQuote.basis.toFixed(2)}
+              </small>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/*
+        수급은 **투자자별 카드**다. 표로 두면 「코스피 외국인」을 찾으려고 가로세로를
+        둘 다 훑어야 하는데, 카드면 **「외국인이 뭘 했나」가 한 장**에 모인다.
+      */}
+      {(ctx.investor || ctx.futures) && (
+        <div className="jn-cards">
+          {([
+            { k: "외국인", v: (x: { foreign: number; institution: number; individual: number }) => x.foreign },
+            { k: "기관", v: (x: { foreign: number; institution: number; individual: number }) => x.institution },
+            { k: "개인", v: (x: { foreign: number; institution: number; individual: number }) => x.individual },
+          ] as const).map((col) => (
+            <div className="jn-card jn-card-flow" key={col.k}>
+              <em>{col.k} <i className="pt-n">억</i></em>
+              {ctx.investor && (
+                <>
+                  <span className="jn-fl">
+                    <i>코스피</i>
+                    <b className={`num ${col.v(ctx.investor.kospi) > 0 ? "positive" : col.v(ctx.investor.kospi) < 0 ? "negative" : ""}`}>
+                      {col.v(ctx.investor.kospi).toLocaleString("ko-KR")}
+                    </b>
+                  </span>
+                  <span className="jn-fl">
+                    <i>코스닥</i>
+                    <b className={`num ${col.v(ctx.investor.kosdaq) > 0 ? "positive" : col.v(ctx.investor.kosdaq) < 0 ? "negative" : ""}`}>
+                      {col.v(ctx.investor.kosdaq).toLocaleString("ko-KR")}
+                    </b>
+                  </span>
+                </>
+              )}
+              {ctx.futures && (
+                <span className="jn-fl">
+                  <i>선물</i>
+                  <b className={`num ${col.v(ctx.futures) > 0 ? "positive" : col.v(ctx.futures) < 0 ? "negative" : ""}`}>
+                    {col.v(ctx.futures).toLocaleString("ko-KR")}
+                  </b>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="jn-mkt-foot pt-n">
+        {ctx.usRates && <span>미국 10년 {ctx.usRates.y10 ?? "-"} · 30년 {ctx.usRates.y30 ?? "-"}</span>}
+        {ctx.overseas && (
+          <span>
+            나스닥100선물 {ctx.overseas.nasdaqFut?.toLocaleString("ko-KR") ?? "-"}
+            {ctx.overseas.nasdaqFutRate !== null && ctx.overseas.nasdaqFutRate !== undefined ? ` (${pct(ctx.overseas.nasdaqFutRate)})` : ""}
+            {ctx.overseas.vkospi !== null && ctx.overseas.vkospi !== undefined ? ` · VKOSPI ${ctx.overseas.vkospi}` : ""}
+          </span>
+        )}
+        {ctx.investor?.asOf && <span>수급 {ctx.investor.asOf} 기준</span>}
+      </div>
+    </div>
+  );
+}
+
 export function JournalPage({
   onSelectStock,
 }: {
@@ -506,6 +627,18 @@ export function JournalPage({
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [date, setDate] = useState(today());
+  const [view, setView] = useState<JournalView>("write");
+  /* 단계 줄은 위에 붙어 있는 띠(메뉴 탭·폰 머리줄) 바로 아래에 멈춰야 한다 — 높이가 기기마다 달라 잰다 */
+  useEffect(() => {
+    const read = () => {
+      const bar = document.querySelector<HTMLElement>(".tabscroll");
+      const top = bar && bar.offsetHeight > 0 ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight : 0;
+      document.documentElement.style.setProperty("--jn-top", `${Math.round(top)}px`);
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [view, loading]);
 
   /*
    * **전일 매매복기** (2026-11-25 — 벤티지 2023 목차의 「전일 매매복기」).
@@ -735,7 +868,11 @@ export function JournalPage({
         (f.mood ?? "").trim() ||
         (f.lesson ?? "").trim() ||
         (f.tomorrow ?? "").trim() ||
-        (f.brokenRule ?? "").trim(),
+        (f.brokenRule ?? "").trim() ||
+        (f.watchSector ?? "").trim() ||
+        (f.watchStocks ?? "").trim() ||
+        (f.prevReview ?? "").trim() ||
+        (f.picks ?? []).length > 0,
     );
   const dirty = snap(form) !== savedSnap.current;
 
@@ -971,13 +1108,52 @@ export function JournalPage({
   const ctx = savedCtx ?? liveCtx;
   const ctxLive = !savedCtx && !!liveCtx;
   const calGrid = buildCalGrid(calCursor);
+  const has = (...t: (string | undefined)[]) => t.some((x) => x?.trim());
+  const filled: Record<(typeof STEPS)[number]["id"], boolean> = {
+    see: !!form.stance || has(form.watchSector, form.watchStocks),
+    trade: (form.trades ?? []).length > 0 || has(form.what),
+    judge: has(form.why, form.mood) || form.followedRules != null || (form.mistakes ?? []).length > 0,
+    next: has(form.lesson, form.tomorrow) || (form.picks ?? []).length > 0,
+    review: has(form.prevReview, form.aiReview),
+  };
+  /** 화면을 옮길 때 — 돌려보기는 저장본을 읽으므로, 적던 것이 있으면 먼저 저장한다 */
+  async function openView(next: JournalView) {
+    if (next === "read") {
+      if (dirty && meaningful(form) && !(await save())) return;
+      /* 오늘 아직 안 적었으면 빈 장 대신 마지막 기록부터 편다 */
+      if (!written.has(date) && !meaningful(form) && data?.entries[0]) await switchDate(data.entries[0].date);
+    }
+    setView(next);
+  }
 
   return (
     <div>
       <RefreshBar onRefresh={load} loading={loading} />
       {error && <div className="error-banner">{error}</div>}
 
+      <div className="jn-modes" role="tablist">
+        {VIEWS.map(([k, t]) => (
+          <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => void openView(k)}>
+            {t}
+          </button>
+        ))}
+        {view !== "write" && dirty && <span className="jn-dirty">● 저장 안 된 편집이 있습니다</span>}
+      </div>
+
+      {view === "read" && (
+        <JournalReview
+          data={data}
+          date={date}
+          sells={sells}
+          market={<MarketCards ctx={savedCtx} live={false} />}
+          onDate={(d) => void switchDate(d)}
+          onEdit={() => setView("write")}
+        />
+      )}
+
       {/* ── 오늘 적기 ── */}
+      {view === "write" && (
+        <>
       {/*
         칸마다 붙은 한 줄 설명은 **처음 한 번만** 쓸모가 있다. 기본은 접음 —
         지우지 않고 CSS 한 줄로 감춘다(`jn-nohint`). 기억은 기기별이다.
@@ -1062,6 +1238,11 @@ export function JournalPage({
           {dirty && !saving && <span className="jn-dirty">● 편집 중</span>}
         </div>
 
+        {/* 맨 위는 그날의 코스피·코스닥 일봉 6개월 (2026-12-23) */}
+        <ShotRow shots={indexShots(date, entry?.updatedAt)} />
+
+        <div className="jn-wr">
+        <div className="jn-wr-l">
         <div className="jn-cal">
           {WEEKDAYS.map((w, i) => (
             <div className={`cal-wd${i === 0 ? " sun" : i === 6 ? " sat" : ""}`} key={w}>
@@ -1125,99 +1306,23 @@ export function JournalPage({
           ⚠️ 현물 수급(억원)과 선물 수급(계약)을 **다른 줄**로 둔다. 업노트 표에서도
           칸이 갈려 있었다 — 한 줄에 섞으면 「외국인이 샀다」가 어느 쪽인지 사라진다.
         */}
-        {ctx && (ctx.indices || ctx.investor || ctx.usRates) && (
-          <div className="jn-mkt">
-            <div className="jn-mkt-h">
-              [지수 현황]{" "}
-              <em className="pt-n">{ctxLive ? "지금 값 — 저장하면 이대로 박제됩니다" : "저장할 때 박제된 값"}</em>
-            </div>
+        <MarketCards ctx={ctx} live={ctxLive} />
+        </div>
 
-            {/*
-              **카드로 묶는다** (2026-11-26 — 벤티지: "이거 카드형식으로 보여줘야 눈에 확
-              들어올듯"). 넓은 화면에서 이름과 값이 **화면 양 끝으로 벌어져** 눈이 가로로
-              한참을 달려야 했다. 카드는 이름·값·단서가 **한 뼘 안에** 모인다.
-            */}
-            {ctx.indices && ctx.indices.length > 0 && (
-              <div className="jn-cards">
-                {ctx.indices.map((i) => (
-                  <div className="jn-card" key={i.name}>
-                    <em>{i.name}</em>
-                    <b className="num">{i.close.toLocaleString("ko-KR")}</b>
-                    <span className={`num ${i.rate > 0 ? "positive" : i.rate < 0 ? "negative" : ""}`}>{pct(i.rate)}</span>
-                    <small className="pt-n">▲{i.up} ▼{i.down}</small>
-                  </div>
-                ))}
-                {ctx.futuresQuote && (
-                  <div className="jn-card">
-                    <em>선물</em>
-                    <b className="num">{ctx.futuresQuote.price?.toLocaleString("ko-KR") ?? "-"}</b>
-                    <span className={`num ${(ctx.futuresQuote.rate ?? 0) > 0 ? "positive" : (ctx.futuresQuote.rate ?? 0) < 0 ? "negative" : ""}`}>
-                      {ctx.futuresQuote.rate === null ? "-" : pct(ctx.futuresQuote.rate)}
-                    </span>
-                    <small className="pt-n">
-                      베이시스 {ctx.futuresQuote.basis === null ? "-" : ctx.futuresQuote.basis.toFixed(2)}
-                    </small>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/*
-              수급은 **투자자별 카드**다. 표로 두면 「코스피 외국인」을 찾으려고 가로세로를
-              둘 다 훑어야 하는데, 카드면 **「외국인이 뭘 했나」가 한 장**에 모인다.
-            */}
-            {(ctx.investor || ctx.futures) && (
-              <div className="jn-cards">
-                {([
-                  { k: "외국인", v: (x: { foreign: number; institution: number; individual: number }) => x.foreign },
-                  { k: "기관", v: (x: { foreign: number; institution: number; individual: number }) => x.institution },
-                  { k: "개인", v: (x: { foreign: number; institution: number; individual: number }) => x.individual },
-                ] as const).map((col) => (
-                  <div className="jn-card jn-card-flow" key={col.k}>
-                    <em>{col.k} <i className="pt-n">억</i></em>
-                    {ctx.investor && (
-                      <>
-                        <span className="jn-fl">
-                          <i>코스피</i>
-                          <b className={`num ${col.v(ctx.investor.kospi) > 0 ? "positive" : col.v(ctx.investor.kospi) < 0 ? "negative" : ""}`}>
-                            {col.v(ctx.investor.kospi).toLocaleString("ko-KR")}
-                          </b>
-                        </span>
-                        <span className="jn-fl">
-                          <i>코스닥</i>
-                          <b className={`num ${col.v(ctx.investor.kosdaq) > 0 ? "positive" : col.v(ctx.investor.kosdaq) < 0 ? "negative" : ""}`}>
-                            {col.v(ctx.investor.kosdaq).toLocaleString("ko-KR")}
-                          </b>
-                        </span>
-                      </>
-                    )}
-                    {ctx.futures && (
-                      <span className="jn-fl">
-                        <i>선물</i>
-                        <b className={`num ${col.v(ctx.futures) > 0 ? "positive" : col.v(ctx.futures) < 0 ? "negative" : ""}`}>
-                          {col.v(ctx.futures).toLocaleString("ko-KR")}
-                        </b>
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="jn-mkt-foot pt-n">
-              {ctx.usRates && <span>미국 10년 {ctx.usRates.y10 ?? "-"} · 30년 {ctx.usRates.y30 ?? "-"}</span>}
-              {ctx.overseas && (
-                <span>
-                  나스닥100선물 {ctx.overseas.nasdaqFut?.toLocaleString("ko-KR") ?? "-"}
-                  {ctx.overseas.nasdaqFutRate !== null && ctx.overseas.nasdaqFutRate !== undefined ? ` (${pct(ctx.overseas.nasdaqFutRate)})` : ""}
-                  {ctx.overseas.vkospi !== null && ctx.overseas.vkospi !== undefined ? ` · VKOSPI ${ctx.overseas.vkospi}` : ""}
-                </span>
-              )}
-              {ctx.investor?.asOf && <span>수급 {ctx.investor.asOf} 기준</span>}
-            </div>
-          </div>
-        )}
-
+        <div className="jn-wr-r">
+        <nav className="jn-steps" aria-label="적는 순서">
+          {STEPS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              className={filled[x.id] ? "on" : ""}
+              onClick={() => document.getElementById(`jn-step-${x.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
+            >
+              {x.label}
+            </button>
+          ))}
+        </nav>
+        <Step id="see" />
         {/*
           당일 매매현황 — **직접 적는다.**
           처음엔 모의투자에서 끌어왔는데 그건 시나리오를 짜 보는 자리고, 실제 매매는
@@ -1314,6 +1419,7 @@ export function JournalPage({
           />
         </label>
 
+        <Step id="trade" />
         <div className="jn-field">
           <span className="jn-label">
             오늘의 매매{" "}
@@ -1626,6 +1732,9 @@ export function JournalPage({
         </div>
 
 
+        {/* 매매한 종목의 일봉 — 고르는 순간 뜨고, 저장하면 그날 모습으로 굳는다 (2026-12-23) */}
+        <ShotRow shots={tradeShots({ date, trades: form.trades, updatedAt: entry?.updatedAt })} />
+
         <label className="jn-field">
           <span className="jn-label">오늘 무엇을 했나</span>
           <AutoText
@@ -1637,6 +1746,7 @@ export function JournalPage({
           />
         </label>
 
+        <Step id="judge" />
         <label className="jn-field">
           <span className="jn-label">왜 그렇게 판단했나</span>
           <AutoText
@@ -1720,6 +1830,7 @@ export function JournalPage({
           뒷부분이 칸 밖으로 밀려 안 보였다. 여기가 이 노트의 결론인데 정작 다시 읽을
           수가 없었던 셈이다.
         */}
+        <Step id="next" />
         <label className="jn-field">
           <span className="jn-label">
             오늘 배운 것 <em className="jn-hint">이게 다음 달의 나를 바꿉니다</em>
@@ -1841,6 +1952,7 @@ export function JournalPage({
           **시스에게 복기 받기** — 업노트의 `[일일복기 프롬프트]` 를 버튼으로.
           보낼 거리가 있어야 뜻이 있으므로, 오늘 적은 게 아무것도 없으면 누르지 못하게 한다.
         */}
+        <Step id="review" />
         <div className="jn-field">
           <span className="jn-label">
             시스 복기 <em className="jn-hint">오늘 적은 것 + 박제된 시장을 그대로 넘긴다</em>
@@ -1994,7 +2106,10 @@ export function JournalPage({
           </div>
         )}
 
-        {/* 저장은 **맨 아래** (2026-08-27) — 다 적고 나서 손이 가는 자리가 여기다 */}
+        </div>
+        </div>
+
+        {/* 저장은 **맨 아래** (2026-08-27). 화면이 길어 아래에 늘 붙여 둔다 (2026-12-23) */}
         <div className="jn-save-bar">
           <div className="jn-save-state">
             {dirty && !saving && <span className="jn-dirty">● 저장 안 된 편집이 있습니다</span>}
@@ -2008,8 +2123,12 @@ export function JournalPage({
 
       {/* ── 시황보드 (2026-12-17) — 위 달력이 고른 날의 시장. 긍정·부정을 포스트잇으로 ── */}
       <JournalMarketBoard date={date} />
+        </>
+      )}
 
       {/* ── 쌓인 나 ── */}
+      {view === "me" && (
+        <>
       {/*
         예측 복기 (2026-08-27) — **내 판단이 맞는가.**
         매매 성적은 크기·타이밍이 섞여 판단력만 못 잰다. 예측은 그것만 잰다.
@@ -2519,27 +2638,8 @@ export function JournalPage({
       */}
       <TradeTrackPanel onSelectStock={onSelectStock} />
 
-      {/* ── 지난 기록 ── */}
-      {data.entries.length > 0 && (
-        <>
-          <h3 className="section-heading">지난 기록 {data.entries.length}일</h3>
-          <div className="filter-row">
-            {data.entries.slice(0, 30).map((e) => (
-              <button
-                key={e.date}
-                className={`filter-btn ${date === e.date ? "active" : ""}`}
-                onClick={() => setDate(e.date)}
-                title={e.lesson || e.what}
-              >
-                {e.date.slice(5)}
-                {e.followedRules === false && " ⚠"}
-              </button>
-            ))}
-          </div>
         </>
       )}
     </div>
   );
 }
-
-

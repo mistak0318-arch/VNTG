@@ -25894,3 +25894,77 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 관심종목 보기 고르기 — 시세표 | 판정표 */
 .my-view-row { align-items: center; }
 @media (max-width: 760px) { .scr-an-btn, .scr-an-bar { display: none !important; } }
+
+/* ══ 매매일지 세 화면 — 적기 · 돌려보기 · 쌓인 나 (2026-12-23) ══ */
+.jn-modes { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.jn-modes button {
+  background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: 9px 16px; color: var(--muted); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+}
+.jn-modes button.on { color: var(--text); border-bottom-color: var(--blue); }
+
+/* 차트 이미지 — 자리를 먼저 잡아 두어 그림이 늦게 와도 아래가 안 밀린다 */
+.jn-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px; margin-bottom: 12px; }
+.jn-shot {
+  display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 720 / 400; min-width: 0;
+  padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); cursor: zoom-in;
+}
+.jn-shot.s { aspect-ratio: 440 / 400; }
+.jn-shot img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* 적기 — 넓으면 왼쪽에 시장을 세워 두고 오른쪽에 쓴다 */
+.jn-wr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.jn-wr-l, .jn-wr-r { min-width: 0; }
+@media (min-width: 1100px) {
+  .jn-wr { grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); align-items: start; }
+}
+.jn-steps {
+  position: sticky; top: var(--jn-top, 0px); z-index: 5; display: flex; gap: 4px; padding: 6px 0; margin-bottom: 4px;
+  background: var(--panel); overflow-x: auto;
+}
+.jn-steps button {
+  flex: 1 0 auto; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel-2);
+  color: var(--muted); font: inherit; font-size: calc(0.8rem + 0.06rem * var(--fs-lift)); cursor: pointer;
+}
+.jn-steps button.on { color: var(--text); font-weight: 700; }
+.jn-steps button.on::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--green); vertical-align: 2px; }
+.jn-step { margin: 14px 0 6px; font-size: 1rem; scroll-margin-top: calc(var(--jn-top, 0px) + 56px); }
+.jn-steps + .jn-step { margin-top: 4px; }
+.jn-editor .jn-save-bar { position: sticky; bottom: 0; z-index: 6; margin: 14px -14px -12px; padding: 10px 14px; background: var(--panel); border-radius: 0 0 8px 8px; }
+/* 오른쪽 아래에 떠 있는 시스 단추를 비켜 앉는다 */
+.jn-editor .jn-save-bar { padding-right: 130px; }
+
+/* 돌려보기 */
+.jn-rv { max-width: var(--read-max, 1120px); scroll-margin-top: calc(var(--jn-top, 0px) + 12px); }
+.jn-rv-day { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; background: var(--panel); }
+.jn-rv-h, .jn-view-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.jn-rv-date { font-size: 1.1rem; }
+.jn-view-sp { flex: 1; }
+.jn-rv-b { padding: 2px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); font-size: calc(0.75rem + 0.08rem * var(--fs-lift)); }
+.jn-rv-b.ok { color: var(--green); }
+.jn-rv-b.bad { color: #f5a742; border-color: currentColor; }
+.jn-rv-c { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.jn-rv-trades { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 12px; margin: 4px 0 12px; align-items: start; }
+.jn-rv-t { display: grid; gap: 8px; min-width: 0; }
+.jn-rv-tl { padding: 8px 10px; border-radius: 7px; background: var(--panel-2); line-height: 1.55; }
+.jn-rv-tl p, .jn-rv-x p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.jn-rv-texts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; align-items: start; }
+.jn-rv-x { padding: 9px 12px; margin-bottom: 8px; border-radius: 7px; background: var(--panel-2); }
+.jn-rv-texts .jn-rv-x { margin-bottom: 0; }
+.jn-rv-texts + .jn-rv-x { margin-top: 8px; }
+.jn-rv-x > em { font-style: normal; font-weight: 700; color: var(--muted); font-size: calc(0.78rem + 0.068rem * var(--fs-lift)); }
+.jn-rv-x.strong { border: 1px solid var(--green); }
+.jn-rv-ah { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.jn-rv-ah .section-heading { margin: 0 8px 0 0; }
+.jn-album { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.jn-al { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.jn-al.on { border-color: var(--blue); }
+.jn-al-h { display: flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.jn-al-i { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: calc(0.75rem + 0.08rem * var(--fs-lift)); color: var(--muted); }
+.jn-al-t { margin: 0; line-height: 1.5; font-size: calc(0.8rem + 0.06rem * var(--fs-lift)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* 크게 보기 */
+.jn-view { position: fixed; inset: 0; z-index: 4600; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0, 0, 0, 0.72); }
+.jn-view-in { width: min(1180px, 100%); max-height: 100%; overflow: auto; padding: 12px; border-radius: 10px; background: var(--panel); color: var(--text); }
+.jn-view-in img { display: block; width: 100%; max-height: calc(100vh - 150px); object-fit: contain; }
+.jn-view-f { display: flex; justify-content: space-between; margin-top: 10px; }
