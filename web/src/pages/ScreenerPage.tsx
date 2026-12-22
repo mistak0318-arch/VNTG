@@ -2951,6 +2951,15 @@ export function ScreenerPage({
         {data && (
           <>
             <h3 className="section-heading">
+              {/* 분석모드는 표 제목 맨 앞 (2026-12-22 — 벤티지가 짚은 자리). 탭 줄에는 하위 화면 탭에서만 */}
+              <button
+                style={{ marginRight: 8 }}
+                className={`filter-btn scr-an-btn${analysis ? " active" : ""}`}
+                onClick={() => (analysis ? stopAnalysis() : startAnalysis())}
+                title="분석모드 — ↑↓ 로 종목을 옮기면 연동된 보드가 따라옵니다. Enter 상세 · Esc 끄기"
+              >
+                🔎 분석모드
+              </button>
               {/* 탭을 막 바꿨으면 **새 탭 이름** — 옛 표의 이름을 새 탭 아래 두면 그게 거짓말이다 (2026-12-03) */}
               {switching ? current?.label ?? data.spec.label : data.spec.label}
               {switching ? (
@@ -3050,15 +3059,6 @@ export function ScreenerPage({
 
                 </span>
               )}
-              {/* 분석모드는 표 머리 오른쪽 (2026-12-22 — 벤티지가 짚은 자리). 탭 줄에는 하위 화면 탭에서만 */}
-              <button
-                style={{ marginLeft: "auto" }}
-                className={`filter-btn scr-an-btn${analysis ? " active" : ""}`}
-                onClick={() => (analysis ? stopAnalysis() : startAnalysis())}
-                title="분석모드 — ↑↓ 로 종목을 옮기면 연동된 보드가 따라옵니다. Enter 상세 · Esc 끄기"
-              >
-                🔎 분석모드
-              </button>
             </h3>
             {(() => {
               if (sbOverview) {
