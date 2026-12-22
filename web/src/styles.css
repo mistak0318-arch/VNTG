@@ -25869,3 +25869,28 @@ tr.gv-strong td:first-child { color: var(--text); }
 /* 프로그램·수급 그래프 흰 점 설명 (2026-12-21) */
 .fs-cross-note { order: 3; font-size: calc(0.68rem + 0.132rem * var(--fs-lift)); color: var(--muted); margin-top: 2px; }
 .fs-cross-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text); vertical-align: middle; margin-right: 3px; }
+
+/* ── 시세분석 분석모드 (2026-12-21) — ↑↓ 로 고른 줄. 틀고정 이름 칸도 배경이 있어 td 마다 칠한다 ── */
+.scr-an-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  margin: 0 0 0.6rem; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid rgba(77, 163, 255, 0.55); background: rgba(77, 163, 255, 0.1);
+  font-size: calc(0.82rem + 0.04rem * var(--fs-lift, 0));
+}
+.scr-an-bar kbd {
+  display: inline-block; min-width: 1.4em; padding: 0 4px; margin: 0 1px; text-align: center;
+  border: 1px solid var(--border, #3a4250); border-bottom-width: 2px; border-radius: 4px;
+  font: inherit; font-size: 0.9em; background: rgba(255, 255, 255, 0.04);
+}
+.scr-an-bar .filter-btn { margin-left: auto; }
+.scr-an-bar .filter-btn + .filter-btn { margin-left: 0; }
+.scr-an-cur b { color: #4da3ff; }
+.scr-an-warn { color: #f5a623; }
+.scr-an-btn.active { background: #4da3ff; color: #fff; border-color: #4da3ff; }
+.scr-analysis tr.scr-cursor > td { background: rgba(77, 163, 255, 0.2) !important; }
+.scr-analysis tr.scr-cursor > td:first-child { box-shadow: inset 3px 0 0 #4da3ff; }
+.scr-analysis div.scr-cursor { outline: 2px solid #4da3ff; outline-offset: -2px; background: rgba(77, 163, 255, 0.14); }
+
+/* 관심종목 보기 고르기 — 시세표 | 판정표 */
+.my-view-row { align-items: center; }
+@media (max-width: 760px) { .scr-an-btn, .scr-an-bar { display: none !important; } }

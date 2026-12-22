@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { useTabActive } from "../tabActive";
 import { JudgeChips, JudgeLegend } from "../components/JudgeChips";
+import { ScreenerPage } from "./ScreenerPage";
 import {
   api,
   fmtNum,
@@ -110,6 +111,22 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
    */
   const [expanded, setExpanded] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<string>(ALL);
+  /*
+   * **보기 — 시세표 | 판정표** (2026-12-21 — 벤티지: "관심종목 메뉴는 보는 방법 개선좀 해줘 시세분석 처럼").
+   * 시세표는 시세분석의 관심종목 탭을 그대로 끼워 넣는다(표·목록·간단히·한 단/두 단·수급 기간·흐름·분석모드).
+   * 판정표는 여태 쓰던 아홉 칸 — 상태·그룹 고치기와 ▼ 펼침이 거기 있다. 이 기기에 남는다.
+   */
+  const [viewMode, setViewModeRaw] = useState<"quote" | "judge">(() =>
+    localStorage.getItem("vntg.watch.view") === "judge" ? "judge" : "quote",
+  );
+  const setViewMode = (v: "quote" | "judge") => {
+    setViewModeRaw(v);
+    try {
+      localStorage.setItem("vntg.watch.view", v);
+    } catch {
+      /* 못 적어도 이번 화면에서는 그 보기로 */
+    }
+  };
   /*
    * **ETF 펼치기** (2026-12-02 — 벤티지: "etf 추가하면 etf 편입 종목들 아래에 쭉 나열해
    * 줄 수 있나? 내가 키움에서 이런식으로 종목을 보고있거든").
@@ -1215,9 +1232,39 @@ export function MyPage({ onSelectStock }: { onSelectStock: (code: string, name: 
         </div>
       )}
 
+      {!expanding && visible.length > 0 && (
+        <div className="filter-row my-view-row">
+          <span className="filter-label">보기</span>
+          <button
+            className={`filter-btn ${viewMode === "quote" ? "active" : ""}`}
+            onClick={() => setViewMode("quote")}
+            title="시세표 — 시세분석과 같은 표. 수급 기간·흐름·목록/간단히·두 단·분석모드"
+          >
+            시세표
+          </button>
+          <button
+            className={`filter-btn ${viewMode === "judge" ? "active" : ""}`}
+            onClick={() => setViewMode("judge")}
+            title="판정표 — 충족·판정 칸, 상태·그룹 고치기(▼ 펼침)"
+          >
+            판정표
+          </button>
+        </div>
+      )}
+
       {expanding && <EtfExpandView group={activeGroup} onSelectStock={onSelectStock} />}
 
-      {!expanding && visible.length > 0 && (
+      {!expanding && viewMode === "quote" && visible.some((i) => !i.divider) && (
+        <ScreenerPage
+          onSelectStock={onSelectStock}
+          watchEmbed={{
+            group: activeGroup === ALL ? null : activeGroup,
+            codes: visible.filter((i) => !i.divider).map((i) => i.code),
+          }}
+        />
+      )}
+
+      {!expanding && viewMode === "judge" && visible.length > 0 && (
         <div className="data-table-wrap">
           <table className="data-table">
             {/*

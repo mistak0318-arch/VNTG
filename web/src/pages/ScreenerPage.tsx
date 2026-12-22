@@ -42,6 +42,7 @@ import { useCardOrder } from "../useCardOrder";
 import { splitEtfPages } from "../etfPages";
 import { useAutoRefresh } from "../useAutoRefresh";
 import { useRecentStocks } from "../useRecentStocks";
+import { useStockFocus } from "../useStockFocus";
 
 /**
  * 시세분석 — **실제로 보는 다섯 개를 앞에 세운다.**
@@ -328,6 +329,8 @@ const spanLabel = (n: number) => (n === 1 ? "당일" : `${n}일`);
  * 서브 메뉴 … 거기다가도 같이 넣어줘, 같이 보게"). 판(signboard.json)은 하나라 어느 쪽에서 고쳐도 같다.
  */
 const SIGNBOARD_TAB = { key: "signboard", label: "전광판", kind: "rank" as const };
+/* 관심종목 화면에 끼워 넣을 때(`watchEmbed`) — 탭 하나뿐 (2026-12-21) */
+const WATCH_ONLY_TAB = { key: "watch", label: "관심종목", kind: "rank" as const };
 export const SCREENER_TABS = [
   /*
    * **최근조회** (2026-09-22 — 벤티지: "거래대금 상위 앞부분에 최근조회 넣어서 내가 최근에 조회한
@@ -414,18 +417,51 @@ function AfterPct({ reg, px, etf }: { reg: unknown; px: number; etf?: boolean })
 }
 
 export function ScreenerPage({
-  onSelectStock,
+  onSelectStock: openStock,
   signboardOnly = false,
+  watchEmbed,
 }: {
   onSelectStock?: (code: string, name: string) => void;
   /** 「섹터 전광판」 메뉴 — 전광판 탭 하나만, 탭 줄 없이 */
   signboardOnly?: boolean;
+  /**
+   * **관심종목 화면 안의 「시세표」** (2026-12-21 — 벤티지: "관심종목 메뉴는 보는 방법 개선좀 해줘
+   * 시세분석 처럼"). 시세분석의 관심종목 탭을 그대로 끼워 넣는다 — 표·목록·간단히·한 단/두 단·
+   * 수급 칸·흐름·분석모드가 다 따라온다. 그룹·상태 고르기는 관심종목 화면이 하고, 여기는
+   * 그 결과(`codes`)만 받는다. `group` 이 null 이면 「전체」 — 구분선 띠는 그룹 안 차례에서만 뜻이 있어 안 긋는다.
+   */
+  watchEmbed?: { group: string | null; codes: string[] };
 }) {
-  const TABS = (signboardOnly ? [SIGNBOARD_TAB] : SCREENER_TABS) as unknown as typeof SCREENER_TABS;
+  const TABS = (
+    signboardOnly ? [SIGNBOARD_TAB] : watchEmbed ? [WATCH_ONLY_TAB] : SCREENER_TABS
+  ) as unknown as typeof SCREENER_TABS;
+  /*
+   * **분석모드** (2026-12-21 — 벤티지: "시세분석 메뉴에서 분석모드 라는 버튼 하나 만들어 주고 키보드로
+   * 종목 왔다갔다 할 수 있게 해줘. 보드에 연동해서 하나씩 자세히 볼 수 있게").
+   *
+   * 켜면 줄을 눌러도 상세 시트가 안 뜨고 **종목 연동으로 보드에 보낸다**. ↑↓ 로 줄을 옮기면 옮길 때마다
+   * 보낸다 — 옆 모니터의 보드창이 한 종목씩 따라온다. Enter 는 상세 시트, Esc 는 끄기.
+   * 연동이 꺼져 있으면 켜 준다(보내도 받을 창이 없으면 아무 일도 안 일어난다).
+   *
+   * 줄을 찾는 것은 **DOM 의 `.clickable-row` 차례**다. 시세분석의 탭이 스물 가까이고 하위 화면마다 줄
+   * 모양이 달라서, 줄 목록을 탭마다 따로 꺼내 오면 빠지는 탭이 생긴다. 보이는 차례 = 누를 차례다
+   * (두 단이면 왼쪽 단을 다 내려간 뒤 오른쪽 단 — 순위 차례와 같다).
+   */
+  const link = useStockFocus();
+  const [analysis, setAnalysis] = useState(false);
+  const [cursor, setCursor] = useState<{ code: string; name: string } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const curIdx = useRef(-1);
+  const onSelectStock = analysis
+    ? (code: string, name: string) => {
+        setCursor({ code, name });
+        link.publish(code, name);
+      }
+    : openStock;
   const [groups, setGroups] = useState<RankSpecGroup[]>([]);
   /* 최근 본 종목 — 「최근조회」 탭이 쓴다 (2026-09-22). 어느 화면에서 골랐든 같은 목록이다 */
   const recent = useRecentStocks();
-  const [tab, setTab] = useState<string>(signboardOnly ? "signboard" : "trade-value");
+  const [tab, setTab] = useState<string>(signboardOnly ? "signboard" : watchEmbed ? "watch" : "trade-value");
   const [active, setActive] = useState("flu-rate");
   const [market, setMarket] = useState("000");
   /*
@@ -661,7 +697,7 @@ export function ScreenerPage({
     }
   });
   /* 전광판 메뉴에선 시세분석의 숨김 설정을 안 본다 — 하나뿐인 탭이 숨겨지면 갈 데가 없다 */
-  const hideSet = new Set(signboardOnly ? [] : hidden);
+  const hideSet = new Set(signboardOnly || watchEmbed ? [] : hidden);
   /*
    * ⚠️ **지금 보고 있는 탭을 숨기면 갈 데가 없어진다.** 단추는 사라지는데 표는 그대로
    * 남아, 다시 그 탭으로 돌아올 길이 없는 화면이 된다. 숨겨진 순간 보이는 것 중
@@ -706,7 +742,7 @@ export function ScreenerPage({
   const cw = useColumnWidths(`rank2.${tab}`);
   const tabOrder = useCardOrder(
     /* 전광판 메뉴는 따로 — 시세분석 탭 순서(서버 저장)를 건드리지 않게 */
-    signboardOnly ? "signboard.tabs" : "screener.tabs",
+    signboardOnly ? "signboard.tabs" : watchEmbed ? "watchEmbed.tabs" : "screener.tabs",
     TABS.map((t) => t.key),
   );
 
@@ -784,6 +820,8 @@ export function ScreenerPage({
    * 고른 그룹은 이 기기에 남는다.
    */
   const [wGroups, setWGroups] = useState<string[]>([]);
+  /* 끼워 넣었을 때 — 관심종목 화면에서 담기·빼기·그룹 바꾸기를 하면 다시 받는다 */
+  const embedKey = watchEmbed ? `${watchEmbed.group ?? "*"}|${watchEmbed.codes.join(",")}` : "";
   const [wItems, setWItems] = useState<
     { code: string; name: string; divider?: boolean; groups: string[]; order?: Record<string, number> }[]
   >([]);
@@ -806,16 +844,32 @@ export function ScreenerPage({
     return () => {
       alive = false;
     };
-  }, [rankKey]);
+  }, [rankKey, embedKey]);
   /* 고른 그룹이 사라졌으면(이름 바꿈·삭제) 첫 그룹으로 — 빈 표를 띄워 놓고 이유를 안 말하면 고장으로 보인다 */
-  const wGroupEff = wGroups.length > 0 && !wGroups.includes(wGroup) ? wGroups[0] : wGroup;
+  const wGroupEff = watchEmbed
+    ? (watchEmbed.group ?? "")
+    : wGroups.length > 0 && !wGroups.includes(wGroup)
+      ? wGroups[0]
+      : wGroup;
+  const embedSet = watchEmbed ? new Set(watchEmbed.codes) : null;
   /* 그룹 안의 차례를 그대로 — 거기서 손으로 세워 둔 순서가 곧 뜻이다. 구분선도 그 차례 안에 있다 */
   const wOrdered =
-    rankKey === "watch"
-      ? wItems
-          .filter((i) => i.groups.includes(wGroupEff))
-          .sort((a, b) => (a.order?.[wGroupEff] ?? 9999) - (b.order?.[wGroupEff] ?? 9999))
-      : [];
+    rankKey !== "watch"
+      ? []
+      : embedSet
+        ? (() => {
+            /* 관심종목 화면이 거른 종목만, 그 화면의 차례로. 전체(그룹 없음)면 구분선은 뺀다 */
+            const g = watchEmbed?.group ?? null;
+            const pool = wItems.filter((i) =>
+              i.divider ? g !== null && i.groups.includes(g) : embedSet.has(i.code),
+            );
+            return g === null
+              ? pool
+              : pool.sort((a, b) => (a.order?.[g] ?? 9999) - (b.order?.[g] ?? 9999));
+          })()
+        : wItems
+            .filter((i) => i.groups.includes(wGroupEff))
+            .sort((a, b) => (a.order?.[wGroupEff] ?? 9999) - (b.order?.[wGroupEff] ?? 9999));
   /*
    * **ETF 펼치기** (2026-12-04 — 벤티지: "시세 분석 메뉴에서 관심 종목에 ETF 선택했을 때 펼치기 메뉴 보여줘.
    * 노란띠가 이제 ETF 이름이 되는 거고 그 아래가 이제 구성 종목 … ETF 자체가 섹터를 나타내는 거니까
@@ -828,7 +882,8 @@ export function ScreenerPage({
    */
   /* 어느 그룹에서든 (2026-12-07 — 벤티지: "시세 분석 메뉴에서도 똑같은 로직으로"). 서버가 그룹 안 ETF 만 골라 준다.
      켠 상태는 그룹마다, 관심종목 화면과 같은 자루(`etfOpenGroups`) */
-  const etfGroup = rankKey === "watch" && !!wGroupEff;
+  /* 끼워 넣었을 땐 펼치기를 관심종목 화면 쪽 단추가 맡는다 — 두 군데서 켜면 헷갈린다 */
+  const etfGroup = rankKey === "watch" && !!wGroupEff && !watchEmbed;
   const [etfOpenSet, setEtfOpenSet] = useState<Set<string>>(() => etfOpenGroups());
   const etfOpen = etfOpenSet.has(wGroupEff);
   const setEtfOpen = (v: boolean) => setEtfOpenSet(new Set(setEtfOpenGroup(wGroupEff, v)));
@@ -1720,6 +1775,7 @@ export function ScreenerPage({
         <Fragment key={key}>
           <div
             ref={viewRef(r.code)}
+            data-code={r.code}
             className={`scr-li${onSelectStock ? " clickable-row" : ""}`}
             data-dir={rate === null || rate === 0 ? undefined : rate > 0 ? "up" : "down"}
             onClick={() => onSelectStock?.(r.code, r.name)}
@@ -1832,6 +1888,7 @@ export function ScreenerPage({
       <div
         key={key}
         ref={viewRef(r.code)}
+        data-code={r.code}
         className={`scr-si${onSelectStock ? " clickable-row" : ""}`}
         onClick={() => onSelectStock?.(r.code, r.name)}
       >
@@ -1862,8 +1919,92 @@ export function ScreenerPage({
   const estimated = capped.some((r) => r.tvEst);
   const on = filterOn;
 
+  /* 스와이프 훅도 같은 상자를 쥔다 — 둘 다 받게 묶는다(매번 새 함수면 그릴 때마다 null 이 들어간다) */
+  const swipeRef = swipe.ref;
+  const rootSet = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el;
+      swipeRef(el);
+    },
+    [swipeRef],
+  );
+  /* ── 분석모드 키보드 (위 `analysis` 머리말) ── */
+  const startAnalysis = () => {
+    if (!link.on) link.toggle(true);
+    setAnalysis(true);
+    curIdx.current = -1;
+  };
+  const stopAnalysis = () => {
+    setAnalysis(false);
+    setCursor(null);
+    curIdx.current = -1;
+    rootRef.current?.querySelectorAll(".scr-cursor").forEach((el) => el.classList.remove("scr-cursor"));
+  };
+  useEffect(() => {
+    if (!analysis) return;
+    const rows = (): HTMLElement[] =>
+      [...(rootRef.current?.querySelectorAll<HTMLElement>(".clickable-row") ?? [])].filter(
+        (el) => el.offsetParent !== null,
+      );
+    const mark = (el: HTMLElement | undefined) => {
+      rootRef.current?.querySelectorAll(".scr-cursor").forEach((x) => x !== el && x.classList.remove("scr-cursor"));
+      el?.classList.add("scr-cursor");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Escape") {
+        stopAnalysis();
+        return;
+      }
+      if (e.key === "Enter") {
+        if (cursor) {
+          e.preventDefault();
+          openStock?.(cursor.code, cursor.name);
+        }
+        return;
+      }
+      const step =
+        e.key === "ArrowDown" || e.key === "j" ? 1
+        : e.key === "ArrowUp" || e.key === "k" ? -1
+        : e.key === "PageDown" ? 10
+        : e.key === "PageUp" ? -10
+        : 0;
+      if (!step) return;
+      const list = rows();
+      if (list.length === 0) return;
+      e.preventDefault();
+      /* 지금 자리 — 표시된 줄(종목 코드)이 먼저, 없으면(코드를 안 단 하위 화면) 기억한 번호 */
+      let at = cursor ? list.findIndex((el) => el.dataset.code === cursor.code) : -1;
+      if (at < 0) at = list.findIndex((el) => el.classList.contains("scr-cursor"));
+      if (at < 0) at = curIdx.current;
+      const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, at + step));
+      curIdx.current = next;
+      const el = list[next];
+      mark(el);
+      el.scrollIntoView({ block: "nearest" });
+      el.click();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis, cursor, openStock]);
+  /* 표가 새로 그려져도(10초 자동 새로고침) 표시가 남게 — 코드를 단 줄은 다시 칠한다 */
+  useEffect(() => {
+    if (!analysis || !cursor) return;
+    const el = rootRef.current?.querySelector<HTMLElement>(`.clickable-row[data-code="${cursor.code}"]`);
+    if (el && !el.classList.contains("scr-cursor")) {
+      rootRef.current?.querySelectorAll(".scr-cursor").forEach((x) => x.classList.remove("scr-cursor"));
+      el.classList.add("scr-cursor");
+    }
+  });
+
   return (
-    <div {...swipe} className={`scr-root ${font.className}`} style={font.style}>
+    <div
+      {...swipe}
+      ref={rootSet}
+      className={`scr-root ${font.className}${analysis ? " scr-analysis" : ""}`} style={font.style}>
       {/* 실제로 보는 다섯이 앞이다 — 트리를 매번 훑지 않게 */}
       {/* 폰에서는 한 줄로 세우고 옆으로 넘긴다 — 컨트롤이 표를 밀어내지 않게 */}
       <div className="filter-row scr-tabs ctl-ribbon">
@@ -1879,7 +2020,7 @@ export function ScreenerPage({
           const off = hideSet.has(t.key);
           /* 숨긴 탭은 평소엔 아예 없다. 편집 중에만 흐리게 보여 줘야 되살릴 수 있다 */
           if (off && !editTabs) return null;
-          if (signboardOnly) return null; /* 탭 하나 — 단추를 그릴 이유가 없다 */
+          if (signboardOnly || watchEmbed) return null; /* 탭 하나 — 단추를 그릴 이유가 없다 */
           /* 앞 여섯만 (아래 TAB_FOLD 머리말). 지금 보는 탭은 뒤에 있어도 늘 보인다 */
           if (!editTabs && !tabsOpen && t.key !== tab && !frontTabs.has(t.key)) return null;
           return (
@@ -1938,6 +2079,14 @@ export function ScreenerPage({
             {tabsOpen ? "접기 ▴" : `더보기 ▾ ${foldCount}`}
           </button>
         )}
+        <button
+          className={`filter-btn scr-an-btn${analysis ? " active" : ""}`}
+          style={{ order: 996.5 }}
+          onClick={() => (analysis ? stopAnalysis() : startAnalysis())}
+          title="분석모드 — ↑↓ 로 종목을 옮기면 연동된 보드가 따라옵니다. Enter 상세 · Esc 끄기"
+        >
+          🔎 분석모드
+        </button>
         {/* 뉴스·텔레 며칠 안 — 시세분석·현미경의 모든 표에 한 값 (2026-09-10) */}
         <span className="scr-pc-only" style={{ order: 997, display: "inline-flex" }}>
           <BuzzDaysButtons />
@@ -1961,6 +2110,34 @@ export function ScreenerPage({
         </button>
         )}
       </div>
+      {analysis && (
+        <div className="scr-an-bar">
+          <b>🔎 분석모드</b>
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> 종목 이동 (<kbd>PgUp</kbd>
+            <kbd>PgDn</kbd> 10칸) · 줄을 누르면 보드로 · <kbd>Enter</kbd> 상세 · <kbd>Esc</kbd> 끄기
+          </span>
+          {cursor && <span className="scr-an-cur">지금 보드: <b>{cursor.name}</b></span>}
+          {!link.on && <span className="scr-an-warn">종목 연동이 꺼져 있습니다</span>}
+          <button
+            className="filter-btn"
+            onClick={() =>
+              window.open(
+                `${window.location.pathname}#/board?win=1`,
+                "vntg-board",
+                "width=1400,height=900,resizable=yes,scrollbars=yes",
+              )
+            }
+            title="보드를 새 창으로 — 옆 모니터에 두고 보세요. 이미 떠 있으면 그 창을 씁니다"
+          >
+            보드창 열기
+          </button>
+          <button className="filter-btn" onClick={stopAnalysis}>
+            끄기
+          </button>
+        </div>
+      )}
       {editTabs && (
         <div className="table-note">
           <b>길게 눌러 끌거나</b> 이름 옆 <b>◀ ▶</b> 로 옮깁니다. <b>탭을 누르면 숨겨집니다</b>
@@ -2257,7 +2434,7 @@ export function ScreenerPage({
             onClose={() => setSbEdit(false)}
           />
         )}
-        {rankKey === "watch" && (
+        {rankKey === "watch" && !watchEmbed && (
           <div className="filter-row scr-wg">
             <span className="scr-wg-lab">관심종목 그룹</span>
             {wGroups.length === 0 ? (
@@ -3511,6 +3688,7 @@ export function ScreenerPage({
                        * 그 자리의 종목만 서버에 알린다 — `useViewingCodes` 주석 참고.
                        */
                       ref={viewRef(r.code)}
+                      data-code={r.code}
                       className={onSelectStock ? "clickable-row" : ""}
                       onClick={() => onSelectStock?.(r.code, r.name)}
                     >

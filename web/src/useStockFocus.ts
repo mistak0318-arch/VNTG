@@ -114,6 +114,19 @@ function sync(): void {
 
 sync();
 
+/*
+ * 다른 창에서 켜고 끈 것을 따라간다 (2026-12-21). 시세분석 분석모드가 연동을 켜 줄 때
+ * 이미 떠 있던 보드창은 켜기 전 값을 쥐고 있어서 아무것도 안 받았다.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    on = e.newValue === "1";
+    sync();
+    emit();
+  });
+}
+
 /* ------------------------------------------------------------------ */
 
 export function useStockFocus() {
