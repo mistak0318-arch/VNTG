@@ -1858,7 +1858,12 @@ export function JournalPage({
                     /* `SysAnswer` 는 `{ pack, ai }` — 글은 `ai.text` 다. 없으면 안 덮는다 */
                     const text = r.ai?.text?.trim();
                     if (!text) {
-                      setAiErr("시스가 답을 못 적었습니다 (AI 모드가 꺼져 있거나 키가 없을 수 있습니다)");
+                      /* 서버가 받은 오류를 그대로 보인다 (2026-12-23) — 추측 문구만 보여서 원인(검색 도구 400)을 못 봤다 */
+                      setAiErr(
+                        r.ai?.error
+                          ? `시스가 답을 못 적었습니다 — ${r.ai.error.slice(0, 200)}`
+                          : "시스가 답을 못 적었습니다 (AI 모드가 꺼져 있거나 키가 없을 수 있습니다)",
+                      );
                       return;
                     }
                     setForm((f) => ({ ...f, aiReview: text, aiReviewAt: new Date().toISOString() }));

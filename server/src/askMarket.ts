@@ -145,8 +145,16 @@ export async function askMarket(
       system: opts.systemSuffix ? `${ASK_SYSTEM}\n\n${opts.systemSuffix}` : ASK_SYSTEM,
       ...(useSearch
         ? {
+            /*
+             * **Haiku 는 옛 검색 도구로** (2026-12-23 — 벤티지: "매매일지에서 시스 복기가 안되네").
+             * `web_search_20260209` 는 검색 결과를 코드로 거르는 판이라(programmatic tool calling) Haiku 4.5 가
+             * 못 받는다 — 시스 모델을 Haiku 로 바꾼 뒤 검색을 켠 질문(복기 포함)이 전부 400 으로 빈 답이었다.
+             * Haiku 면 거르기 없는 `web_search_20250305` 를 준다.
+             */
             tools: [
-              { type: "web_search_20260209" as const, name: "web_search" as const, max_uses: 5 },
+              /haiku/i.test(usedModel)
+                ? { type: "web_search_20250305" as const, name: "web_search" as const, max_uses: 5 }
+                : { type: "web_search_20260209" as const, name: "web_search" as const, max_uses: 5 },
             ],
           }
         : {}),
