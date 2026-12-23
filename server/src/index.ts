@@ -453,6 +453,8 @@ setTimeout(() => {
 /* 장중 상시 감시 — 1분마다 팔 자리와 흔들림을 본다. AI 는 안 부른다 */
 startCisWatch(client);
 startChannelScheduler();
+/* 해외 관심종목 시세를 뒤에서 데워 둔다 — 들어가자마자 묵은 값이 뜨지 않게 (2026-12-23) */
+void import("./usWatchlist.js").then((m) => m.startUsWatchWarm()).catch(() => undefined);
 /* 채널 글 창고 (2026-09-05) — 10분마다 조금씩. 검색이 여기만 읽는다 */
 startChannelCollector();
   startKeywordScheduler();

@@ -769,7 +769,7 @@ function UsBoardWatch({ onOpen }: { onOpen: (symbol: string, label: string) => v
       setLoaded(true);
       setError(null);
       /* 서버가 몇 분 묵은 캐시를 줬다(한투 지연) — 20초 폴링까지 두지 않고 곧 다시 묻는다 (2026-12-16) */
-      if (Date.now() - r.fetchedAt > 60_000) setTimeout(() => void loadRef.current(true), 3_000);
+      if (Date.now() - r.fetchedAt > 20_000) setTimeout(() => void loadRef.current(true), 3_000);
     } catch (e) {
       if (!quiet) setError(e instanceof Error ? e.message : "불러오지 못했습니다");
       setLoaded(true);

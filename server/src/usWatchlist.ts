@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recordApiCall } from "./apiUsage.js";
 import { hantooUsDayQuotes, hantooUsQuotes } from "./usQuotesHantoo.js";
+import { usFastQuotes } from "./usFastQuotes.js";
 
 /**
  * 미국 관심종목.
@@ -718,15 +719,64 @@ async function regularCloses(symbols: string[]): Promise<Map<string, CloseRow>> 
     if (hit && Date.now() - hit.at < ttl) out.set(sym, { price: hit.price, rate: hit.rate, side: hit.side });
     else need.push(sym);
   }
-  for (let i = 0; i < need.length; i += 6) {
-    const chunk = need.slice(i, i + 6);
+  /*
+   * **종가는 묶음으로 받는다** (2026-12-23 — 벤티지: "해외 시세 갱신 … 처음에 들어갔을 때 … 너무 느려").
+   * 종목마다 1분봉(하루 960개)을 한 번씩 부르던 것이 한 바퀴를 20~30초로 만들었다. spark 는 20종목씩 묶여 162종목이
+   * 1초고, 마지막 값·전일 종가가 여태 쓰던 값과 161/162 같았다(프리장 실측). 못 준 종목만 예전 길로 간다.
+   */
+  const batch = await usFastQuotes(need).catch(() => new Map<string, { price: number; changeRate: number | null }>());
+  const left: string[] = [];
+  for (const sym of need) {
+    const q = batch.get(sym);
+    if (!q || q.changeRate === null) {
+      left.push(sym);
+      continue;
+    }
+    /* spark 값에는 부동소수 찌꺼기(134.92999…)가 붙을 수 있다 — 한투 값과 견주므로 털어 낸다 */
+    const row = { price: Math.round(q.price * 1e4) / 1e4, rate: q.changeRate, side: null };
+    closeCache.set(sym, { at: Date.now(), ...row });
+    out.set(sym, row);
+  }
+  for (let i = 0; i < left.length; i += 6) {
     await Promise.all(
-      chunk.map(async (sym) => {
-        /* 프리·애프터 때만 분봉(무겁다) — 그 밖엔 예전처럼 일봉 한 줄 */
-        const q = usSideSession() ? await extendedOne(sym).catch(() => null) : await quoteOne(sym).then((r) => ({ price: r.price, rate: r.changeRate, side: null })).catch(() => null);
+      left.slice(i, i + 6).map(async (sym) => {
+        const q = await quoteOne(sym).catch(() => null);
         if (!q || q.price === null) return;
-        closeCache.set(sym, { at: Date.now(), price: q.price, rate: q.rate, side: q.side });
-        out.set(sym, { price: q.price, rate: q.rate, side: q.side });
+        const row = { price: q.price, rate: q.changeRate, side: null };
+        closeCache.set(sym, { at: Date.now(), ...row });
+        out.set(sym, row);
+      }),
+    );
+  }
+  return out;
+}
+
+/** 한투 값이 정규장 종가와 같은가 — 같으면 시간외 체결을 안 준 것이다 */
+function sameAsClose(price: number, close: number): boolean {
+  return Math.abs(price - close) < Math.min(0.004, close * 5e-5);
+}
+
+/**
+ * 한투가 시간외 값을 **안 준 종목만** 야후 분봉에서 뽑는다 (2026-12-23). 전엔 전 종목에 대고 불렀는데,
+ * 지금은 한투가 대부분 준다(프리장 실측 162종목 중 안 준 것은 거래가 뜸한 ETF 스무 개 남짓).
+ */
+const sideCache = new Map<string, { at: number; side: CloseRow["side"] }>();
+async function yahooSides(symbols: string[]): Promise<Map<string, CloseRow["side"]>> {
+  const out = new Map<string, CloseRow["side"]>();
+  if (!usSideSession()) return out;
+  const need = symbols.filter((sym) => {
+    const hit = sideCache.get(sym);
+    if (!hit || Date.now() - hit.at >= CLOSE_SIDE_TTL_MS) return true;
+    out.set(sym, hit.side);
+    return false;
+  });
+  for (let i = 0; i < need.length; i += 6) {
+    await Promise.all(
+      need.slice(i, i + 6).map(async (sym) => {
+        const q = await extendedOne(sym).catch(() => null);
+        if (!q) return;
+        sideCache.set(sym, { at: Date.now(), side: q.side });
+        out.set(sym, q.side);
       }),
     );
   }
@@ -838,6 +888,8 @@ const EMPTY_EXTRA = {
   source: "yahoo" as const,
 };
 
+let dayShot: { at: number; key: string; data: Awaited<ReturnType<typeof hantooUsDayQuotes>> } | null = null;
+
 async function buildGroups(force: boolean): Promise<UsWatchResult> {
   const groups = await readAll();
   const symbols = [...new Set(groups.flatMap((g) => g.stocks.map((s) => s.symbol)))];
@@ -872,7 +924,17 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
    * 주간거래 거래소(BAQ·BAY·BAA)는 그 지도를 보고 정한다.
    * 실패해도 그냥 비워 둔다. 있으면 좋은 값이지 없으면 안 되는 값이 아니다.
    */
-  const dayQuotes = await hantooUsDayQuotes(symbols).catch(() => new Map());
+  /*
+   * 주간거래가 **안 도는 시간**(프리·정규·애프터)엔 그 값이 안 변한다 — 10분에 한 번이면 된다 (2026-12-23).
+   * 매번 같이 받느라 한투 조회가 두 배(17 → 34건, 초당 2.5건 줄에서 7초 더)였다.
+   */
+  const dayMoving = !usRegularOpen() && !usSideSession();
+  if (!dayShot || dayShot.key !== symbols.join(",") || dayMoving || Date.now() - dayShot.at > 10 * 60_000) {
+    const got = await hantooUsDayQuotes(symbols).catch(() => new Map());
+    /* 빈손이면 10분 굳히지 않는다 — 다음 바퀴에 다시 묻는다 */
+    dayShot = { at: got.size > 0 ? Date.now() : 0, key: symbols.join(","), data: got };
+  }
+  const dayQuotes = dayShot.data;
 
   /*
    * 정규장이 닫혀 있으면 **정규장 종가를 따로 받는다.**
@@ -888,6 +950,14 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
   const closes = closed
     ? await regularCloses(symbols.filter((s) => !isJpSym(s))).catch(() => new Map())
     : new Map();
+
+  const sides = await yahooSides(
+    symbols.filter((sym) => {
+      const p = hantoo.get(sym)?.price ?? null;
+      const rc = closes.get(sym);
+      return p !== null && rc?.price != null && sameAsClose(p, rc.price);
+    }),
+  );
 
   const after = new Map<string, { price: number; rate: number | null }>();
   const missing: string[] = [];
@@ -917,8 +987,8 @@ async function buildGroups(force: boolean): Promise<UsWatchResult> {
          * 한투를 버리지는 않는다 — 다시 주기 시작하면 그쪽이 더 빠르다. 한투 값이 종가와
          * 같을 때만 야후 분봉에서 뽑은 값(`rc.side`)으로 메운다.
          */
-        const hantooSide = Math.abs(h.price - rc.price) > 1e-9 ? h.price : null;
-        const sidePrice = hantooSide ?? rc.side?.price ?? null;
+        const hantooSide = sameAsClose(h.price, rc.price) ? null : h.price;
+        const sidePrice = hantooSide ?? sides.get(sym)?.price ?? null;
         if (sidePrice !== null) {
           after.set(sym, {
             price: sidePrice,
@@ -1093,7 +1163,7 @@ const CACHE_FILE = join(DATA_DIR, "usWatchCache.json");
  * 163종목이면 한 바퀴가 6~8초다(한투 초당 2.5건이 한계). 그보다 짧게 잡아 봐야
  * 한 번에 한 바퀴만 도니 의미가 없고, 길게 잡으면 장중에 값이 늙는다. 딱 그 언저리로 둔다.
  */
-const FRESH_MS = 8_000;
+const FRESH_MS = 10_000;
 
 /**
  * 캐시에 **원본 파일의 수정시각**을 같이 적어 둔다.
@@ -1211,6 +1281,29 @@ export async function evaluateGroups(force = false): Promise<UsWatchResult> {
   }
   // 처음 한 번은 어쩔 수 없이 기다린다
   return rebuild(false);
+}
+
+/**
+ * **아무도 안 봐도 데워 둔다** (2026-12-23 — 벤티지: 들어가면 「26분 전 값」이 먼저 떴다).
+ *
+ * 재수집은 누가 화면을 열어야 돌았다. 그래서 들어간 첫 화면은 늘 **마지막으로 본 때**의 값이었다.
+ * 미국장이 도는 동안(프리~애프터 ET 04:00~20:00)은 45초, 주간거래(한국 낮)는 3분을 넘기지 않게 뒤에서 받는다.
+ * 한투 조회는 한 바퀴 17건 — 초당 2.5건 줄의 1할 남짓이다. 주말엔 쉰다. 화면이 열려 있으면 그쪽이 이미
+ * 새로 받고 있어 여기서는 아무 일도 안 한다.
+ */
+export function startUsWatchWarm(): void {
+  setInterval(() => {
+    if (building) return;
+    const et = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", hour12: false });
+    const p = Object.fromEntries(et.formatToParts(new Date()).map((x) => [x.type, x.value]));
+    const h = Number(p.hour) % 24;
+    if (p.weekday === "Sat" || (p.weekday === "Fri" && h >= 20) || (p.weekday === "Sun" && h < 20)) return;
+    const limit = usRegularOpen() || usSideSession() ? 45_000 : 180_000;
+    void loadCache().then(() => {
+      if (shot && Date.now() - shot.at < limit) return;
+      return rebuild(false).then(() => undefined);
+    }).catch(() => undefined);
+  }, 5_000).unref?.();
 }
 
 /**
