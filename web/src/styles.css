@@ -23807,7 +23807,11 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 900px) {
   .rt-page { display: flex; flex-direction: column; }
   .rt-page .rt-grid { display: contents; }
-  .rt-page .rt-verdict { order: -1; }
+  .rt-page .rt-verdict { order: -1; font-size: 0.84rem; line-height: 1.5; }
+  .rt-verdict .rt-v-title { font-size: 1.12rem; }
+  .rt-verdict .rt-v-body { font-size: 0.9rem; margin: 4px 0 8px; }
+  .rt-verdict .rt-v-sc { gap: 6px; margin-top: 10px; padding-top: 9px; }
+  .rt-verdict .rt-v-next { font-size: 0.92rem; margin-top: 10px; }
 }
 /* PC: 왼쪽 달력 밑에 붙인다. 둘째 줄이 남는 높이를 다 가져가야 달력과 사이가 안 벌어진다 */
 @media (min-width: 901px) {

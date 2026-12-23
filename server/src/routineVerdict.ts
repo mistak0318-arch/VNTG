@@ -14,7 +14,7 @@ import type { RoutineCheck, RoutineItem, RoutineLog, RoutineSlot } from "./routi
  */
 
 export type VerdictMode =
-  | "future" | "rest" | "early"
+  | "future" | "rest" | "early" | "idle" | "going"
   | "perfectRun" | "perfectBack" | "perfect"
   | "most" | "back" | "half" | "low"
   | "zero" | "zeroFew" | "zeroLong";
@@ -45,6 +45,8 @@ const SLOTS: RoutineSlot[] = ["오전", "오후", "저녁"];
 const WINDOW = 20;
 /** 한 해 거래일 — 어림수 */
 const YEAR_DAYS = 245;
+/** 이 시각 전에는 오늘을 성적으로 치지 않는다 */
+const DAY_END = "21:00";
 
 const kst = (ms: number): Date => new Date(ms + 9 * 3600_000);
 const keyOf = (d: Date): string => d.toISOString().slice(0, 10).replace(/-/g, "");
@@ -55,9 +57,21 @@ const prevKey = (k: string): string => keyOf(new Date(Date.parse(`${dash(k)}T00:
 const LINES: Record<VerdictMode, [string, string][]> = {
   future: [["아직 안 온 날이다", "미리 체크할 생각 말고 오늘 칸부터 채워."]],
   rest: [["오늘은 쉬는 날이다", "쉬는 건 죄가 아니다. 다음 장 열리는 날에도 쉬는 게 죄다."]],
+  /* 아침 — 0개인 게 당연하다. 오늘은 안 때리고 지난 기록만 들이민다 */
   early: [
-    ["아직 변명할 거리도 없다", "그러니까 입 다물고 첫 줄부터 해. 어제처럼 흘려보내면 오늘도 버린 날이다."],
-    ["오늘도 백지로 끝낼 거냐", "여기서 갈린다. 어제의 너로 살지, 그 꼴을 끝낼지. 결심 말고 체크로 답해."],
+    ["오늘은 아직 안 버렸다", "지금 0개인 건 당연하다. 밤에도 0개면 그건 네 탓이다. 첫 줄부터 해."],
+    ["새 판이다. 이번엔 다르게 해라", "아침엔 누구나 결심한다. 결심은 됐고 체크로 보여 줘."],
+    ["정신 차릴 기회가 하루 더 왔다", "이 기회를 몇 번을 날렸는지 밑에 적어 놨다. 읽고 바로 시작해."],
+  ],
+  /* 낮부터 저녁까지 아직 0개 */
+  idle: [
+    ["반나절이 갔는데 아직 0개다", "아직 되돌릴 수 있다. 이따가 한다는 말로 넘긴 날이 전부 빨간 칸이 됐다."],
+    ["언제 시작할 건데", "지금까지 0개다. 하루가 안 끝났을 뿐이지 이대로면 또 버린 날이다."],
+  ],
+  /* 밤 9시 전, 하나라도 했다 */
+  going: [
+    ["{done}개 했다. 멈추지 마라", "시작한 건 잘했다. 남은 건 {remain}개. 여기서 손 놓으면 늘 하던 그 짓이다."],
+    ["손은 댔네. 이제 끝을 내라", "{done}개 했고 {remain}개 남았다. 시작은 누구나 한다. 넌 끝을 못 내서 문제였다."],
   ],
   perfectRun: [
     ["잘했다. {run}일째 다 했다", "이건 운이 아니라 실력이다. 자랑해도 된다. 내일도 하고 나서."],
@@ -153,7 +167,11 @@ export function buildVerdict(date: string, items: RoutineItem[], log: RoutineLog
   if (date > today) mode = "future";
   else if (cur.due.length === 0 || (cur.done === 0 && !isTradingDate(dash(date)))) mode = "rest";
   else if (complete) mode = runBefore >= 1 ? "perfectRun" : zerosBefore >= 2 ? "perfectBack" : "perfect";
-  else if (isToday && overdue.length === 0) mode = "early";
+  /*
+   * **하루가 안 끝났으면 하루를 판정하지 않는다** (2026-12-24 07:55 에 「하루를 통째로 버렸다」가 떴다 —
+   * 벤티지: "아침 시간엔 0개인게 당연한거 아니냐"). 06:00 리포트 시각이 지났다고 그날을 망친 게 아니다.
+   */
+  else if (isToday && hhmm < DAY_END) mode = cur.done > 0 ? "going" : hhmm < "13:00" ? "early" : "idle";
   else if (cur.done === 0) mode = zeros >= 5 ? "zeroLong" : zeros >= 2 ? "zeroFew" : "zero";
   else if (rate >= 0.6) mode = "most";
   else if (zerosBefore >= 2) mode = "back";
@@ -166,6 +184,7 @@ export function buildVerdict(date: string, items: RoutineItem[], log: RoutineLog
       .replace(/\{zerosBefore\}/g, String(zerosBefore))
       .replace(/\{done\}/g, String(cur.done))
       .replace(/\{left\}/g, String(isToday ? overdue.length : undone.length))
+      .replace(/\{remain\}/g, String(undone.length))
       .replace(/\{total\}/g, String(cur.due.length));
   const [title, body] = LINES[mode][seed % LINES[mode].length];
   const good = mode.startsWith("perfect");
@@ -173,6 +192,15 @@ export function buildVerdict(date: string, items: RoutineItem[], log: RoutineLog
   if (mode === "future") return out;
 
   /* ---- 사실 ---- */
+  /* 아침엔 오늘 대신 **직전 거래일**을 들이민다 */
+  if (mode === "early" && past.length > 0) {
+    const y = past[0];
+    out.facts.push(
+      y.done >= y.due.length
+        ? `지난 거래일(${md(y.date)})은 다 했다. 잘했다. 오늘도 그대로 해라.`
+        : `지난 거래일(${md(y.date)})은 ${y.due.length}개 중 ${y.done}개로 끝냈다. 오늘도 그럴 거냐.`,
+    );
+  }
   /* 오늘이 아직 안 끝났으면 오늘을 성적에 안 넣는다(다 했으면 넣는다) */
   const span = mode === "rest" || (isToday && !complete) ? past : [cur, ...past].slice(0, WINDOW);
   const n = span.length;
