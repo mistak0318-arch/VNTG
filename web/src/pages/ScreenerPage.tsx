@@ -1013,6 +1013,48 @@ export function ScreenerPage({
       /* 못 적어도 이번엔 그 쪽 */
     }
   };
+  /*
+   * **레이블 자리까지 데려간다** (2026-12-23 — 벤티지: "그 레이블 위치로 포커스 까지 이동해야지 지금은 … 페이지로만
+   * 이동하니깐 찾기가 힘들어"). 쪽을 바꾸면 종목이 뒤늦게 채워져 위쪽이 늘어나고 레이블이 밀린다 — 한 번만 굴리면
+   * 엉뚱한 데 선다. 자리가 멎을 때까지 따라가고, 사람이 손을 대면 바로 놓는다.
+   */
+  const sbGoStop = useRef<(() => void) | null>(null);
+  const goLabel = (id: string) => {
+    sbGoStop.current?.();
+    const t0 = Date.now();
+    let lastH = -1;
+    let still = 0;
+    let lit: HTMLElement | null = null;
+    const hands = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const stop = () => {
+      clearInterval(timer);
+      hands.forEach((h) => window.removeEventListener(h, stop, true));
+      sbGoStop.current = null;
+    };
+    const timer = setInterval(() => {
+      const el = [...document.querySelectorAll<HTMLElement>(`[data-sb="${CSS.escape(id)}"]`)].find((x) => x.offsetParent !== null);
+      if (el) {
+        /* 위쪽 높이가 그대로면 멎은 것 — 화면 좌표가 아니라 목록 맨 앞에서 잰 거리로 본다 */
+        const first = document.querySelector<HTMLElement>("[data-sb]") ?? el;
+        const h = Math.round(el.getBoundingClientRect().top - first.getBoundingClientRect().top);
+        still = h === lastH ? still + 1 : 0;
+        if (h !== lastH) el.scrollIntoView({ block: "start", behavior: "auto" });
+        lastH = h;
+        /* 자리가 멎은 뒤에 반짝인다 — 쪽이 바뀌면 줄이 새로 그려져 먼저 켠 반짝임이 사라진다 */
+        if (still >= 2 && lit !== el) {
+          lit = el;
+          (el.querySelector<HTMLElement>(".sb-band") ?? el).animate(
+            [{ boxShadow: "inset 0 0 0 3px #ff4d5e" }, { boxShadow: "inset 0 0 0 3px transparent" }],
+            { duration: 700, iterations: 4 },
+          );
+        }
+      }
+      if (still >= 15 || Date.now() - t0 > 6000) stop();
+    }, 120);
+    hands.forEach((h) => window.addEventListener(h, stop, true));
+    sbGoStop.current = stop;
+  };
+  useEffect(() => () => sbGoStop.current?.(), []);
   useEffect(() => {
     if (!sbOn || sb) return;
     let alive = true;
@@ -2334,7 +2376,7 @@ export function ScreenerPage({
                   title={`${l.rows.length}종목 · ▲${l.up} ▼${l.dn}`}
                   onClick={() => {
                     if (sbFold.has(l.id)) toggleFold(l.id);
-                    document.querySelector(`[data-sb="${CSS.escape(l.id)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+                    goLabel(l.id);
                   }}
                 >
                   <b>{k + 1}</b> <span className="sb-top-nm">{l.label}</span>{" "}
@@ -2366,10 +2408,11 @@ export function ScreenerPage({
                 <button
                   key={l.id}
                   className="sb-top-i"
-                  title={`${l.pageName} · ▲${l.up} ▼${l.dn} — 누르면 그 쪽으로`}
+                  title={`${l.pageName} · ▲${l.up} ▼${l.dn} — 누르면 그 레이블로`}
                   onClick={() => {
                     setSbPage(l.page);
                     if (sbFold.has(l.id)) toggleFold(l.id);
+                    goLabel(l.id);
                   }}
                 >
                   <b>{k + 1}</b> <span className="sb-top-nm">{l.label.replace(/\s*\(.*\)\s*$/, "")}</span>{" "}
@@ -2406,6 +2449,7 @@ export function ScreenerPage({
               n.delete(sbPopAt.sec.id);
               saveFold(n);
               setSbPop(null);
+              goLabel(sbPopAt.sec.id);
             }}
           />
         )}

@@ -25984,3 +25984,5 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 720px) {
   .pp-b { min-height: 36px; }
 }
+/* 상위 레이블을 눌러 갈 때 위에 붙은 띠(머리줄·메뉴 탭·표 머리) 밑에 서게 (2026-12-23) */
+[data-sb] { scroll-margin-top: 104px; }
