@@ -459,29 +459,29 @@ export function RoutinePage() {
             );
           })}
         </section>
-      </div>
 
-      {/* ④ 독한 한마디 — 벤티지가 빨간 글씨로 청한 자리 */}
-      {verdict && verdict.date === date && (
-        <section className="card rt-verdict">
-          <div className="rt-v-title">{verdict.title}</div>
-          <p className="rt-v-body">{verdict.body}</p>
-          {verdict.facts.map((f) => (
-            <p key={f} className="rt-v-fact">{f}</p>
-          ))}
-          {verdict.scenarios.length > 0 && (
-            <dl className="rt-v-sc">
-              {verdict.scenarios.map((s) => (
-                <div key={s.name}>
-                  <dt>{s.name}</dt>
-                  <dd>{s.text}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {verdict.next && <div className="rt-v-next">{verdict.next}</div>}
-        </section>
-      )}
+        {/* ④ 독한 한마디 — PC 는 달력 밑(벤티지: "밑에 있으니깐 임팩트 떨어진다"), 폰은 명언보다 위 맨 꼭대기("폰에서도 맨위에"). 날짜를 바꿀 때 지웠다 그리면 폰 화면이 출렁여서 새 답이 올 때까지 흐리게 둔다 */}
+        {verdict && (
+          <section className={`card rt-verdict${verdict.date === date ? "" : " stale"}`}>
+            <div className="rt-v-title">{verdict.title}</div>
+            <p className="rt-v-body">{verdict.body}</p>
+            {verdict.facts.map((f) => (
+              <p key={f} className="rt-v-fact">{f}</p>
+            ))}
+            {verdict.scenarios.length > 0 && (
+              <dl className="rt-v-sc">
+                {verdict.scenarios.map((s) => (
+                  <div key={s.name}>
+                    <dt>{s.name}</dt>
+                    <dd>{s.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {verdict.next && <div className="rt-v-next">{verdict.next}</div>}
+          </section>
+        )}
+      </div>
 
       {/* 편집 시트 */}
       {editing && (
