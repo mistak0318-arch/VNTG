@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type RoutineDay, type RoutineDaySummary, type RoutineItem, type RoutineSlot } from "../api";
+import { api, type RoutineDay, type RoutineDaySummary, type RoutineItem, type RoutineSlot, type RoutineVerdict } from "../api";
 
 /**
  * 하루 루틴 (2026-11-30 — 벤티지: "내가 매일 해야하는 일들을 예전엔 매일 했었는데
@@ -120,6 +120,28 @@ export function RoutinePage() {
   useEffect(() => {
     void loadMonth(view.y, view.m);
   }, [view.y, view.m, loadMonth]);
+
+  /* ---------------- 독한 한마디 (2026-12-23) ---------------- */
+
+  const [verdict, setVerdict] = useState<RoutineVerdict | null>(null);
+  /**
+   * 체크·항목이 바뀐 **서버 답이 온 뒤에** 다시 묻는다(`day` 가 그때 바뀐다). 체크를 누르는 순간의
+   * 낙관적 갱신에도 한 번 부르지만, 뒤따르는 답이 덮는다. 늦게 온 옛 답은 버린다.
+   */
+  useEffect(() => {
+    let dead = false;
+    const t = setTimeout(() => {
+      api.routineVerdict(date).then(
+        (v) => !dead && setVerdict(v),
+        /* 곁가지다 — 못 받으면 안 보일 뿐 */
+        () => !dead && setVerdict(null),
+      );
+    }, 250);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [date, day]);
 
   /* ---------------- 체크 ---------------- */
 
@@ -438,6 +460,28 @@ export function RoutinePage() {
           })}
         </section>
       </div>
+
+      {/* ④ 독한 한마디 — 벤티지가 빨간 글씨로 청한 자리 */}
+      {verdict && verdict.date === date && (
+        <section className="card rt-verdict">
+          <div className="rt-v-title">{verdict.title}</div>
+          <p className="rt-v-body">{verdict.body}</p>
+          {verdict.facts.map((f) => (
+            <p key={f} className="rt-v-fact">{f}</p>
+          ))}
+          {verdict.scenarios.length > 0 && (
+            <dl className="rt-v-sc">
+              {verdict.scenarios.map((s) => (
+                <div key={s.name}>
+                  <dt>{s.name}</dt>
+                  <dd>{s.text}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {verdict.next && <div className="rt-v-next">{verdict.next}</div>}
+        </section>
+      )}
 
       {/* 편집 시트 */}
       {editing && (

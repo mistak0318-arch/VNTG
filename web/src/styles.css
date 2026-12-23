@@ -23794,6 +23794,18 @@ tr.gv-strong td:first-child { color: var(--text); }
 }
 .rt-streak b { color: var(--green); font-size: 1.05rem; }
 
+/* ---- 독한 한마디 — 통째로 빨간 글씨 (2026-12-23, 벤티지) ---- */
+.rt-verdict { margin-top: 14px; color: var(--red); word-break: keep-all; line-height: 1.6; }
+.rt-v-title { font-size: 1.35rem; font-weight: 800; line-height: 1.35; }
+.rt-v-body { margin: 6px 0 12px; font-size: 1.02rem; font-weight: 600; }
+.rt-v-fact { margin: 0 0 4px; }
+.rt-v-sc { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.rt-v-sc > div { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; }
+.rt-v-sc dt { font-weight: 800; }
+.rt-v-sc dd { margin: 0; }
+@media (max-width: 600px) { .rt-v-sc > div { grid-template-columns: 1fr; gap: 0; } }
+.rt-v-next { margin-top: 14px; font-size: 1.05rem; font-weight: 800; }
+
 /* ---- 그날의 목록 ---- */
 .rt-list-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .rt-badge {

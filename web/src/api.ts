@@ -2347,6 +2347,8 @@ export const api = {
     getJson<{ year: number; month: number; days: RoutineDaySummary[] }>(
       `/api/routine/month?year=${year}&month=${month}`,
     ),
+  /** 그날의 독한 한마디 — 체크 기록으로 센다 */
+  routineVerdict: (date: string) => getJson<RoutineVerdict>(`/api/routine/verdict?date=${date}`),
   routineQuoteCategories: () =>
     getJson<{ total: number; categories: { c: string; n: number }[] }>("/api/routine/quote-categories"),
   routineItemAdd: (patch: Partial<RoutineItem> & { label: string }) =>
@@ -9404,6 +9406,17 @@ export interface RoutineDaySummary {
   date: string;
   due: number;
   done: number;
+}
+
+export interface RoutineVerdict {
+  date: string;
+  mode: string;
+  good: boolean;
+  title: string;
+  body: string;
+  facts: string[];
+  scenarios: { name: string; text: string }[];
+  next: string | null;
 }
 
 export interface RoutineQuote {

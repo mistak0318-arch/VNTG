@@ -9,6 +9,7 @@ import {
   setCheck,
   streak,
   updateItem,
+  verdictOf,
   type RoutineSlot,
 } from "../routineStore.js";
 import { CATEGORIES, quoteCounts, quoteOfDay, QUOTES, type QuoteCategory } from "../quotes/index.js";
@@ -59,6 +60,16 @@ export function createRoutineRouter(): Router {
         return;
       }
       res.json({ year, month, days: await monthSummary(year, month) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** 그날의 독한 한마디 (2026-12-23) */
+  router.get("/verdict", async (req, res, next) => {
+    try {
+      const date = typeof req.query.date === "string" && /^\d{8}$/.test(req.query.date) ? req.query.date : today();
+      res.json(await verdictOf(date));
     } catch (err) {
       next(err);
     }

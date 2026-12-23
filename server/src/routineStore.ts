@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildVerdict, type RoutineVerdict } from "./routineVerdict.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ITEMS_FILE = resolve(__dirname, "..", "data", "routine.json");
@@ -328,6 +329,11 @@ export async function monthSummary(year: number, month: number): Promise<Routine
     out.push({ date, due, done });
   }
   return out;
+}
+
+/** 그날까지의 평가 — 숫자는 전부 체크 기록에서 센다 (2026-12-23) */
+export async function verdictOf(date: string): Promise<RoutineVerdict> {
+  return buildVerdict(dayKey(date), sortItems(await loadItems()), await loadLog());
 }
 
 /** 이어서 며칠째인가 — 오늘(또는 준 날짜)부터 거꾸로, 「해야 할 걸 다 한 날」을 센다 */
