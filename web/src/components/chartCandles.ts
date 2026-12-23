@@ -66,6 +66,11 @@ function parseMinuteTime(cntrTm: string): UTCTimestamp | null {
 export function toCandles(chart: RawRecord | null, period: Period): Candle[] {
   const cfg = PERIOD_CONFIG[period];
   const isIntraday = cfg.intraday === true;
+  /*
+   * 주기를 막 바꾼 순간에는 **앞 주기의 응답**이 한 번 더 들어온다. 틱 응답을 분봉으로 읽으면 같은 시각이
+   * 수백 개라 차트가 「시각 순서」 오류로 화면째 죽는다(2026-12-23 실측) — 제 응답이 아니면 비운다.
+   */
+  if (chart && !cfg.listKeys.some((k) => k in chart)) return [];
 
   const out: Candle[] = [];
   for (const c of pickList(chart ?? undefined, cfg.listKeys)) {
@@ -92,6 +97,14 @@ export function toCandles(chart: RawRecord | null, period: Period): Candle[] {
       /* 거래대금(백만원) — 일·주·월봉만 준다. 분봉은 없어 undefined (2026-09-09) */
       value: Number.isFinite(Number(c.trde_prica)) && c.trde_prica !== undefined ? Math.abs(Number(c.trde_prica)) : undefined,
     };
+    /*
+     * 년봉의 거래대금만 **원** 단위다(2026-12-23 실측: 2025년 341조 ÷ 46.7억주 = 73,272원, 그해 값폭 안).
+     * 오래된 해는 액면분할이 거래량에만 반영돼 안 맞으므로, 평균단가가 그해 고저 안일 때만 쓴다.
+     */
+    if (period === "year" && candle.value !== undefined) {
+      const avg = candle.value / (candle.volume || 1);
+      candle.value = avg >= candle.low && avg <= candle.high ? candle.value / 1e6 : undefined;
+    }
     if (![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite)) continue;
     out.push(candle);
   }
@@ -111,6 +124,12 @@ export function toCandles(chart: RawRecord | null, period: Period): Candle[] {
       const t = (c.time as number) + (secs.length === out.length ? secs[i] : 0) + 0.001;
       prev = t > prev ? t : prev + 0.001;
       c.time = (Math.round(prev * 1000) / 1000) as UTCTimestamp;
+      /* 1틱봉은 체결 하나라 시=고=저=종 — 점으로 찍혀 안 보인다. 직전 체결가에서 이어 그려 오르내림이 보이게 한다 */
+      if (period === "t1" && i > 0) {
+        c.open = out[i - 1].close;
+        c.high = Math.max(c.high, c.open);
+        c.low = Math.min(c.low, c.open);
+      }
     });
   }
   /*
@@ -128,7 +147,9 @@ export function toCandles(chart: RawRecord | null, period: Period): Candle[] {
   if (last && last.volume === 0 && last.open === last.high && last.high === last.low && last.low === last.close) {
     out.pop();
   }
-  return out;
+  /* 같은 시각이 겹치면 뒤엣것만 — 차트는 시각이 꼭 커져야 그린다 */
+  const keyOf = (t: Candle["time"]) => (typeof t === "object" ? t.year * 10000 + t.month * 100 + t.day : Number(t));
+  return out.filter((c, i) => i === out.length - 1 || keyOf(out[i + 1].time) > keyOf(c.time));
 }
 
 /**

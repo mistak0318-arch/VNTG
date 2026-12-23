@@ -1224,7 +1224,7 @@ export function CandleChart({
        * **칸 밖으로 못 나가게** (2026-12-04 — 벤티지: "자꾸 이렇게 칸을 나가버리네"). 오른쪽은 마지막 봉,
        * 왼쪽은 첫 봉에서 멈춘다. 둘 다 묶으면 「다 보이는 것보다 더 축소」도 막혀 봉이 왼쪽 반에 쪼그라들지 않는다.
        */
-      timeScale: { borderColor: c.border, timeVisible: intraday, secondsVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      timeScale: { borderColor: c.border, timeVisible: intraday, secondsVisible: intraday, fixLeftEdge: true, fixRightEdge: true },
       /*
        * **세로 조작을 잠근다.**
        *
