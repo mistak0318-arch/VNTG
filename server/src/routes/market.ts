@@ -575,6 +575,37 @@ export function createMarketRouter(client: KiwoomClient): Router {
     }
   });
 
+  // 년봉 차트 (ka10094) · 틱 차트 (ka10079) — 2026-12-23, 증권플러스식 주기 고르기
+  router.get("/chart/yearly/:code", async (req, res, next) => {
+    try {
+      const { data } = await client.request(CHART_RESOURCE, "ka10094", {
+        stk_cd: req.params.code,
+        base_dt: todayYyyymmdd(),
+        upd_stkpc_tp: "1",
+      }, { noAl: true });
+      res.json(data);
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get("/chart/tick/:code", async (req, res, next) => {
+    try {
+      const tic = String(req.query.tic_scope ?? "1");
+      if (!["1", "3", "5", "10", "30"].includes(tic)) {
+        res.status(400).json({ error: "틱은 1·3·5·10·30 만 됩니다" });
+        return;
+      }
+      const { data } = await client.request(CHART_RESOURCE, "ka10079", {
+        stk_cd: req.params.code,
+        tic_scope: tic,
+        upd_stkpc_tp: "1",
+      }, { noAl: true });
+      res.json(data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // 종목별 투자자(외인/기관) 순매매 차트 (ka10060)
   router.get("/chart/investor/:code", async (req, res, next) => {
     try {

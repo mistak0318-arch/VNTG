@@ -10,25 +10,39 @@ import type { Candle } from "./CandleChart";
  * 파싱을 양쪽 밖에 두면 고리가 없어진다.
  */
 
-export type Period = "m3" | "m5" | "m15" | "m30" | "m60" | "day" | "week" | "month";
+export type Period =
+  | "t1" | "t3" | "t5" | "t10" | "t30"
+  | "m1" | "m3" | "m5" | "m10" | "m15" | "m30" | "m60"
+  | "day" | "week" | "month" | "year";
+
+const TICK_KEYS = ["stk_tic_chart_qry"];
 
 const MINUTE_KEYS = ["stk_min_pole_chart_qry"];
 
 export const PERIOD_CONFIG: Record<
   Period,
-  { label: string; fetch: (code: string) => Promise<RawRecord>; listKeys: string[]; intraday?: boolean }
+  { label: string; fetch: (code: string) => Promise<RawRecord>; listKeys: string[]; intraday?: boolean; tick?: boolean }
 > = {
+  t1: { label: "1틱", fetch: (c) => api.tickChart(c, "1"), listKeys: TICK_KEYS, intraday: true, tick: true },
+  t3: { label: "3틱", fetch: (c) => api.tickChart(c, "3"), listKeys: TICK_KEYS, intraday: true, tick: true },
+  t5: { label: "5틱", fetch: (c) => api.tickChart(c, "5"), listKeys: TICK_KEYS, intraday: true, tick: true },
+  t10: { label: "10틱", fetch: (c) => api.tickChart(c, "10"), listKeys: TICK_KEYS, intraday: true, tick: true },
+  t30: { label: "30틱", fetch: (c) => api.tickChart(c, "30"), listKeys: TICK_KEYS, intraday: true, tick: true },
+  m1: { label: "1분", fetch: (c) => api.minuteChart(c, "1"), listKeys: MINUTE_KEYS, intraday: true },
   m3: { label: "3분", fetch: (c) => api.minuteChart(c, "3"), listKeys: MINUTE_KEYS, intraday: true },
   m5: { label: "5분", fetch: (c) => api.minuteChart(c, "5"), listKeys: MINUTE_KEYS, intraday: true },
+  m10: { label: "10분", fetch: (c) => api.minuteChart(c, "10"), listKeys: MINUTE_KEYS, intraday: true },
   m15: { label: "15분", fetch: (c) => api.minuteChart(c, "15"), listKeys: MINUTE_KEYS, intraday: true },
   m30: { label: "30분", fetch: (c) => api.minuteChart(c, "30"), listKeys: MINUTE_KEYS, intraday: true },
   m60: { label: "60분", fetch: (c) => api.minuteChart(c, "60"), listKeys: MINUTE_KEYS, intraday: true },
   day: { label: "일봉", fetch: (code) => api.dailyChart(code), listKeys: ["stk_dt_pole_chart_qry"] },
   week: { label: "주봉", fetch: (code) => api.weeklyChart(code), listKeys: ["stk_stk_pole_chart_qry"] },
   month: { label: "월봉", fetch: (code) => api.monthlyChart(code), listKeys: ["stk_mth_pole_chart_qry"] },
+  year: { label: "년봉", fetch: (code) => api.yearlyChart(code), listKeys: ["stk_yr_pole_chart_qry"] },
 };
 
 function parseDt(dt: string): BusinessDay | null {
+  if (/^\d{4}$/.test(dt)) return { year: Number(dt), month: 1, day: 1 };
   if (!/^\d{8}$/.test(dt)) return null;
   return { year: Number(dt.slice(0, 4)), month: Number(dt.slice(4, 6)), day: Number(dt.slice(6, 8)) };
 }
@@ -83,6 +97,22 @@ export function toCandles(chart: RawRecord | null, period: Period): Candle[] {
   }
   // API는 최신순으로 내려오므로 시간순(오름차순)으로 뒤집기
   out.reverse();
+  /*
+   * **틱은 1초에 여러 봉**인데 차트는 시각이 꼭 커져야 그린다. 초까지 살리고, 같은 초 안에서는
+   * 천분의 일씩 뒤로 민다 — 1초씩 밀면 체결이 몰린 종목에서 시각이 몇 분씩 어긋난다.
+   */
+  if (cfg.tick) {
+    const secs = pickList(chart ?? undefined, cfg.listKeys)
+      .filter((c) => parseMinuteTime(String(c.cntr_tm ?? "")))
+      .map((c) => Number(String(c.cntr_tm).slice(12, 14)) || 0)
+      .reverse();
+    let prev = 0;
+    out.forEach((c, i) => {
+      const t = (c.time as number) + (secs.length === out.length ? secs[i] : 0) + 0.001;
+      prev = t > prev ? t : prev + 0.001;
+      c.time = (Math.round(prev * 1000) / 1000) as UTCTimestamp;
+    });
+  }
   /*
    * **아직 안 열린 오늘은 봉이 아니다** (2026-09-11 — 벤티지: "차트에 NXT 시세가 안 나오네요").
    *

@@ -25968,3 +25968,19 @@ tr.gv-strong td:first-child { color: var(--text); }
 .jn-view-in { width: min(1180px, 100%); max-height: 100%; overflow: auto; padding: 12px; border-radius: 10px; background: var(--panel); color: var(--text); }
 .jn-view-in img { display: block; width: 100%; max-height: calc(100vh - 150px); object-fit: contain; }
 .jn-view-f { display: flex; justify-content: space-between; margin-top: 10px; }
+
+/* ══ 차트 주기 고르기 — [일][3분][1틱] (2026-12-23) ══ */
+.pp { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.pp-b {
+  position: relative; min-width: 50px; min-height: 30px; padding: 4px 13px; border: 1px solid transparent; margin: -1px; border-radius: 8px; background: none;
+  color: var(--muted); font: inherit; font-size: calc(0.84rem + 0.044rem * var(--fs-lift)); font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.pp-b::after { content: ""; position: absolute; right: 4px; bottom: 4px; border: 3px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: 0.6; }
+.pp-b.on { color: var(--text); border-color: var(--text); background: var(--bg); }
+.pp-menu { position: fixed; z-index: 5000; display: flex; flex-direction: column; overflow-y: auto; border: 1px solid var(--text); border-radius: 8px; background: var(--panel-2); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.pp-menu button { flex: none; padding: 11px 8px; border: none; background: none; color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.pp-menu button:hover { background: var(--border); }
+.pp-menu button.on { background: var(--bg); font-weight: 800; }
+@media (max-width: 720px) {
+  .pp-b { min-height: 36px; }
+}

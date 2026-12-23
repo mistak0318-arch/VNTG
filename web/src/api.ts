@@ -1036,6 +1036,8 @@ export const api = {
   opinion: (code: string) => getJson<OpinionSummary>(`/api/market/opinion/${code}`),
   weeklyChart: (code: string) => getJson(`/api/market/chart/weekly/${code}`),
   monthlyChart: (code: string) => getJson(`/api/market/chart/monthly/${code}`),
+  yearlyChart: (code: string) => getJson(`/api/market/chart/yearly/${code}`),
+  tickChart: (code: string, tic: string) => getJson(`/api/market/chart/tick/${code}?tic_scope=${tic}`),
   minuteChart: (code: string, tic: string) =>
     getJson(`/api/market/chart/minute/${code}?tic_scope=${tic}`),
   /** days 를 주면 그만큼 채울 때까지 연속조회한다 (한 번 = 100줄, 2026-08-31) */

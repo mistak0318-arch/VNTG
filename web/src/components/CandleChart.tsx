@@ -285,7 +285,9 @@ function tooltipDate(time: Time, intraday: boolean): string {
     const d = new Date(time * 1000);
     const md = `${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
     if (!intraday) return md;
-    return `${md} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+    /* 틱봉은 초까지 — 분봉 시각은 늘 60 으로 나눠떨어진다 (2026-12-23) */
+    const ss = time % 60 !== 0 ? `:${String(d.getUTCSeconds()).padStart(2, "0")}` : "";
+    return `${md} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}${ss}`;
   }
   return String(time);
 }
@@ -346,11 +348,13 @@ function tradeMarkers(
   const keyOf = (t: Time): number =>
     typeof t === "number" ? t : typeof t === "string" ? Date.parse(t) / 1000 : Date.UTC(t.year, t.month - 1, t.day) / 1000;
   const keys = candles.map((k) => keyOf(k.time));
+  /* 틱봉이면 체결 시각도 초까지 견준다 */
+  const tick = intraday && keys[0] % 60 !== 0;
   const bucket = new Map<number, { time: Time; buy: number; sell: number; buyAmt: number; sellAmt: number; buyN: number; sellN: number }>();
   for (const tr of trades) {
     const d = new Date(new Date(tr.at).getTime() + 9 * 3600_000); // KST
     const sec = intraday
-      ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()) / 1000
+      ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), tick ? d.getUTCSeconds() + 1 : 0) / 1000
       : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 1000;
     /* 그 시각이 든 봉 = time ≤ sec 인 마지막 봉. 첫 봉보다 앞이면 그린 구간 밖 */
     let idx = -1;

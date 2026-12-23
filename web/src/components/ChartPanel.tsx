@@ -8,6 +8,7 @@ import { setPref } from "../prefs";
 import { indOn, setIndOn, useChartPrefs } from "../useChartPrefs";
 import { ChartInsights } from "./ChartInsights";
 import { OwnTrend } from "./OwnTrend";
+import { PeriodPicker } from "./PeriodPicker";
 import { PERIOD_CONFIG, lastDays, toCandles, type Period } from "./chartCandles";
 import { useChartFullscreen } from "../useChartFullscreen";
 
@@ -51,7 +52,7 @@ const VENUES: { key: Venue; label: string; hint: string }[] = [
  * 어제와 견주고 싶을 때 3일, 다 보고 싶으면 전체를 고른다.
  * 일봉·주봉·월봉은 원래 길게 보는 것이라 이 칸이 안 나온다.
  */
-type SpanKind = "intraday" | "daily" | "weekly" | "monthly";
+type SpanKind = "tick" | "intraday" | "daily" | "weekly" | "monthly" | "yearly";
 
 /**
  * 봉 종류마다 **볼 만한 구간이 다르다.**
@@ -66,6 +67,12 @@ type SpanKind = "intraday" | "daily" | "weekly" | "monthly";
  * 그래서 주봉은 52·156, 월봉은 12·36 으로 **봉 단위에 맞춰** 센다. (0 이면 전체)
  */
 const SPAN_SETS: Record<SpanKind, { label: string; days: number }[]> = {
+  /* 틱은 하루가 다 안 들어온다 — 날이 아니라 봉 개수로 자른다 */
+  tick: [
+    { label: "100개", days: 100 },
+    { label: "300개", days: 300 },
+    { label: "전체", days: 0 },
+  ],
   intraday: [
     { label: "1일", days: 1 },
     { label: "3일", days: 3 },
@@ -88,6 +95,10 @@ const SPAN_SETS: Record<SpanKind, { label: string; days: number }[]> = {
     { label: "1년", days: 12 },
     { label: "3년", days: 36 },
     { label: "10년", days: 120 },
+    { label: "전체", days: 0 },
+  ],
+  yearly: [
+    { label: "10년", days: 10 },
     { label: "전체", days: 0 },
   ],
 };
@@ -268,9 +279,21 @@ export function ChartPanel({
    * 분봉으로 갔을 때도 전체가 나오면 다시 확대해야 한다. 기본값은 설정에서 정한다.
    */
   const kindOf = (p: Period): SpanKind =>
-    PERIOD_CONFIG[p].intraday ? "intraday" : p === "day" ? "daily" : p === "week" ? "weekly" : "monthly";
+    PERIOD_CONFIG[p].tick
+      ? "tick"
+      : PERIOD_CONFIG[p].intraday
+        ? "intraday"
+        : p === "day"
+          ? "daily"
+          : p === "week"
+            ? "weekly"
+            : p === "month"
+              ? "monthly"
+              : "yearly";
   const defaultSpan = (p: Period): number => {
     const k = kindOf(p);
+    if (k === "tick") return 300;
+    if (k === "yearly") return 0;
     if (k === "intraday") return prefs.spanIntraday;
     if (k === "daily") return prefs.spanDaily;
     if (k === "weekly") return prefs.spanWeekly;
@@ -467,7 +490,7 @@ export function ChartPanel({
        * 그 옛 봉에 지금 값을 칠하는 게 된다. 봉 시각이 구간의 시작인지 끝인지가 응답마다
        * 흔들려서 앞뒤 한 구간씩 허용한다.
        */
-      const mins = Number(period.slice(1)) || 1;
+      const mins = PERIOD_CONFIG[period].tick ? 1 : Number(period.slice(1)) || 1;
       const nowSec = (Date.now() + 9 * 3600_000) / 1000;
       const diff = nowSec - t;
       return Math.abs(diff) < mins * 60 ? [...rows.slice(0, -1), paint()] : rows;
@@ -487,7 +510,7 @@ export function ChartPanel({
         ? days === 0
         : period === "week"
           ? days >= 0 && days < 7
-          : t.year === y && t.month === mo;
+          : t.year === y && (period === "year" || t.month === mo);
     if (!inNow) return rows;
     return [...rows.slice(0, -1), paint()];
   })();
@@ -495,7 +518,7 @@ export function ChartPanel({
    * 분봉만 자른다. 자를 때도 **받은 것을 버리지 않는다** — 구간을 바꾸면 다시 안 받고
    * 바로 넓어진다(같은 응답을 다시 부르면 초당 제한만 먹는다).
    */
-  const candles = span > 0 ? lastDays(all, span) : all;
+  const candles = span <= 0 ? all : PERIOD_CONFIG[period].tick ? all.slice(-span) : lastDays(all, span);
 
   /* ---------------- 크게 보기 ----------------
    *
@@ -583,31 +606,15 @@ export function ChartPanel({
         ))}
       </select>
       <span className="period-sep" />
-      {/*
-        봉 종류도 **드롭박스로 접는다.**
-
-        여덟 개를 버튼으로 늘어놓으면 도구줄이 화면을 넘어 가로로 굴러간다.
-        거기에 분봉 구간까지 붙으니 열한 개가 되어 정작 자주 누르는 게 밖으로 밀렸다.
-
-        고르는 값이 많으면 **접는 게 맞다** — 봉은 한 번 정하면 한동안 그대로 보는 값이고,
-        분봉을 켠 뒤 자주 바꾸는 건 **구간**이라 그쪽만 버튼으로 남긴다.
-      */}
-      <select
-        className="period-select"
-        value={period}
-        onChange={(e) => {
-          const p = e.target.value as Period;
+      {/* 봉 종류 — 증권플러스식 세 칸 (2026-12-23). 까닭은 `PeriodPicker` 머리말 */}
+      <PeriodPicker
+        period={period}
+        onPick={(p) => {
           setPeriod(p);
           // 봉이 바뀌면 그 봉의 기본 구간으로 — 안 그러면 매번 다시 확대해야 한다
           setSpan(defaultSpan(p));
         }}
-      >
-        {(Object.keys(PERIOD_CONFIG) as Period[]).map((p) => (
-          <option key={p} value={p}>
-            {PERIOD_CONFIG[p].label}
-          </option>
-        ))}
-      </select>
+      />
       {/* 구간 — 봉 종류마다 고를 수 있는 것이 다르다 */}
       <span className="period-sep" />
       {SPAN_SETS[kindOf(period)].map((sp) => (
@@ -615,7 +622,7 @@ export function ChartPanel({
           key={sp.label}
           className={`period-btn span ${sp.days === span ? "active" : ""}`}
           onClick={() => setSpan(sp.days)}
-          title={sp.days === 0 ? "받아온 전체" : `최근 ${sp.days}거래일`}
+          title={sp.days === 0 ? "받아온 전체" : kindOf(period) === "intraday" ? `최근 ${sp.days}거래일` : `최근 ${sp.days}봉`}
         >
           {sp.label}
         </button>
