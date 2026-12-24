@@ -8,6 +8,7 @@ import {
   type MouseEventParams,
   type SeriesMarker,
   type Time,
+  TrackingModeExitMode,
 } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setPref } from "../prefs";
@@ -1766,7 +1767,12 @@ export function CandleChart({
         moveRaf = 0;
         const p = movePending;
         movePending = null;
-        if (!p || performance.now() < busyUntil) return;
+        /*
+         * **「없애라」는 쉬는 중에도 버리지 않는다** (2026-12-24 — 벤티지: "선택해제해도 저 박스가 안 없어지네").
+         * 폰에서 탭할 때 손가락이 1~2px 만 흔들려도 위 `markBusy` 가 걸리고, 그 180ms 안에 온 해제 신호를
+         * 버려서 값 띠만 남았다. 해제는 다시 오지 않으므로 한 번 버리면 끝까지 떠 있는다.
+         */
+        if (!p || (p.time && performance.now() < busyUntil)) return;
         onMoveNow(p);
       });
     };
@@ -1776,6 +1782,8 @@ export function CandleChart({
       if (tip && tip.style.display !== "none") tip.style.display = "none";
     };
     const onPtrMove = (e: PointerEvent) => {
+      /* 길게 눌러 값을 짚는 중(띠가 떠 있음)이면 끌기가 아니라 **훑기**다 — 쉬면 띠가 옛 봉 값에 멈춘다 */
+      if (e.pointerType === "touch" && barRef.current?.classList.contains("show")) return;
       if (e.buttons & 1) markBusy();
     };
     el.addEventListener("wheel", markBusy, { passive: true });
@@ -1932,6 +1940,67 @@ export function CandleChart({
 
     wireCrosshair();
 
+    /*
+     * **박스가 떠 있을 때 어디든 톡 치면 닫힌다** (2026-12-24). 라이브러리는 「길게 누른 그 칸」을 다시 쳤을
+     * 때만, 그것도 손가락이 안 미끄러졌을 때만 풀어 준다 — 거래량 칸이나 차트 바깥을 치면 남았다.
+     * 손을 떼는 순간 풀리게 잠깐 바꿨다가 되돌린다(훑는 동안엔 그대로 남아야 해서 늘 켜 두지는 않는다).
+     */
+    let tapFrom: { x: number; y: number; at: number } | null = null;
+    let tapTimer: ReturnType<typeof setTimeout> | undefined;
+    const showing = () => Boolean(barRef.current?.classList.contains("show")) || (tipRef.current?.style.display ?? "none") !== "none";
+    const setExit = (exitMode: TrackingModeExitMode) => {
+      for (const { ch } of allCharts()) ch.applyOptions({ trackingMode: { exitMode } });
+    };
+    /**
+     * 짚던 칸이 아닌 곳을 쳤으면 그 칸은 손 뗀 걸 모른다 — 다음 길게 누르기가 한 번 헛돈다. 풀어 주는
+     * 공개 함수가 없어서 그 칸에 짧은 터치를 한 번 흘려 준다. 그리기 도구가 켜져 있으면 점이 찍히므로 안 한다.
+     */
+    /** 손가락이 닿았던 칸들. 십자선 신호로 세면 안 된다 — 실시간 갱신이 옮겨 받은 칸에서도 신호를 낸다 */
+    const touched = new Set<HTMLElement>();
+    const releaseTracking = (hit: EventTarget | null) => {
+      if (toolRef.current === "none") {
+        for (const box of touched) if (!(hit instanceof Node && box.contains(hit))) releaseOne(box);
+      }
+      touched.clear();
+    };
+    const releaseOne = (box: HTMLElement) => {
+      if (!box.isConnected) return;
+      const cv = [...box.querySelectorAll("canvas")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+      const top = cv?.parentElement ? [...cv.parentElement.querySelectorAll("canvas")].pop() : cv;
+      if (!top) return;
+      try {
+        const q = top.getBoundingClientRect();
+        const touch = new Touch({ identifier: 987_654, target: top, clientX: q.left + q.width / 2, clientY: q.top + q.height / 2 });
+        top.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+        top.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [touch] }));
+      } catch {
+        /* Touch 를 못 만드는 브라우저 — 다음 길게 누르기가 한 번 헛돌 뿐이다 */
+      }
+    };
+    const onTapDown = (e: PointerEvent) => {
+      if (e.pointerType === "touch") {
+        const box = allCharts().map(({ ch }) => ch.chartElement()).find((b) => e.target instanceof Node && b.contains(e.target));
+        if (box) touched.add(box);
+      }
+      tapFrom = e.pointerType === "touch" && e.isPrimary && showing() ? { x: e.clientX, y: e.clientY, at: performance.now() } : null;
+    };
+    const onTapUp = (e: PointerEvent) => {
+      const from = tapFrom;
+      tapFrom = null;
+      if (!from || performance.now() - from.at > 300 || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 12) return;
+      setExit(TrackingModeExitMode.OnTouchEnd);
+      clearTimeout(tapTimer);
+      const hit = e.target;
+      tapTimer = setTimeout(() => {
+        releaseTracking(hit);
+        setExit(TrackingModeExitMode.OnNextTap);
+        for (const { ch } of allCharts()) ch.clearCrosshairPosition();
+        onMove({});
+      }, 60);
+    };
+    document.addEventListener("pointerdown", onTapDown, true);
+    document.addEventListener("pointerup", onTapUp, true);
+
     resizeRef.current = resize;
     lastWidthRef.current = el.clientWidth;
     window.addEventListener("resize", resize);
@@ -2001,6 +2070,9 @@ export function CandleChart({
     setChartEpoch((e) => e + 1);
     return () => {
       if (moveRaf) cancelAnimationFrame(moveRaf);
+      clearTimeout(tapTimer);
+      document.removeEventListener("pointerdown", onTapDown, true);
+      document.removeEventListener("pointerup", onTapUp, true);
       el.removeEventListener("wheel", markBusy);
       el.removeEventListener("pointermove", onPtrMove);
       window.removeEventListener("resize", resize);
