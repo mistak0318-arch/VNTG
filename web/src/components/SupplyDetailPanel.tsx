@@ -23,6 +23,15 @@ function fmtDt(dt: string): string {
   return `${dt.slice(4, 6)}/${dt.slice(6, 8)}`;
 }
 
+/**
+ * 대차잔고는 다음 날 나온다. 그 전까지 키움은 오늘 줄을 **잔고 0** 으로 준다 — 그대로 그리면 300만 주가
+ * 하루 만에 0 이 된 절벽이 선다(2026-12-24). 최신 쪽에 붙은 0 만 뗀다. 전부 0 이면 진짜 없는 종목이라 둔다.
+ */
+function publishedLending(rows: RawRecord[]): RawRecord[] {
+  const i = rows.findIndex((r) => num(r.rmnd) !== 0);
+  return i > 0 ? rows.slice(i) : rows;
+}
+
 /** 최신순 응답을 차트용(시간 오름차순) 시계열로 */
 function seriesFrom(rows: RawRecord[], valueKey: string, transform = num): TrendSeries["data"] {
   return rows
@@ -75,7 +84,7 @@ export function SupplyMiniCharts({ code }: { code: string }) {
   if (!data) return null;
 
   const foreignRows = pickList(data.f, FOREIGN_KEYS);
-  const lendingRows = pickList(data.l, LENDING_KEYS);
+  const lendingRows = publishedLending(pickList(data.l, LENDING_KEYS));
   const shortRows = pickList(data.s, SHORT_KEYS);
 
   return (
@@ -350,7 +359,7 @@ export function SupplyDetailPanel({ code, cellKey }: { code: string; cellKey?: s
   // 응답은 최신순 → 차트는 시간순이 필요하므로 뒤집는다
   const foreignRows = pickList(foreign ?? undefined, FOREIGN_KEYS);
   const shortRows = pickList(short ?? undefined, SHORT_KEYS);
-  const lendingRows = pickList(lending ?? undefined, LENDING_KEYS);
+  const lendingRows = publishedLending(pickList(lending ?? undefined, LENDING_KEYS));
 
   const foreignSort = useSortableTable(foreignRows);
   const shortSort = useSortableTable(shortRows);

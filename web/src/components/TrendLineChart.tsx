@@ -1,4 +1,4 @@
-import { createChart, ColorType, LineStyle, type BusinessDay } from "lightweight-charts";
+import { createChart, ColorType, LineStyle, type BusinessDay, type IChartApi, type ISeriesApi } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import { chartColors, useAppearance } from "../useAppearance";
 
@@ -23,8 +23,21 @@ export interface TrendSeries {
 export function TrendLineChart({ series, height = 240 }: { series: TrendSeries[]; height?: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { theme } = useAppearance();
+  const chartRef = useRef<IChartApi | null>(null);
+  /** 그려 둔 선들 — `sig` 는 마지막으로 넣은 데이터의 지문, `range` 는 기간의 지문 */
+  const linesRef = useRef<Map<number, { api: ISeriesApi<"Line"> | ISeriesApi<"Histogram">; sig: string; range: string }>>(new Map());
+
+  /**
+   * **차트는 모양이 바뀔 때만 새로 만든다** (2026-12-24). 부모가 실시간 시세마다 새 배열을 넘기는데,
+   * 배열이 새것이라는 이유로 차트를 통째로 지웠다 다시 그렸다 — 장중 종목상세에서 넷이 1초마다.
+   * 폰이 뜨거워지고, 확대해 둔 자리도 매초 풀렸다. 값은 아래 effect 가 **달라졌을 때만** 넣는다.
+   */
+  const shape = JSON.stringify(series.map((s) => [s.label, s.color, s.axis ?? "right", s.type ?? "line", s.data.length > 0]));
+  const seriesRef = useRef(series);
+  seriesRef.current = series;
 
   useEffect(() => {
+    const series = seriesRef.current;
     const c = chartColors(theme);
     const el = containerRef.current;
     if (!el || series.every((s) => s.data.length === 0)) return;
@@ -48,8 +61,10 @@ export function TrendLineChart({ series, height = 240 }: { series: TrendSeries[]
       },
     });
 
-    for (const s of series) {
-      if (s.data.length === 0) continue;
+    const lines = linesRef.current;
+    lines.clear();
+    series.forEach((s, i) => {
+      if (s.data.length === 0) return;
       const options = {
         color: s.color,
         priceScaleId: s.axis === "left" ? "left" : "right",
@@ -61,18 +76,48 @@ export function TrendLineChart({ series, height = 240 }: { series: TrendSeries[]
         s.type === "histogram"
           ? chart.addHistogramSeries({ color: s.color, priceScaleId: options.priceScaleId, priceLineVisible: false })
           : chart.addLineSeries(options);
-      line.setData(s.data);
-    }
+      lines.set(i, { api: line, sig: "", range: "" });
+    });
+    chartRef.current = chart;
 
-    chart.timeScale().fitContent();
-
-    const resize = () => chart.applyOptions({ width: el.clientWidth });
-    window.addEventListener("resize", resize);
+    /* 접힌 칸에서 폭 0 으로 태어날 수 있다. 예전엔 매초 새로 만들어 저절로 나았으니, 이제는 폭을 지켜본다 */
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      if (w === 0 || w === width) return;
+      /* 폭이 크게 바뀌면(창 크기·돌리기·펴기) 다시 맞춘다. 스크롤바 몇 px 로는 확대를 안 푼다 */
+      const refit = Math.abs(w - width) > 40;
+      width = w;
+      chart.applyOptions({ width: w });
+      if (refit) chart.timeScale().fitContent();
+    });
+    ro.observe(el);
     return () => {
-      window.removeEventListener("resize", resize);
+      ro.disconnect();
+      chartRef.current = null;
+      lines.clear();
       chart.remove();
     };
-  }, [series, height, theme]);
+  }, [shape, height, theme]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    let refit = false;
+    series.forEach((s, i) => {
+      const line = linesRef.current.get(i);
+      if (!line) return;
+      const sig = JSON.stringify(s.data);
+      if (sig === line.sig) return;
+      line.api.setData(s.data);
+      line.sig = sig;
+      /* 기간이 바뀌었을 때만 화면을 다시 맞춘다 — 오늘 값만 움직인 거면 확대해 둔 자리를 지킨다 */
+      const range = JSON.stringify([s.data[0]?.time, s.data.length]);
+      if (range !== line.range) refit = true;
+      line.range = range;
+    });
+    if (refit) chart.timeScale().fitContent();
+  }, [series, shape, height, theme]);
 
   if (series.every((s) => s.data.length === 0)) {
     return <div className="empty">데이터 없음</div>;
