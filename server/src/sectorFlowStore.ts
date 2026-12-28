@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { KiwoomClient } from "./kiwoomClient.js";
 import { cleanupStartMinute } from "./marketHours.js";
 import { noteLife } from "./lifecycle.js";
+import { isTradingDate } from "./tradingDay.js";
 
 /**
  * 업종별 투자자 순매수 누적.
@@ -490,6 +491,14 @@ export async function backfillSectorFlow(
     const fp = fingerprint(day);
     const last = kept[kept.length - 1];
     if (fp && last && fingerprint(last) === fp) {
+      /*
+       * 달력이 **앞은 거래일 · 뒤는 휴장일**이라고 하면 앞의 것이 진짜다 (2026-12-28).
+       * 성탄절(12/25 금)이 24일 값을 달고 살아남아 24일이 사라졌었다. 달력이 갈라 주지 못하면 옛 규칙대로.
+       */
+      if (isTradingDate(last.date) && !isTradingDate(day.date)) {
+        skipped += 1;
+        continue;
+      }
       // 같은 지문이면 **앞의 것을 버리고 뒤의 것(진짜 거래일)을 남긴다**
       kept.pop();
       skipped += 1;

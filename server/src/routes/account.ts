@@ -301,9 +301,10 @@ export function createAccountRouter(client: KiwoomClient): Router {
    *
    * 기록 실패가 화면을 막지 않게 기다리지 않는다.
    */
-  const evaluate = async () => {
+  const evaluate = async (peek = false) => {
     const accounts = await evaluateAccounts(client);
-    void recordSnapshot(accounts).catch(() => undefined);
+    /* 클로드 연결(MCP)이 볼 때는 안 남긴다 — 사람이 화면을 연 때만 점을 찍는다 */
+    if (!peek) void recordSnapshot(accounts).catch(() => undefined);
     return accounts;
   };
 
@@ -317,9 +318,9 @@ export function createAccountRouter(client: KiwoomClient): Router {
   });
 
   /** 평가금액·수익률은 저장값이 아니라 조회 시점에 계산한다 */
-  router.get("/manual", async (_req, res, next) => {
+  router.get("/manual", async (req, res, next) => {
     try {
-      res.json({ accounts: await evaluate() });
+      res.json({ accounts: await evaluate(req.query.peek === "1") });
     } catch (err) {
       next(err);
     }

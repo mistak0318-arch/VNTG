@@ -64,7 +64,7 @@ export function McpConnectPanel() {
         <div>
           <b>{st.exists ? "열려 있음" : "닫혀 있음"}</b>
           <span className="login-set-hint">
-            클로드가 이 앱을 <b>읽기만</b> 합니다. 주문·계좌·보유종목·설정은 못 봅니다.
+            클로드가 이 앱을 <b>읽기만</b> 합니다. 보유종목은 이름·수익률·비중까지만 보고, 금액·수량·주문은 못 봅니다.
             {st.exists && ` 만든 때 ${when(st.createdAt)} · 마지막 사용 ${when(st.lastUsedAt)}`}
           </span>
         </div>

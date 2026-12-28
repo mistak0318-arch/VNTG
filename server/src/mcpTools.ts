@@ -6,7 +6,7 @@ import { INTERNAL_HEADER, internalPass } from "./auth.js";
  * 새로 계산하는 것은 없다 — 화면이 쓰는 길(`/api/...`)을 서버 안에서 그대로 불러 **작게 추려** 준다.
  * 그래서 화면과 숫자가 어긋날 수 없고, 과부하 관문·캐시도 똑같이 거친다.
  *
- * ⚠️ **읽기만.** 주문·계좌·보유종목·설정은 여기 넣지 않는다(벤티지와 정한 선). 앱의 GET 중에도 부수효과가 있는
+ * ⚠️ **읽기만.** 보유종목은 이름·수익률·비중까지만, 설정은 보기만(2026-12-28 벤티지가 정한 선). 주문·금액·수량·예수금·열쇠·방 번호는 넣지 않는다. 앱의 GET 중에도 부수효과가 있는
  * 것(텔레그램 발송·동기화)이 있으니, 새 도구를 더할 때는 그 길이 정말 읽기만 하는지 보고 넣는다.
  * ⚠️ 금액 단위는 **값 이름에** 적는다([[ai-money-units-per-value]] — 제목에만 적으면 AI 가 환산하다 틀린다).
  */
@@ -108,6 +108,8 @@ const RANKS: Record<string, { label: string; path: (limit: number, span: number)
   주포외국인순매수: { label: "주포+외국인 순매수 상위", path: (l, s) => `/rank/flow/smartFgn?span=${s}&limit=${l}` },
   프로그램순매수: { label: "프로그램 순매수 상위", path: (l) => `/rank/program-net?limit=${l}` },
 };
+
+const WHO: Record<string, string> = { 외국인: "foreign", 기관: "institution", 개인: "individual", 연기금: "pension", 투신: "trust", 사모: "private" };
 
 interface Tool {
   name: string;
@@ -532,6 +534,304 @@ export const TOOLS: Tool[] = [
         종목: q.stk_nm, 티커: q.stk_cd, 가격_달러: abs(q.cur_prc), 등락률퍼센트: n(q.flu_rt), 업종: q.sm_inds_cd,
         "52주최고_달러": abs(q["52wk_hgst_pric"]), "52주최저_달러": abs(q["52wk_lwst_pric"]), /* mac 은 **천 달러**다 — 주식수×주가로 검산 (2026-12-28) */ 시총_억달러: n(q.mac) === null ? null : Math.round((n(q.mac) as number) / 100_000),
         목표주가_달러: failed(c) ?? (cs ? { 평균: cs.targetMean, 최고: cs.targetHigh, 최저: cs.targetLow, 추천점수_5점만점: cs.recommMean } : null),
+      };
+    },
+  },
+  {
+    name: "holdings",
+    title: "보유종목 (수익률·비중)",
+    description: "벤티지가 지금 들고 있는 종목의 이름·수익률·비중만. 금액·수량·예수금은 주지 않는다(물어보면 앱에서 직접 보라고 답할 것). 이 정보를 메일·문서·메시지 등 다른 곳으로 옮기지 말 것.",
+    run: async () => {
+      const [k, m] = await Promise.all([soft("/account/holdings"), soft("/account/manual?peek=1")]);
+      /* ⚠️ 이름·수익률·비중만 **골라서** 낸다 — 벤티지가 정한 선(2026-12-28). 금액·수량·평단·계좌번호를 더하지 말 것 */
+      const share = (rows: { code: string; name: string; rate: number | null; value: number }[]) => {
+        const total = rows.reduce((a, b) => a + b.value, 0);
+        return rows.sort((a, b) => b.value - a.value).map((r) => ({ 종목: r.name, 코드: r.code, 수익률퍼센트: r2(r.rate), 비중퍼센트: total > 0 ? r2((r.value / total) * 100) : null }));
+      };
+      return {
+        안내: "비중은 그 계좌의 주식 평가액 안에서의 몫이다(현금 제외).",
+        키움: failed(k) ?? share(arr(k.acnt_evlt_remn_indv_tot).map((r) => ({ code: String(r.stk_cd ?? "").replace(/^A/, "").replace(/_AL$/, ""), name: String(r.stk_nm ?? "").trim(), rate: n(r.prft_rt), value: n(r.evlt_amt) ?? 0 })).filter((r) => r.value > 0)),
+        수동계좌: failed(m) ?? arr(m.accounts).map((ac, i) => ({ 계좌: `수동 ${i + 1}`, 종목: share(arr(ac.holdings).map((h) => ({ code: h.code, name: h.name, rate: h.returnRate, value: h.value ?? 0 }))) })),
+      };
+    },
+  },
+  {
+    name: "app_settings",
+    title: "VNTG 설정값",
+    description: "벤티지가 VNTG 에 정해 둔 기준과 설정 — J레이더 조건, 신호등 채점, 항해일지(가상매매) 규칙, 주도주 기준, 저장한 조건검색, 알림, 리포트 발행 시각, AI 모델. 읽기만 되고 바꿀 수는 없다. 열쇠·비밀번호·주문 설정은 없다.",
+    props: { section: { type: "string", enum: ["J레이더", "신호등", "항해일지", "주도주", "조건검색", "알림", "리포트발행", "AI모델"], description: "한 갈래만 볼 때 (없으면 전부)" } },
+    run: async (a) => {
+      const parts: Record<string, () => Promise<unknown>> = {
+        J레이더: async () => {
+          const c = (await get("/jradar/config")).cfg ?? {};
+          const KO: Record<string, string> = {
+            capMin: "시총_최소_억원", capMax: "시총_최대_억원", tvMin: "거래대금_최소_억원", themeOn: "대세테마_조건_켬", themeDays: "테마_기간_일", themeExcess: "테마_시장대비_초과_퍼센트포인트", themeBreadth: "테마_상승폭_퍼센트", themeTop: "테마_상위_몇개", themeMinMembers: "테마_최소종목수",
+            flowDays: "수급_기간_일", needFgn: "외국인_순매수_필요", needFgn5: "외국인_5일_순매수_필요", needSmart: "주포_필요", needPen: "연기금_필요", needSamo: "사모_필요", needTrust: "투신_필요", aboveMa20: "20일선_위", ma20Up: "20일선_상승", maAlign: "정배열_필요", maxGap20: "20일선_이격_최대_퍼센트",
+            strengthMin: "체결강도_최소", tapeBuy: "체결무늬_매수우위", minMajor: "외국인·연기금·사모·투신_중_순매수_주체수_최소", fgnBpMin: "외국인_순매수_시총대비_최소_bp", nearHighPct: "60일고점_이내_퍼센트", volRatioMin: "거래량비율_최소_배", stockExcess: "종목_시장대비_초과_최소", maxVol20: "20일변동성_최대", stopPct: "손절_퍼센트", targetPct: "목표_퍼센트", trailPct: "고점되돌림_퍼센트", exitMa20: "20일선_이탈_매도", exitFlow: "수급_이탈_매도", maxHold: "최대보유_일",
+          };
+          return Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null).map(([k, v]) => [KO[k] ?? k, v]));
+        },
+        신호등: async () => {
+          const c = (await get("/signal/config")).config ?? {};
+          return {
+            쓰는엔진: c.engine === "jradar" ? "J레이더 조건으로 채점" : c.engine, 초록_점수: c.greenAt, 노랑_점수: c.yellowAt, 최소시총_억원: c.minMarketCap, 최소거래대금_억원: c.minTradeValue,
+            옛채점항목: arr(c.checks).filter((x) => x.enabled).map((x) => ({ 항목: x.label, 무게: x.weight, 문턱: x.threshold, 뜻: cut(x.hint, 160) })),
+          };
+        },
+        항해일지: async () => {
+          const d = await get("/cis/config");
+          const lab = d.ruleLabels ?? {};
+          return {
+            신조: d.creed?.title, 순서: arr(d.creed?.steps).map((s) => `${s.n} ${s.head}: ${s.body}`), 자동운용: d.config?.auto, 시각: d.config?.times,
+            규칙: Object.entries(d.config?.rules ?? {}).map(([k, v]) => ({ 규칙: lab[k]?.label ?? k, 값: v, 단위: lab[k]?.unit || undefined })),
+          };
+        },
+        주도주: async () => {
+          const c = (await get("/pulse/leaders/config")) as Any;
+          const x = c.config ?? c;
+          return { 최소거래대금_억원: x.minTradeValue, 훑는종목수: x.universe, 급등기준_퍼센트: x.surgeRate, 거래량배수: x.volumeSpike, 상위업종수: x.topSectors, 업종최소종목수: x.minMembers };
+        },
+        조건검색: async () => arr((await get("/signal/cond/presets")).presets).map((p) => ({ 이름: p.name, 조건: p.query, 자동실행: p.auto, 마지막실행: p.lastRunAt && kst(p.lastRunAt), 마지막걸린수: p.lastHits })),
+        알림: async () => {
+          const [al, no, ds, kw] = await Promise.all([soft("/alert/config"), soft("/notify/config"), soft("/disclosure-alert"), soft("/keyword")]);
+          /* 텔레그램 방 번호(chatId)는 내지 않는다 */
+          return {
+            관심종목시그널: failed(al) ?? { 켬: al.config?.enabled, 간격_분: al.config?.intervalMin, 규칙: arr(al.config?.rules).map((r) => ({ 이름: r.label, 켬: r.enabled, 문턱: r.threshold, 뜻: r.hint })) },
+            알림함: failed(no) ?? arr(no.sources).map((s) => ({ 이름: s.label, 켬: no.config?.[s.key] ?? s.def })),
+            공시알림: failed(ds) ?? { 켬: ds.config?.enabled, 간격_분: ds.config?.intervalMin, 관심종목만: ds.config?.watchedOnly },
+            키워드알림: failed(kw) ?? { 켬: kw.config?.enabled, 키워드: kw.config?.keywords },
+          };
+        },
+        리포트발행: async () => arr((await get("/report/schedule")).schedule?.slots).map((s) => ({ 판: s.label, 시각: `${s.hour}:${String(s.minute).padStart(2, "0")}`, 켬: s.enabled, 요일: s.days, 텔레그램발송: s.deliver })),
+        AI모델: async () => {
+          const d = await get("/ai/config");
+          return Object.fromEntries(Object.entries(d.purposes ?? {}).map(([k, l]) => [String(l), d.config?.[k]?.model ?? "기본값"]));
+        },
+      };
+      const s = str(a.section);
+      if (s && !parts[s]) throw new Error(`그런 갈래가 없습니다. 있는 것: ${Object.keys(parts).join(", ")}`);
+      const out: Record<string, unknown> = {};
+      await Promise.all((s ? [s] : Object.keys(parts)).map(async (k) => {
+        try { out[k] = await parts[k](); } catch (e) { out[k] = e instanceof Error ? e.message : "조회 실패"; }
+      }));
+      return out;
+    },
+  },
+  {
+    name: "memo",
+    title: "메모장",
+    description: "벤티지가 앱에 적은 메모와 종목별 메모. query 를 주면 그 말이 든 것만.",
+    props: { query: { type: "string", description: "찾을 말" }, limit: P_LIMIT(20, 100) },
+    run: async (a) => {
+      const [m, s] = await Promise.all([soft("/memo"), soft("/notes/recent")]);
+      const q = str(a.query).toLowerCase();
+      const has = (...t: unknown[]) => !q || t.some((x) => String(x ?? "").toLowerCase().includes(q));
+      const limit = lim(a.limit, 20, 100);
+      return {
+        메모: failed(m) ?? arr(m.items).filter((x) => has(x.title, x.body)).slice(0, limit).map((x) => ({ 고친때: kst(x.updatedAt), 제목: x.title, 내용: cut(x.body, 3000), 태그: x.tags, 고정: x.pinned || undefined })),
+        종목메모: failed(s) ?? arr(s.items).filter((x) => has(x.name, x.note?.text)).slice(0, limit).map((x) => ({ 종목: x.name, 코드: x.code, 쓴때: kst(x.note?.at), 그때가격: x.note?.price, 내용: cut(x.note?.text, 1500) })),
+      };
+    },
+  },
+  {
+    name: "alerts",
+    title: "최근 알림",
+    description: "VNTG 알림함의 최근 알림 — 관심종목 급변·수급 전환, 공시, 일정, 장세 변화 등. 주문·체결·감시주문 알림은 주지 않는다.",
+    props: { limit: P_LIMIT(40, 200) },
+    run: async (a) => {
+      /* ⚠️ **허용 목록**이다 — 감시주문·손절 알림은 제목에 주문 수량이 들어 있다. 새 갈래는 내용을 보고 더할 것 */
+      const OK = new Set(["stockSignal", "disclosure", "calendar", "report", "regime", "listTrack", "superSignal", "keyword"]);
+      const from = (x: Any) => String(x.source ?? String(x.dedupeKey ?? "").split(":")[0]);
+      return arr((await get("/notify")).items).filter((x) => OK.has(from(x))).slice(0, lim(a.limit, 40, 200)).map((x) => ({ 시각: kst(x.lastAt ?? x.at), 제목: x.title, 내용: cut(x.body, 300), 종목코드: x.code, 읽음: x.read }));
+    },
+  },
+  {
+    name: "stock_signal",
+    title: "종목 신호등",
+    description: "국내 종목 하나를 VNTG 조건으로 채점한 결과 — 점수, 통과한 조건과 못 넘은 조건. 매수 권유가 아니라 조건 점검표다.",
+    props: { stock: P_STOCK },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const d = await get(`/signal/${s.code}`);
+      return {
+        종목: s.name, 코드: s.code, 신호: d.level, 점수: d.score, 잰비율퍼센트: r2((n(d.coverage) ?? 0) * 100), 못잰것: d.missing,
+        조건: arr(d.checks).map((c) => ({ 조건: c.label, 통과: c.pass, 값: c.value })),
+      };
+    },
+  },
+  {
+    name: "market_signal",
+    title: "시장 신호등·시장 폭",
+    description: "지금 장세 판정(시장 점수와 근거), 상승 종목 비율·신고가 수의 최근 흐름. 수급 칸은 그날 시장 전체 순매수다.",
+    props: { days: P_LIMIT(10, 60) },
+    run: async (a) => {
+      const [m, b] = await Promise.all([soft("/signal/market"), soft("/breadth")]);
+      return {
+        시장신호등: failed(m) ?? { 신호: m.level, 점수: m.score, 장세: m.regime?.name, 대응: m.regime?.action, 근거: arr(m.checks).map((c) => ({ 항목: c.label, 통과: c.pass, 값: c.value })) },
+        시장폭요약: failed(b) ?? b.summary,
+        시장폭: arr(b.points).slice(-lim(a.days, 10, 60)).reverse().map((p) => ({ 날짜: p.date, 상승종목비율퍼센트: r2(p.risingPct), 신고가: p.newHigh, 신저가: p.newLow, 코스피퍼센트: p.kospiRate, 코스닥퍼센트: p.kosdaqRate, 외국인_억원: p.foreign, 기관_억원: p.institution, 개인_억원: p.individual })),
+      };
+    },
+  },
+  {
+    name: "leaders",
+    title: "주도주·상하한가",
+    description: "오늘의 주도 업종과 주도주, 상한가·하한가·신고가 종목.",
+    run: async () => {
+      const [l, o] = await Promise.all([soft("/pulse/leaders"), soft("/overview/leaders")]);
+      const st = (x: Any) => ({ 종목: x.name, 코드: x.code, 등락률퍼센트: r2(x.changeRate), 거래대금_억원: x.tradeValue, 시총_억원: x.marketCap, 이유: arr(x.tagDetail).map((t) => t.text) });
+      const mv = (v: Any) => arr(v).map((x) => `${x.name}(${x.code}) ${r2(x.rate)}%`);
+      return {
+        주도업종: failed(l) ?? arr(l.sectors).map((s) => ({ 업종: s.name, 시총가중등락률퍼센트: r2(s.weightedRate), 상승종목비율퍼센트: r2(s.breadth), 거래대금_억원: s.tradeValue, 며칠째: s.streak, 앞장선종목: arr(s.leaders).map(st), 뉴스: arr(s.news).map((x) => x.title) })),
+        주도주: failed(l) ? undefined : arr(l.stocks).map((x) => ({ ...st(x), 업종: x.sector })),
+        상한가: failed(o) ?? mv(o.upper), 하한가: mv(o.lower), 신고가: mv(o.renew),
+      };
+    },
+  },
+  {
+    name: "sector_flow",
+    title: "업종별 수급",
+    description: `업종별 순매수 합(최근 며칠)과 순위 변화, 며칠째 연속인지, 연기금과 투신이 엇갈린 업종. 기본은 외국인 5일. ${LEDGER}`,
+    props: { who: { type: "string", enum: Object.keys(WHO), description: "누구의 수급 (기본 외국인)" }, days: P_LIMIT(5, 60) },
+    run: async (a) => {
+      const d = await get(`/sector-flow?subject=${WHO[str(a.who)] ?? "foreign"}&window=${lim(a.days, 5, 60)}`);
+      return {
+        주체: d.subjectLabel, 기간_일: d.window, 기준일: arr(d.dates).slice(-1)[0],
+        업종: arr(d.stats).map((s) => ({ 업종: s.label, 순매수합_억원: s.sum, 마지막날_억원: s.today, 순위: s.rank, 순위변화: s.rankChange })),
+        연속: arr(d.streaks).map((s) => ({ 업종: s.label, 연속일: s.streak, 합_억원: s.sum })),
+        연기금과투신엇갈림: arr(d.splits).map((s) => ({ 업종: s.label, 연기금_억원: s.pension, 투신_억원: s.trust })),
+      };
+    },
+  },
+  {
+    name: "stock_supply",
+    title: "종목 공매도·대차·외국인 보유·프로그램",
+    description: "국내 종목 하나의 일별 공매도, 대차잔고, 외국인 보유율, 프로그램 순매수와 오늘 거래원 상위. 대차잔고 0 은 아직 안 나온 값이라 뺀다.",
+    props: { stock: P_STOCK, days: P_LIMIT(10, 40) },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const k = lim(a.days, 10, 40);
+      const [sh, ln, fr, pg, br] = await Promise.all(["shortsale", "lending", "foreign", "program", "broker"].map((x) => soft(`/market/${x}/${s.code}`)));
+      const side = (p: string) => [1, 2, 3, 4, 5].map((i) => br[`${p}_trde_ori_nm_${i}`] && `${String(br[`${p}_trde_ori_nm_${i}`]).replace(/\s+/g, "")} ${Math.abs(n(br[`${p}_trde_qty_${i}`]) ?? 0)}주`).filter(Boolean);
+      return {
+        종목: s.name, 코드: s.code,
+        공매도: failed(sh) ?? arr(sh.shrts_trnsn).slice(0, k).map((r) => ({ 날짜: r.dt, 공매도_주: n(r.shrts_qty), 비중퍼센트: n(r.trde_wght), 평균가: n(r.shrts_avg_pric) })),
+        대차잔고: failed(ln) ?? arr(ln.dbrt_trde_trnsn).filter((r) => n(r.rmnd)).slice(0, k).map((r) => ({ 날짜: r.dt, 잔고_주: n(r.rmnd), 증감_주: n(r.dbrt_trde_irds), 잔고_억원: eok(r.remn_amt) })),
+        외국인보유: failed(fr) ?? arr(fr.stk_frgnr).slice(0, k).map((r) => ({ 날짜: r.dt, 보유율퍼센트: n(r.wght), 증감_주: n(r.chg_qty) })),
+        프로그램: failed(pg) ?? arr(pg.stk_daly_prm_trde_trnsn).slice(0, k).map((r) => ({ 날짜: r.dt, 순매수_억원: eok(r.prm_netprps_amt) })),
+        오늘거래원: failed(br) ?? { 매수상위: side("buy"), 매도상위: side("sel") },
+      };
+    },
+  },
+  {
+    name: "etf_flow",
+    title: "ETF 자금흐름",
+    description: "국내·미국 대표 ETF 의 등락과 거래대금 변화로 본 돈의 방향.",
+    run: async () => {
+      const [k, u] = await Promise.all([soft("/etf/flow"), soft("/market/us/etf-flow")]);
+      const c = (r: Any) => ({ 이름: r.label ?? r.name, 갈래: r.group, "1일퍼센트": r.d1, "5일퍼센트": r.d5, "20일퍼센트": r.d20, 거래량_평소대비배: r.volRatio });
+      return {
+        국내: failed(k) ?? arr(k.rows).map((r) => ({ ...c(r), 코드: r.code, 오늘거래대금_억원: r.todayValue, "5일평균거래대금_억원": r.value5 })),
+        미국: failed(u) ?? arr(u.rows).map((r) => ({ ...c(r), 티커: r.symbol })),
+      };
+    },
+  },
+  {
+    name: "export_trade",
+    title: "수출입 통계",
+    description: "관세청 품목별 월 수출입 — 수출액, 전년비, 관련 업종. 품목 이름을 주면 그것만.",
+    props: { item: { type: "string", description: "품목 이름 일부 (예: 반도체, 화장품)" } },
+    run: async (a) => {
+      const q = str(a.item);
+      return arr((await get("/trade")).items).filter((x) => !q || String(x.label).includes(q)).map((x) => ({
+        품목: x.label, 달: x.month, 수출_백만달러: r2((n(x.exportUsd) ?? 0) / 1e6), 수출전년비퍼센트: r2(x.exportYoy), 수입_백만달러: r2((n(x.importUsd) ?? 0) / 1e6), 수입전년비퍼센트: r2(x.importYoy), 업종: x.sectors, 설명: x.note,
+        세부: arr(x.top).map((t) => `${t.name} 전년비 ${r2(t.yoy)}%`),
+      }));
+    },
+  },
+  {
+    name: "news_keywords",
+    title: "뉴스 급증 키워드",
+    description: "방금 1시간 동안 뉴스에서 평소보다 갑자기 많이 나온 말과 대표 기사.",
+    props: { limit: P_LIMIT(20, 60) },
+    run: async (a) => arr((await get("/news-keywords/flow")).hits).slice(0, lim(a.limit, 20, 60)).map((h) => ({ 말: h.term, 종류: h.kind === "stock" ? "종목" : "주제", 최근건수: h.recent, 몇배: r2(h.ratio), 언론사수: h.presses, 등락률퍼센트: r2(h.changeRate) ?? undefined, 기사: arr(h.samples).slice(0, 2).map((s) => ({ 제목: s.title, 링크: s.link })) })),
+  },
+  {
+    name: "scorecard",
+    title: "신호 성적표",
+    description: "VNTG 신호가 실제로 맞았는지 — 신호등 추적 성적, J레이더와 옛 방식 비교, 조건별 과거 성과(시장 대비 초과수익 %p). 표본(n)이 적으면 믿지 말 것.",
+    run: async () => {
+      const [s, j, b] = await Promise.all([soft("/signal/scorecard"), soft("/jradar/duel"), soft("/basket")]);
+      return {
+        신호등추적: failed(s) ?? { 전체: s.list?.total, "채점끝난것": s.list?.graded, 주의: s.list?.warn },
+        J레이더와옛방식: failed(j) ?? { 잰날수: j.days, 부터: j.first, 까지: j.last, 옛방식: j.sides?.gen6, J레이더_A: j.sides?.j, J레이더_B: j.sides?.jB, 설명: j.note },
+        조건별과거성과: failed(b) ?? { 기간: `${b.report?.from}~${b.report?.to}`, 조건: arr(b.report?.baskets).map((x) => ({ 조건: x.label, 뜻: x.desc, 표본수: x.n, "5일초과퍼센트": x.e5, "20일초과퍼센트": x.e20, "20일승률퍼센트": x.win20 })) },
+      };
+    },
+  },
+  {
+    name: "hot_topics",
+    title: "시장 이슈·화제",
+    description: "전광판의 「시장 이슈」와 「지금의 화제」 — 텔레그램과 뉴스 양쪽에서 지금 커지는 말, 그 관련 종목, 추려 낸 화제 뉴스. 「오늘의 화제」「지금 뭐가 시끄러워?」에는 이걸 부른다.",
+    props: { window: { type: "string", enum: ["지금", "오늘", "밤사이"], description: "지금 = 최근 3시간(기본), 오늘 = 6시간, 밤사이 = 12시간" } },
+    run: async (a) => {
+      const w = ({ 오늘: "today", 밤사이: "overnight" } as Record<string, string>)[str(a.window)] ?? "now";
+      const [p, t] = await Promise.all([soft(`/signal/topic-pulse?window=${w}`), soft("/feed/news/triage")]);
+      return {
+        한줄: failed(p) ?? p.headline, 설명: p.detail, 기간_시간: p.hours,
+        이슈: arr(p.items).slice(0, 40).map((x) => ({ 말: x.term, 어디서: x.where === "both" ? "텔레그램+뉴스" : x.where === "news" ? "뉴스" : "텔레그램", 텔레그램건수: x.buzzCount, 뉴스건수: x.newsCount, 새로뜸: x.fresh || undefined, 종목코드: arr(x.codes).slice(0, 8), 대표글: x.quote ? `${cut(x.quote, 160)} (${x.quoteFrom ?? ""})` : undefined })),
+        화제뉴스: failed(t) ?? arr(t.triage?.고른것).map((x) => ({ 시각: kst(x.시각), 제목: x.제목, 출처: x.출처, 이유: x.이유, 링크: x.링크 })),
+      };
+    },
+  },
+  {
+    name: "discussion_ranking",
+    title: "종목토론 순위",
+    description: "네이버 종목토론실에서 지금 가장 시끄러운 종목(국내·미국)과 요즘 글 제목. 개인 투자자의 관심이 몰리는 곳을 보는 자료지 사실 확인용이 아니다.",
+    props: { market: { type: "string", enum: ["국내", "미국"], description: "기본 국내" }, limit: P_LIMIT(30, 100) },
+    run: async (a) => {
+      const us = str(a.market) === "미국";
+      const d = us ? (await get("/market/us/buzz")).discussion : await get("/market/naver/discussion");
+      return {
+        순위시각: d?.rankTime,
+        종목: arr(d?.items).slice(0, lim(a.limit, 30, 100)).map((x) => ({ 순위: x.rank, 이전순위: x.prevRank, 종목: x.name, 코드: x.code ?? x.symbol, 등락률퍼센트: r2(x.rate), 요즘글제목: x.posts })),
+      };
+    },
+  },
+  {
+    name: "stock_discussion",
+    title: "종목토론실 글",
+    description: "국내 종목 하나의 네이버 종목토론실 최근 글(본문 포함, 한 쪽 20개). 익명 글이라 소문·욕설·거짓이 많다 — 분위기 참고로만 쓰고 사실처럼 옮기지 말 것. 주주인증은 실제로 들고 있는 계정이라는 뜻이다.",
+    props: { stock: P_STOCK, pages: { type: "integer", minimum: 1, maximum: 3, description: "몇 쪽 (기본 1, 최대 3)" } },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const posts: Any[] = [];
+      let next = "";
+      for (let i = 0; i < lim(a.pages, 1, 3); i += 1) {
+        const d = await get(`/company/${s.code}/board${next ? `?offset=${encodeURIComponent(next)}` : ""}`);
+        posts.push(...arr(d.posts));
+        next = typeof d.next === "string" ? d.next : "";
+        if (!next) break;
+      }
+      /* 클린봇이 거른 글은 뺀다. 글쓴이 별명도 안 준다 */
+      return { 종목: s.name, 코드: s.code, 글: posts.filter((x) => !x.filtered).map((x) => ({ 시각: String(x.at).slice(0, 16).replace("T", " "), 제목: x.title, 내용: cut(x.body, 500), 주주인증: x.holder || undefined, 답글: x.depth > 0 || undefined, 조회: x.views, 공감: x.good, 비공감: x.bad })) };
+    },
+  },
+  {
+    name: "cis_trading",
+    title: "항해일지 (가상매매)",
+    description: "시스가 가상 돈으로 굴리는 모의 계좌들의 성적과 최근 매매 기록. **진짜 돈이 아니고 벤티지의 계좌도 아니다.**",
+    props: { days: P_LIMIT(2, 10) },
+    run: async (a) => {
+      const [d, s, y] = await Promise.all([soft("/cis/desk"), soft("/cis/stats"), soft("/cis/days")]);
+      return {
+        안내: "전부 가상 계좌다",
+        계좌: failed(d) ?? arr(d.rows).map((r) => ({ 이름: r.name, 방식: r.hint, 누적수익률퍼센트: r.totalPct, 오늘퍼센트: r.dayPct, 보유종목수: r.positions, 시작일: r.startedAt, 상태: r.status?.text })),
+        대표계좌성적: failed(s) ?? { 계좌: s.accountName, 수익률퍼센트: s.totalReturn, 최대낙폭퍼센트: s.mdd, 매매수: s.trades, 승률퍼센트: s.winRate, 손익비: s.payoff, 평균보유일: s.avgHold },
+        최근기록: failed(y) ?? arr(y.days).slice(0, lim(a.days, 2, 10)).map((x) => ({ 날짜: x.date, 아침: cut(x.morning?.text, 1500), 장중: cut(x.noon?.text, 1500), 마감: cut(x.evening?.text, 1500) })),
       };
     },
   },
