@@ -88,7 +88,7 @@ export function issueWords(text: string): Set<string> {
   for (const m of t.matchAll(/[가-힣]{2,11}/g)) {
     const w = stripJosa(m[0]);
     if (w.length < 2 || w.length > 9 || STOP.has(w)) continue;
-    if (/(다|요|죠|까|네|음|함|됨|한|된|할|될|하는|되는|있는|없는|하고|하며|해서|했|됐|적인|하|으|것|년을|에도|이나|면서|지만|으며|들이|들의|들은)$/.test(w)) continue;
+    if (/(다|요|죠|까|네|음|함|됨|한|된|할|될|하는|되는|있는|없는|하고|하며|해서|했|됐|적인|하지|다고|하|으|것|년을|에도|이나|면서|지만|으며|들이|들의|들은)$/.test(w)) continue;
     out.add(ALIAS[w] ?? w);
   }
   for (const m of t.matchAll(/(?<![A-Za-z&])[A-Z][A-Za-z]{1,9}(?![A-Za-z가-힣])/g)) if (!STOP.has(m[0])) out.add(m[0]);
@@ -234,7 +234,7 @@ export function clusterIssues(
     const top = [...posts.filter((p) => p.kind === "news").slice(0, 3), ...posts.filter((p) => p.kind === "channel").slice(0, 3)];
 
     const codeN = new Map<string, number>();
-    if (opts.codesOf) for (const r of mine) for (const c of new Set(opts.codesOf(r.text))) codeN.set(c, (codeN.get(c) ?? 0) + 1);
+    if (opts.codesOf) for (const r of mine) for (const c of new Set(opts.codesOf(`${r.text} ${[...r.words].join(" ")}`))) codeN.set(c, (codeN.get(c) ?? 0) + 1);
     const codes = [...codeN.entries()].filter(([, n]) => n >= 2 && n >= mine.length * 0.1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c]) => c);
 
     /*
@@ -269,5 +269,6 @@ export function clusterIssues(
       posts: top.map((r) => ({ kind: r.kind, title: r.title, from: r.from, link: r.link, at: r.at })),
     });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, max);
+  /* 채널에만 있고 다섯 방이 안 되면 사건으로 안 친다 — 시황 양식·잡담이 서너 방에서 우연히 겹친 것이 대부분이었다 */
+  return out.filter((x) => x.presses > 0 || x.rooms >= 5).sort((a, b) => b.score - a.score).slice(0, max);
 }

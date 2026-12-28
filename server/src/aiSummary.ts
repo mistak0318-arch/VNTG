@@ -182,7 +182,9 @@ export async function morningHead(): Promise<string> {
   const out: string[] = [];
   const nf = (await usMajorIndices().catch(() => null))?.nightFutures;
   if (nf && nf.price !== null) {
-    const at = nf.quotedAt ? new Date(nf.quotedAt + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/") : "";
+    /* 야간장은 06:00 에 닫힌다. 그 뒤의 시각은 「받은 시각」일 뿐이라 마감으로 적는다 */
+    const hm = k.getUTCHours() * 100 + k.getUTCMinutes();
+    const at = hm >= 605 && hm < 1800 ? "야간장 마감(06:00)" : nf.quotedAt ? new Date(nf.quotedAt + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/") : "";
     out.push(`- **코스피 야간선물** ${nf.price.toFixed(2)}${nf.changeRate === null ? "" : ` (${nf.change === null ? "" : `${signed(nf.change)}p, `}${signed(nf.changeRate)}%)`}${at ? ` · ${at} 기준` : ""}`);
   } else out.push("- **코스피 야간선물** 값을 못 받았다");
 
