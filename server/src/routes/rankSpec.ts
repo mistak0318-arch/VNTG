@@ -330,7 +330,8 @@ async function withFlow<T extends { code: string }>(rows: T[]): Promise<T[]> {
       const i = FLOW_SPANS.indexOf(span);
       return { fgn: sums[i].get(r.code)?.fgn ?? null, smart: sums[i].get(r.code)?.smart ?? null };
     });
-    return { ...r, flow, ...twinFromSpans(spans) };
+    /* 수급이 며칠까지인가 — 장중엔 어제까지다. 화면 머리글에 날짜로 적는다 (2026-12-28) */
+    return { ...r, flow, flowAsOf: sums[0].get(r.code)?.last ?? null, ...twinFromSpans(spans) };
   });
   /* 「전일 ±%」 — 모든 표가 이 깔때기를 지나므로 여기 한 곳에서 (2026-12-04, prevTradeValue.ts) */
   /* 「시간외 ±%」 — 정규장 종가 대비 (2026-12-04, afterPct.ts) */

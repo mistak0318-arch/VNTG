@@ -578,6 +578,8 @@ export interface FlowSums {
   smart: number | null;
   /** 실제로 더한 날 수 — 원장이 얕으면 요청보다 적다 */
   days: number;
+  /** 더한 것 중 가장 최근 거래일(YYYYMMDD) — 화면이 「12/24 기준」을 적는다 (2026-12-28) */
+  last?: string;
 }
 
 /**
@@ -685,6 +687,7 @@ export async function flowSums(codes: string[], days: number): Promise<Map<strin
         samo: sum(win, "samo"),
         smart: sum(win, "smart"),
         days: win.length,
+        last: win[win.length - 1].d,
       });
     }),
   );

@@ -26019,3 +26019,28 @@ tr.gv-strong td:first-child { color: var(--text); }
 }
 /* 상위 레이블을 눌러 갈 때 위에 붙은 띠(머리줄·메뉴 탭·표 머리) 밑에 서게 (2026-12-23) */
 [data-sb] { scroll-margin-top: 104px; }
+
+/* 일별상세 — 칸 폭을 글자 길이대로 (2026-12-28 — 벤티지: "12.11% -12.22 이런식의 등락률은 화면에 잘려서").
+   공용 표의 table-layout: fixed 가 열한 칸을 똑같이 나눠, 좁은 창에서 등락률·거래량이 「…」로 잘렸다. 모자라면 옆으로 민다 */
+.dd-wide .data-table { table-layout: auto; }
+.dd-wide .data-table td { white-space: nowrap; overflow: visible; }
+
+/* 시세분석 목록 한 단 — 오른쪽 빈자리에 외국인(위)·주포(아래) 수급 (2026-12-28) */
+.scr-list.with-flow { columns: auto; }
+.with-flow .scr-li { grid-template-columns: minmax(0, 17em) 5.4em 6.8em minmax(0, 1fr); justify-content: stretch; }
+.with-flow .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 17em) 5.4em 6.8em minmax(0, 1fr); }
+.with-flow.has-chart .scr-li { grid-template-columns: minmax(0, 17em) var(--li-chart-w) 5.4em 6.8em minmax(0, 1fr); }
+.with-flow.has-chart .scr-li:has(.scr-li-sig) { grid-template-columns: auto minmax(0, 17em) var(--li-chart-w) 5.4em 6.8em minmax(0, 1fr); }
+/* 넘치는 기간은 둘째 줄로 꺾여 높이 밖으로 숨는다 — 좁으면 긴 기간부터 빠진다 */
+.scr-li-flow { grid-column: -2 / -1; display: flex; flex-wrap: wrap; height: 2.9em; overflow: hidden; padding-left: 1.6em; column-gap: 4px; font-size: 0.94em; font-variant-numeric: tabular-nums; }
+.scr-li-fl { flex: 1 1 5.4em; max-width: 8em; min-width: 5.2em; height: 2.9em; display: flex; flex-direction: column; justify-content: center; line-height: 1.38; text-align: right; padding: 0 0.5em; border-radius: 4px; white-space: nowrap; box-sizing: border-box; }
+.scr-li-fl.k { flex: 0 0 3.8em; min-width: 0; padding: 0; text-align: left; color: var(--muted); font-size: 0.86em; height: 3.37em; line-height: 1.6; }
+.scr-li-fl.both { background: color-mix(in srgb, var(--red) 13%, transparent); }
+.scr-list .scr-li-head { position: sticky; top: var(--apptabs-h, 0px); z-index: 3; background: var(--panel); color: var(--muted); padding-top: 4px; padding-bottom: 4px; }
+.scr-li-head .scr-li-hk { grid-column: 1 / -2; text-align: right; font-size: 0.82em; }
+.scr-li-head:has(.scr-li-sig) .scr-li-hk { grid-column: 2 / -2; }
+.scr-li-head .scr-li-flow, .scr-li-head .scr-li-fl { height: 1.6em; }
+/* 좁은 화면은 맨 윗줄도 붙어 있다 — 그 밑으로 */
+@media (max-width: 899px) { .scr-list .scr-li-head { top: calc(var(--strip-h, 2.85rem) + var(--apptabs-h, 0px)); } }
+/* 신호등 칸 — 머리글과 줄이 같은 폭이라야 수급 칸이 맞는다 */
+.with-flow .scr-li-sig { width: 22px; justify-content: center; }

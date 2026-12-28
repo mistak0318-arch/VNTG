@@ -4274,6 +4274,8 @@ export interface RankResult {
      * 실제로 더한 날 수(원장이 얕으면 기간보다 적다).
      */
     flow?: Record<string, FlowSum>;
+    /** 수급 원장의 마지막 날(YYYYMMDD) (2026-12-28) */
+    flowAsOf?: string | null;
     /** 조회순위 — 직전 응답에 없던 종목이면 들어온 시각, 아니면 null */
     enteredAt?: string | null;
   })[];

@@ -1426,7 +1426,7 @@ export function ScreenerPage({
     setWrapW(Math.round(el.getBoundingClientRect().width));
     return () => ro.disconnect();
     /* 탭이 바뀌면 표가 다시 만들어진다 — 그때 다시 잰다 */
-  }, [rankKey, data]);
+  }, [rankKey, data, view]);
   /* 다 펼쳤을 때 필요한 폭 — 기본 칸 너비의 합(대략) */
   const fullNeed =
     190 +
@@ -1788,7 +1788,7 @@ export function ScreenerPage({
    * **목록 한 줄** — 시세분석 목록과 전광판 레이블 팝업이 같이 쓴다 (2026-12-14 — 벤티지: 팝업을 "시세분석의 이런식으로").
    * 실시간·봉·흐름선·애프터·거래대금·표식이 한 자리에서 나온다. 두 군데 따로 그리면 언젠가 한쪽만 고쳐진다.
    */
-  const liRow = (r: (typeof sort.sorted)[number], key: string, rankLabel: ReactNode, isWeight = false) => {
+  const liRow = (r: (typeof sort.sorted)[number], key: string, rankLabel: ReactNode, isWeight = false, withFlow = false) => {
     const hasChart = hasCandle || hasSpark;
       const lv = liveOf(r.code);
       const rate = rateOf(r);
@@ -1892,6 +1892,34 @@ export function ScreenerPage({
                 {diff !== null && diff !== 0 ? `${diff > 0 ? "▲" : "▼"}${fmtNum(Math.abs(diff))}` : " "}
               </div>
             </div>
+            {withFlow && (
+              <div className="scr-li-flow num">
+                <span className="scr-li-fl k">
+                  <span>외국인</span>
+                  <span>주포</span>
+                </span>
+                {flowSpans.map((span) => {
+                  const f = flowOf(r, "fgn", span);
+                  const s = flowOf(r, "smart", span);
+                  const both = (f.v ?? 0) > 0 && (s.v ?? 0) > 0;
+                  const c = (v: number | null) => (v == null ? "pt-n" : v > 0 ? "positive" : v < 0 ? "negative" : "");
+                  return (
+                    <span
+                      key={span}
+                      className={`scr-li-fl${both ? " both" : ""}`}
+                      title={
+                        f.v == null && s.v == null
+                          ? "원장에 없는 종목입니다"
+                          : `${spanLabel(span)} 순매수 합(억원)${f.days < span ? ` — 원장이 ${f.days}일치뿐이라 ${f.days}일 합` : ""}${both ? " · 외국인·주포 둘 다 순매수" : ""}`
+                      }
+                    >
+                      <span className={c(f.v)}>{eokSigned(f.v)}</span>
+                      <span className={c(s.v)}>{eokSigned(s.v)}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </Fragment>
       );
@@ -3282,9 +3310,32 @@ export function ScreenerPage({
                   });
                 }
                 let rowI = -1;
+                /*
+                 * **한 단이면 남는 오른쪽에 외국인·주포 수급** (2026-12-28 — 벤티지: "목록보기 한단으로 하면
+                 * 오른쪽이 많이 비잖아. 여기에 외국인 주포 수급 넣으면"). 윗줄 외국인·아랫줄 주포라 같은 기간이
+                 * 위아래로 붙는다. 표에 쓰려고 이미 받은 값이라 조회는 0회. 좁으면 긴 기간부터 CSS 가 숨긴다.
+                 */
+                const withFlow = listCols === "1" && view !== "simple" && hasFlow && wrapW >= 640;
+                const flowAsOf = withFlow ? all.reduce((m, r) => ((r.flowAsOf ?? "") > m ? r.flowAsOf! : m), "") : "";
                 return (
                   <>
-                  <div className={`scr-list cols${listCols}${view === "simple" ? " simple" : ""}${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                  <div className={`scr-list cols${listCols}${withFlow ? " with-flow" : ""}${view === "simple" ? " simple" : ""}${hasChart ? " has-chart" : ""}${hasCandle ? " has-candle" : ""}${hasSpark ? " has-spark" : ""}`} ref={wrapRef}>
+                    {withFlow && (
+                      <div className="scr-li scr-li-head">
+                        {sigOn && <span className="scr-li-sig" />}
+                        <span className="scr-li-hk">
+                          순매수(억) {flowAsOf ? `${flowAsOf.slice(4, 6)}/${flowAsOf.slice(6, 8)} 마감 기준` : "마감 기준"}
+                        </span>
+                        <div className="scr-li-flow">
+                          <span className="scr-li-fl k" />
+                          {flowSpans.map((span) => (
+                            <span key={span} className="scr-li-fl" title={span === 1 ? "가장 최근 마감일 하루치 — 오늘 것은 마감 뒤(16시쯤) 들어옵니다" : undefined}>
+                              {span === 1 ? "1일" : spanLabel(span)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {seq.map((q) => {
                       if ("band" in q) {
                         return (
@@ -3345,7 +3396,7 @@ export function ScreenerPage({
                       const rec = r as Record<string, unknown>;
                       const now = Number(rec.now_rank ?? rec.rank);
                       const rankNo = Number.isFinite(now) && now > 0 ? now : base + i + 1;
-                      return view === "simple" ? siRow(r, q.key, q.label ?? rankNo) : liRow(r, q.key, q.label ?? rankNo, q.label != null);
+                      return view === "simple" ? siRow(r, q.key, q.label ?? rankNo) : liRow(r, q.key, q.label ?? rankNo, q.label != null, withFlow);
                     })}
                   </div>
                   {/* 끝까지 내려 읽은 자리에서 바로 다음 쪽으로 — 위로 다시 올라가지 않게 */}
