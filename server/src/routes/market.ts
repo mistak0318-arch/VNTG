@@ -175,6 +175,23 @@ async function overlayKrxCloses(
     const close = bars[i].c;
     const prev = bars[i - 1].c;
     if (!(close > 0) || !(prev > 0)) continue;
+    /*
+     * **등락률도 같은 종가로** (2026-12-28). 종가만 덮고 등락률은 통합(시간외 포함) 값을 두어서
+     * LS에코에너지가 「54,800원 +20.44%」로 나왔다 — 54,800 이면 +21.78% 다. 기준가는 원래 줄에서
+     * 되짚는다(가격 − 전일대비) — 권리락이 있어도 맞는다. 되짚은 값이 원래 등락률과 안 맞으면 안 건드린다.
+     */
+    const was = Math.abs(Number(String(r[priceKey] ?? "").replace(/,/g, "")));
+    const diff = Math.abs(Number(String(r[diffKey] ?? "").replace(/[,+-]/g, "")));
+    const rate = Number(String(r.flu_rt ?? "").replace(/^--/, "-"));
+    if ("flu_rt" in r && was > 0 && Number.isFinite(diff) && Number.isFinite(rate) && Math.abs(close / was - 1) < 0.31) {
+      const base = was - Math.sign(rate) * diff;
+      const back = base > 0 ? ((was - base) / base) * 100 : NaN;
+      const scale = Math.abs(back - rate) < 0.02 ? 1 : Math.abs(back * 100 - rate) < 2 ? 100 : 0; // ka10059 는 2.61% 를 261 로 준다
+      if (scale > 0) {
+        const v = ((close - base) / base) * 100 * scale;
+        r.flu_rt = `${v > 0 ? "+" : ""}${scale === 1 ? v.toFixed(2) : Math.round(v)}`;
+      }
+    }
     r[priceKey] = String(close);
     /* 부호를 살려 둔다 — 화면이 `cur_prc - pred_pre` 로 전일종가를 되짚는다 */
     if (diffKey in r) r[diffKey] = String(close - prev);

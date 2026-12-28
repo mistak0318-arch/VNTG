@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSection, type HighLow, type IndexCard, type InvestorFlow, type MarketFlow } from "./marketOverview.js";
 import type { KiwoomClient } from "./kiwoomClient.js";
+import { listMarketTotals } from "./sectorFlowStore.js";
 
 /**
  * 시장 폭(Breadth) 일별 누적.
@@ -48,6 +49,8 @@ export interface BreadthDay {
   afterClose: boolean;
   /** 투자자 수급 세 칸만 나중에 고쳐 적은 시각 (2026-12-28) — 없으면 `at` */
   flowAt?: string;
+  /** 수급을 확정 원장에서 읽었다 — 읽을 때만 붙고 저장하지 않는다 */
+  flowFinal?: boolean;
   kospi: MarketBreadth;
   kosdaq: MarketBreadth;
   /** 250일 신고가/신저가 종목 수 (시장 통합) */
@@ -75,7 +78,19 @@ async function writeAll(rows: BreadthDay[]): Promise<void> {
 export async function listBreadth(days?: number): Promise<BreadthDay[]> {
   const rows = await readAll();
   rows.sort((a, b) => a.date.localeCompare(b.date));
-  return days && days > 0 ? rows.slice(-days) : rows;
+  /*
+   * 지난 날의 수급은 **마감 확정 원장**으로 읽는다 (2026-12-28). 15:30 에 굳은 값이라 같은 화면의
+   * 시장 신호등과 어긋났다(12/24 외국인 -3,293억 대 -2,559억). 저장 파일은 안 고치고 읽을 때만 맞춘다.
+   */
+  const today = todayKst().date;
+  const fin = new Map((await listMarketTotals().catch(() => [])).map((t) => [t.date, t]));
+  const out = rows.map((r) => {
+    const t = fin.get(r.date);
+    if (r.date === today || !t || t.kospi.length < 3 || t.kosdaq.length < 3) return r;
+    const three = (v: number[]) => ({ foreign: v[0], institution: v[1], individual: v[2] });
+    return { ...r, flowFinal: true, kospi: { ...r.kospi, ...three(t.kospi) }, kosdaq: { ...r.kosdaq, ...three(t.kosdaq) } };
+  });
+  return days && days > 0 ? out.slice(-days) : out;
 }
 
 // ---------------------------------------------------------------- 수집
@@ -221,12 +236,15 @@ export interface BreadthPoint {
   date: string;
   /** 수급 세 칸을 적은 시각 — 20:12 전이면 잠정치다 */
   flowAt: string;
+  flowFinal: boolean;
   /** 상승 - 하락 (Advance-Decline). 누적하면 A/D Line */
   advanceDecline: number;
   /** 누적 A/D Line — 지수와 벌어지면 다이버전스 */
   adLine: number;
   /** 상승 비율(%) — 전체 대비 상승 종목 비중 */
   risingPct: number;
+  /** 보합을 뺀 상승 비율(%) — 시장 신호등과 같은 셈 */
+  risingPctMoved: number;
   newHigh: number;
   newLow: number;
   /** 신고가 - 신저가 */
@@ -272,6 +290,7 @@ export function toPoints(rows: BreadthDay[]): BreadthPoint[] {
       advanceDecline,
       adLine,
       risingPct: total > 0 ? (rising / total) * 100 : 0,
+      risingPctMoved: rising + falling > 0 ? (rising / (rising + falling)) * 100 : 0,
       newHigh: r.newHigh,
       newLow: r.newLow,
       highLowDiff: r.newHigh - r.newLow,
@@ -281,6 +300,7 @@ export function toPoints(rows: BreadthDay[]): BreadthPoint[] {
       institution,
       individual,
       flowAt: r.flowAt ?? r.at,
+      flowFinal: r.flowFinal === true || flowSettled(r.flowAt ?? r.at),
       foreignCum,
       instCum,
       individualCum,

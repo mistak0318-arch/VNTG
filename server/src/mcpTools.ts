@@ -1,4 +1,5 @@
 import { INTERNAL_HEADER, internalPass } from "./auth.js";
+import { isTradingDay } from "./tradingDay.js";
 
 /**
  * **클로드가 부르는 조회 도구들** (2026-12-28).
@@ -58,8 +59,21 @@ const kst = (iso: unknown): string => {
   const d = new Date(String(iso));
   return Number.isNaN(d.getTime()) ? String(iso ?? "") : `${new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ")}`;
 };
-/** 그날 최종 집계인가 — 20:12 뒤 */
-const settled = (iso: unknown) => kst(iso).slice(11) >= "20:12";
+/** 지금 국내 시세가 **무엇의 값인가** — 정규장 종가인지 시간외가 섞였는지 (2026-12-28, 모든 답에 붙인다) */
+export function krPriceBasis(now = new Date()): string {
+  const hm = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(11, 16);
+  if (!isTradingDay(now) || hm < "08:00") return "직전 거래일 마지막 값 — 시간외 체결 포함, 정규장 종가와 다를 수 있음";
+  if (hm < "09:00") return "장 전 — 프리마켓 체결 포함";
+  if (hm < "15:30") return "정규장 장중 현재가";
+  if (hm < "20:00") return "정규장 마감 뒤 — 시간외 체결 포함이라 계속 움직임, 정규장 종가 아님";
+  return "시간외까지 끝난 마지막 값 — 정규장 종가와 다를 수 있음";
+}
+/** 시장 신호등 근거 칸이 무엇을 언제 잰 것인가 */
+function basisOf(key: string, label: string, at: string): string {
+  if (key === "breadth") return `${at} 계산 · 보통주 · 보합 제외 · 시간외 체결 포함`;
+  if (label === "외국인 수급" || label === "기관 수급") return "확정 — 마감 원장 (적힌 날짜까지)";
+  return `${at} 계산`;
+}
 const lim = (v: unknown, def: number, max: number) => Math.min(Math.max(Math.round(Number(v) || def), 1), max);
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const arr = (v: Any): Any[] => (Array.isArray(v) ? v : []);
@@ -92,6 +106,8 @@ function rowOf(r: Any): Any {
     시장: r.mkt,
     업종: r.sector,
     순매수합_억원: r.flow ? { "1일": f("1"), "5일": f("5"), "20일": f("20") } : undefined,
+    정규장종가: r.regClose ?? undefined,
+    시간외등락률퍼센트_정규장종가대비: r2(r.afterPct) ?? undefined,
     수급기준일: r.flowAsOf ?? undefined,
     외국인_5_10_20일_모두순매수: r.fgn3 || undefined,
     외국인과주포_모두순매수: r.twin || undefined,
@@ -143,7 +159,7 @@ export const TOOLS: Tool[] = [
         지수: failed(idx) ?? arr(idx.data).map((x) => ({ 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling })),
         /* 보유종목 칸(account)과 그걸 보고 짠 계획(plan)은 일부러 뺀다 */
         돈의흐름: failed(m) ?? { 수급기준: "외인·기관은 코스피+코스닥 합, 지금 시각까지의 잠정치 (저녁 8시 10분쯤 확정)", 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
-        돈이몰리는테마: failed(m) ? undefined : { 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
+        돈이몰리는테마: failed(m) ? undefined : { 시세시각: kst(m.at).slice(11), 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
         해외: failed(gl) ?? arr(gl.data).slice(0, 30).map((x) => ({ 이름: x.name ?? x.label, 값: x.price, 등락률퍼센트: r2(x.changeRate) })),
       };
     },
@@ -184,13 +200,16 @@ export const TOOLS: Tool[] = [
         soft(`/company/${s.code}/brief`),
       ]);
       const f = sm.facts ?? {};
+      /* 요약의 전일종가는 시간외 마지막 값일 때가 있다 — 등락률의 분모(정규장)와 맞춘다 */
+      const todayKey = kst(new Date().toISOString()).slice(0, 10).replace(/-/g, "");
+      const prevReg = String(arr(dd.daly_trde_dtl)[0]?.dt) === todayKey ? Math.abs(n(arr(dd.daly_trde_dtl)[1]?.close_pric) ?? 0) || null : null;
       const fs = dd.flowSummary;
       const span = (d: Any) => d && { 외국인: eok(d.fgn), 기관: eok(d.org), 개인: eok(d.ind), 연기금: eok(d.pen), 투신: eok(d.trust), 사모: eok(d.samo) };
       return {
         종목: s.name,
         코드: s.code,
         시세: failed(sm) ?? {
-          현재가: f.price, 등락률퍼센트: f.changeRate, 시가: f.open, 고가: f.high, 저가: f.low, 전일종가: f.prevClose,
+          현재가: f.price, 등락률퍼센트: f.changeRate, 시가: f.open, 고가: f.high, 저가: f.low, 전일종가: prevReg ?? f.prevClose,
           거래대금_억원: f.tradeValue, 거래량: f.volume, 회전율퍼센트: r2(f.turnover), 체결강도: f.strength, 시총_억원: f.marketCap,
         },
         순매수합_억원: fs ? { 기준일: fs.asOf, "1일": span(fs.d1), "5일": span(fs.d5), "20일": span(fs.d20), 외국인연속일: fs.fgnStreak, 기관연속일: fs.orgStreak } : (failed(dd) ?? null),
@@ -679,11 +698,11 @@ export const TOOLS: Tool[] = [
     run: async (a) => {
       const [m, b] = await Promise.all([soft("/signal/market"), soft("/breadth")]);
       return {
-        시장신호등: failed(m) ?? { 신호: m.level, 점수: m.score, 장세: m.regime?.name, 대응: m.regime?.action, 근거: arr(m.checks).map((c) => ({ 항목: c.label, 통과: c.pass, 값: c.value })) },
+        시장신호등: failed(m) ?? { 신호: m.level, 점수: m.score, 장세: m.regime?.name, 대응: m.regime?.action, 계산시각: kst(m.evaluatedAt).slice(11), 근거: arr(m.checks).map((c) => ({ 항목: c.label, 통과: c.pass, 값: c.value, 기준: basisOf(c.key, c.label, kst(m.evaluatedAt).slice(11)) })) },
         "20일선위종목비율퍼센트": n(/20선 위 종목 (\d+(?:\.\d+)?)%/.exec(arr(m.checks).map((c) => c.value).join(" "))?.[1]),
         시장폭요약: failed(b) ?? b.summary,
-        시장폭: arr(b.points).slice(-lim(a.days, 10, 60)).reverse().map((p) => ({ 날짜: p.date, 상승종목비율퍼센트: r2(p.risingPct), 신고가: p.newHigh, 신저가: p.newLow, 코스피퍼센트: p.kospiRate, 코스닥퍼센트: p.kosdaqRate, 외국인_억원: p.foreign, 기관_억원: p.institution, 개인_억원: p.individual, 수급: p.flowAt ? `${kst(p.flowAt).slice(11)} 기준 ${settled(p.flowAt) ? "확정" : "잠정"}` : undefined })),
-        수급범위: "코스피+코스닥 합. 잠정 = 그 시각까지 집계라 최종값과 다를 수 있다",
+        시장폭: arr(b.points).slice(-lim(a.days, 10, 60)).reverse().map((p) => ({ 날짜: p.date, 상승비율퍼센트_보합제외: r2(p.risingPctMoved), 상승비율퍼센트_보합포함: r2(p.risingPct), 신고가: p.newHigh, 신저가: p.newLow, 코스피퍼센트: p.kospiRate, 코스닥퍼센트: p.kosdaqRate, 외국인_억원: p.foreign, 기관_억원: p.institution, 개인_억원: p.individual, 수급: p.flowFinal ? "확정" : `잠정 (${kst(p.flowAt).slice(11)} 기준)` })),
+        표_기준: "상승 비율·지수는 정규장 마감 때 거래소 집계(ETF·우선주 포함)라 근거 칸의 시장 폭(보통주, 계산 시각 값)과 몇 %p 다를 수 있다. 수급은 코스피+코스닥 합이고, 잠정은 그 시각까지 집계다.",
       };
     },
   },
@@ -698,6 +717,7 @@ export const TOOLS: Tool[] = [
       return {
         주도업종: failed(l) ?? arr(l.sectors).map((s) => ({ 업종: s.name, 시총가중등락률퍼센트: r2(s.weightedRate), 상승종목비율퍼센트: r2(s.breadth), 거래대금_억원: s.tradeValue, 며칠째: s.streak, 앞장선종목: arr(s.leaders).map(st), 뉴스: arr(s.news).map((x) => x.title) })),
         주도주: failed(l) ? undefined : arr(l.stocks).map((x) => ({ ...st(x), 업종: x.sector })),
+        주도주_시세시각: failed(l) ? undefined : kst(l.at).slice(11), 상한가표_시세시각: failed(o) ? undefined : kst(o.at).slice(11),
         상한가: failed(o) ?? mv(o.upper), 하한가: mv(o.lower), 신고가: mv(o.renew),
       };
     },

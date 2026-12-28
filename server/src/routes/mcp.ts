@@ -3,7 +3,7 @@ import { BlockList } from "node:net";
 import { peerIp } from "../auth.js";
 import { noteLife } from "../lifecycle.js";
 import { checkMcpKey, createMcpKey, mcpKeyStatus, revokeMcpKey } from "../mcpKey.js";
-import { TOOLS } from "../mcpTools.js";
+import { krPriceBasis, TOOLS } from "../mcpTools.js";
 
 /**
  * **클로드 연결 창구 `/mcp`** (2026-12-28 — 벤티지: "우리 vntg 를 mcp 로 만들어서 클로드 듀엣에 연결해서").
@@ -94,7 +94,7 @@ async function callTool(params: Record<string, unknown>) {
   if (!(await enter())) return fail("조회가 너무 밀려 있습니다. 잠시 뒤 다시 부르세요.");
   try {
     const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
-    const out = JSON.stringify({ 조회시각_한국: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " "), 결과: await t.run(args) });
+    const out = JSON.stringify({ 조회시각_한국: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " "), 국내시세기준: krPriceBasis(), 결과: await t.run(args) });
     /* 조용히 자르지 않는다 — 잘렸다는 말이 없으면 「이게 전부」로 읽는다 */
     const text = out.length > MAX_TEXT ? `${out.slice(0, MAX_TEXT)}\n…(너무 길어 여기서 잘랐습니다. 범위를 좁혀 다시 부르세요)` : out;
     return { content: [{ type: "text", text }] };
