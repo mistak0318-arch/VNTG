@@ -420,6 +420,20 @@ export async function authState(req: Request): Promise<AuthState> {
  * 화면을 막으면 로그인 칸을 그릴 수단이 없어진다 — 로그인 화면은 이 앱의 일부다.
  * 대신 화면이 부르는 `/api/*` 가 전부 막히므로 데이터는 한 줄도 안 나간다.
  */
+/**
+ * **서버가 자기 자신을 부를 때의 통행증** (2026-12-28, 클로드 연결). 켤 때마다 새로 뽑고 메모리에만 있다 —
+ * 밖에서는 알 길이 없다. 그래도 **같은 기계에서 온 GET** 에만 통한다: 읽기 말고는 이 통행증으로 못 한다.
+ */
+export const INTERNAL_HEADER = "x-vntg-internal";
+export const internalPass = randomBytes(32).toString("hex");
+function isInternalRead(req: Request): boolean {
+  if (req.method !== "GET") return false;
+  const sock = req.socket.remoteAddress ?? "";
+  if (sock !== "127.0.0.1" && sock !== "::1" && sock !== "::ffff:127.0.0.1") return false;
+  const given = req.headers[INTERNAL_HEADER];
+  return typeof given === "string" && /^[0-9a-f]{64}$/.test(given) && sameHex(given, internalPass);
+}
+
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const cfg = await load();
   if (!cfg.enabled) return next();
@@ -431,6 +445,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const sess = readToken<SessionPayload>(cfg.secret, c[SESSION_COOKIE]);
   if (sess && sess.e > Date.now()) return next();
   if (devPassIp(peerIp(req))) return next();
+  if (isInternalRead(req)) return next();
 
   res.status(401).json({ error: "로그인이 필요합니다", needLogin: true });
 }

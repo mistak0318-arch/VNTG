@@ -842,6 +842,9 @@ export const api = {
     return (await res.json()) as { ok: boolean; error?: string };
   },
 
+  mcpKey: () => getJson<McpKeyState>("/api/mcp-key"),
+  mcpKeyCreate: () => postJson<{ key: string }>("/api/mcp-key"),
+  mcpKeyDelete: () => deleteJson<{ ok: boolean }>("/api/mcp-key"),
   authConfig: () => getJson<AuthConfigView>("/api/auth/config"),
   authSetPassword: (current: string, next: string) =>
     postJson<{ ok: boolean }>("/api/auth/password", { current, next }),
@@ -9861,4 +9864,13 @@ export interface JRadarDuel {
   sides: { gen6: JRadarDuelSide; j: JRadarDuelSide; jB: JRadarDuelSide };
   recent: { date: string; gen6: number; j: number; jB: number }[];
   note: string;
+}
+
+/** 클로드 연결 (2026-12-28) — 열쇠 원문은 만들 때 한 번만 온다 */
+export interface McpKeyState {
+  exists: boolean;
+  createdAt: string | null;
+  lastUsedAt: string | null;
+  calls: number;
+  tools: string[];
 }

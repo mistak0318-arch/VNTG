@@ -30,6 +30,7 @@ import { SubTabOrderPanel } from "../components/SubTabOrderPanel";
 import { MiniConfigPanel } from "../components/MiniConfigPanel";
 import { CondAutoConfigPanel } from "../components/CondAutoConfigPanel";
 import { LoginSettingsPanel } from "../components/LoginSettingsPanel";
+import { McpConnectPanel } from "../components/McpConnectPanel";
 import { BuzzConfigPanel } from "../components/BuzzConfigPanel";
 import { NaverSyncPanel } from "../components/NaverSyncPanel";
 import { DataRetentionPanel } from "../components/DataRetentionPanel";
@@ -344,6 +345,17 @@ export function SettingsPage() {
         hint="이 서버에 들어오는 문입니다. 아이디·비밀번호와 새 기기 확인 방식을 정합니다."
       >
         <LoginSettingsPanel />
+      </CollapsibleCard>
+      )}
+
+      {tab === "security" && (
+      <CollapsibleCard
+        id="mcpConnect"
+        scope="global"
+        title="클로드 연결"
+        hint="클로드 앱이 이 앱의 시세·수급·뉴스를 읽게 하는 전용 통로입니다. 읽기만 되고, 열쇠를 만들어야 열립니다."
+      >
+        <McpConnectPanel />
       </CollapsibleCard>
       )}
 

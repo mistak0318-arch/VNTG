@@ -43,6 +43,7 @@ const serverRoot = path.resolve(here, ".."); // dist/ 또는 src/ 의 상위 = s
 dotenv.config({ path: path.join(serverRoot, ".env") });
 import { createKiwoomClientFromEnv, KiwoomApiError } from "./kiwoomClient.js";
 import { authState, requireAuth } from "./auth.js";
+import { createMcpKeyRouter, createMcpRouter } from "./routes/mcp.js";
 import { createAccountRouter } from "./routes/account.js";
 import { createAlgoRouter } from "./routes/algo.js";
 import { createAuthRouter } from "./routes/auth.js";
@@ -235,6 +236,12 @@ app.use(
  * **길목마다 시간을 센다** (2026-10-14) — 관문보다 **앞**이다. 줄에서 기다린 시간까지
  * 넣어야 「이 길목이 비싸다」가 사람이 겪는 시간과 같아진다.
  */
+/*
+ * **클로드 연결** (2026-12-28) — 앱 로그인 대신 제 열쇠로 지킨다(routes/mcp.ts).
+ * 과부하 관문보다 **앞**이다: 도구가 안에서 `/api` 를 다시 부르므로, 자리를 쥔 채 자리를 기다리면 서로 막힌다.
+ * 안쪽 호출은 관문을 그대로 거친다.
+ */
+app.use("/mcp", createMcpRouter());
 app.use(routeStats);
 app.use(shareGet);
 app.use(loadGate);
@@ -337,6 +344,7 @@ const client = createKiwoomClientFromEnv();
  * `globalMarket` 이 VKOSPI(업종 603)를 끼우는데, 그 함수는 인자를 안 받는다.
  */
 setSharedKiwoom(client);
+app.use("/api/mcp-key", createMcpKeyRouter());
 app.use("/api/account", createAccountRouter(client));
 app.use("/api/market", createMarketRouter(client));
 app.use("/api/us-kiwoom", createUsKiwoomRouter(client));

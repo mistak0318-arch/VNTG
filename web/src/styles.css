@@ -26044,3 +26044,6 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (max-width: 899px) { .scr-list .scr-li-head { top: calc(var(--strip-h, 2.85rem) + var(--apptabs-h, 0px)); } }
 /* 신호등 칸 — 머리글과 줄이 같은 폭이라야 수급 칸이 맞는다 */
 .with-flow .scr-li-sig { width: 22px; justify-content: center; }
+
+/* 클로드 연결 열쇠 (2026-12-28) — 길어서 좁은 폰에서 넘친다 */
+.mcp-key { display: block; margin: 6px 0; padding: 8px; word-break: break-all; user-select: all; }
