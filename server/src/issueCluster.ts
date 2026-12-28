@@ -234,7 +234,7 @@ export function clusterIssues(
     const top = [...posts.filter((p) => p.kind === "news").slice(0, 3), ...posts.filter((p) => p.kind === "channel").slice(0, 3)];
 
     const codeN = new Map<string, number>();
-    if (opts.codesOf) for (const r of mine) for (const c of new Set(opts.codesOf(`${r.text} ${[...r.words].join(" ")}`))) codeN.set(c, (codeN.get(c) ?? 0) + 1);
+    if (opts.codesOf) for (const r of mine) for (const c of new Set(opts.codesOf(`${r.text} ${[...r.words].map((w) => (w === "하이닉스" ? "SK하이닉스" : w)).join(" ")}`))) codeN.set(c, (codeN.get(c) ?? 0) + 1);
     const codes = [...codeN.entries()].filter(([, n]) => n >= 2 && n >= mine.length * 0.1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c]) => c);
 
     /*
