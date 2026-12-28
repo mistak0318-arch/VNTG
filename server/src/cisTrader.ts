@@ -970,7 +970,7 @@ export async function marketGate(
       : !regimeOk
         ? `시장은 ${score}점으로 괜찮지만 **신호등이 잘 안 듣는 장세**다 (${reg?.why}). ` +
           `이 구간의 초록은 실측에서 시장에 -2.15%p 지고 승률이 43% 였다 — 오늘은 쉰다`
-        : `시장 ${score}점 · 폭 ${reg?.breadth ?? "-"}% — 매수 허용` +
+        : `시장 ${score}점(문턱 ${rules.minMarketScore}) · 20일선 위 종목 ${reg?.breadth ?? "-"}%(직전 마감) — 매수 허용` +
           (regimeMissed ? " (⚠️ 장세 신뢰도를 **못 읽어** 그 문은 안 걸렸다)" : "");
 
     return {

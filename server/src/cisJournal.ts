@@ -267,6 +267,8 @@ export function narrate(
      * 이어 읽힌다 — 아침에 계획만 적고 점심에 결과만 적으면 그 사이가 빈다.
      */
     interval: { side: "buy" | "sell"; name: string; qty: number; price: number; pnl?: number; why: string; at: string }[];
+    /** 오늘 **하루 전체** 체결 — 마감 글이 쓴다. 점심 뒤만 보고 「체결 없음」이라 적던 것 (2026-12-28) */
+    today: { side: "buy" | "sell"; name: string; qty: number; price: number; pnl?: number; at: string }[];
     /** 후보마다 이 자리로 들어갈 만했나. **안 산 이유가 산 이유만큼 중요하다** */
     gateNotes: { name: string; ok: boolean; reason: string }[];
     /**
@@ -367,7 +369,7 @@ export function narrate(
     }
   } else if (d.loopBuys && slot !== "morning") {
     L.push("");
-    L.push("그사이에 손댈 자리는 없었다. 규칙에 걸린 것이 없으면 아무것도 안 한다.");
+    L.push(`${slot === "evening" ? "점심 점검 뒤로는" : "그사이에"} 손댈 자리가 없었다. 규칙에 걸린 것이 없으면 아무것도 안 한다.`);
   }
 
   /*
@@ -457,9 +459,20 @@ export function narrate(
       );
       if (a.why) L.push(`  - ${a.why}`);
     }
-  } else if (slot !== "noon") {
+  } else if (slot === "morning") {
     L.push("");
     L.push("체결 없음.");
+  }
+
+  if (slot === "evening") {
+    L.push("");
+    L.push("### 오늘 하루 체결");
+    if (d.today.length === 0) L.push("오늘 하루 체결 없음.");
+    for (const f of d.today) {
+      const t = f.at ? new Date(f.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
+      const tail = f.side === "sell" && typeof f.pnl === "number" ? ` → ${f.pnl >= 0 ? "+" : ""}${won(f.pnl)}` : "";
+      L.push(`- ${t} **${f.name}** ${f.side === "buy" ? "매수" : "매도"} ${f.qty.toLocaleString()}주 ${won(f.price)}${tail}`);
+    }
   }
 
   return L.join("\n");

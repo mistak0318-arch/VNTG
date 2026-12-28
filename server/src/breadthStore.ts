@@ -46,6 +46,8 @@ export interface BreadthDay {
   at: string;
   /** 장 마감(15:30) 이후에 찍은 값인지. false면 아직 확정 전 */
   afterClose: boolean;
+  /** 투자자 수급 세 칸만 나중에 고쳐 적은 시각 (2026-12-28) — 없으면 `at` */
+  flowAt?: string;
   kospi: MarketBreadth;
   kosdaq: MarketBreadth;
   /** 250일 신고가/신저가 종목 수 (시장 통합) */
@@ -125,6 +127,11 @@ function toMarketBreadth(
   };
 }
 
+/** 이 시각(ISO)에 적은 수급이 그날 최종인가 — 애프터마켓이 끝나고 집계가 닫히는 20:12 뒤 */
+export function flowSettled(iso: string): boolean {
+  return (Math.floor(Date.parse(iso) / 60_000) + 540) % 1440 >= 20 * 60 + 12;
+}
+
 /**
  * 오늘치를 한 줄 남긴다.
  *
@@ -152,8 +159,21 @@ export async function captureBreadth(
   const existing = rows.find((r) => r.date === date);
 
   if (existing && !opts.force) {
-    // 확정치가 이미 있으면 더 볼 것 없다
-    if (existing.afterClose) return { saved: false, reason: "이미 종가 확정분 저장됨" };
+    /*
+     * 지수·상승종목은 종가에서 끝나지만 **투자자 수급은 저녁까지 계속 들어온다** (2026-12-28).
+     * 15:30 첫 값을 그날 값으로 굳혀 두어서 외국인이 +1,118억으로 남았다 — 같은 날 16시엔 +5,803억이었다.
+     * 수급 세 칸만 20분마다 고쳐 적고, 20:12 를 넘겨 한 번 적으면 끝낸다.
+     */
+    if (existing.afterClose) {
+      const last = existing.flowAt ?? existing.at;
+      if (flowSettled(last) || Date.now() - Date.parse(last) < 20 * 60_000) return { saved: false, reason: "이미 종가 확정분 저장됨" };
+      const f = (await getSection("flow", client)).data as MarketFlow | undefined;
+      if (!f?.kospi || !f?.kosdaq) return { saved: false, reason: "수급 조회 실패 — 그대로 둠" };
+      const three = (x: InvestorFlow) => ({ foreign: x.foreign, institution: x.institution, individual: x.individual });
+      const row: BreadthDay = { ...existing, flowAt: at, kospi: { ...existing.kospi, ...three(f.kospi) }, kosdaq: { ...existing.kosdaq, ...three(f.kosdaq) } };
+      await writeAll(rows.map((r) => (r.date === date ? row : r)));
+      return { saved: true, row };
+    }
     // 장중 값끼리는 굳이 갱신하지 않는다 (마지막 값이 종가에 가장 가까우므로 마감 후에만 덮어쓴다)
     if (!afterClose) return { saved: false, reason: "장중 저장분 유지" };
   }
@@ -199,6 +219,8 @@ export async function captureBreadth(
 
 export interface BreadthPoint {
   date: string;
+  /** 수급 세 칸을 적은 시각 — 20:12 전이면 잠정치다 */
+  flowAt: string;
   /** 상승 - 하락 (Advance-Decline). 누적하면 A/D Line */
   advanceDecline: number;
   /** 누적 A/D Line — 지수와 벌어지면 다이버전스 */
@@ -258,6 +280,7 @@ export function toPoints(rows: BreadthDay[]): BreadthPoint[] {
       foreign,
       institution,
       individual,
+      flowAt: r.flowAt ?? r.at,
       foreignCum,
       instCum,
       individualCum,

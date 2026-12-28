@@ -487,6 +487,7 @@ export async function runSlot(
       why: f.why,
       at: f.at ?? "",
     })),
+    today: a.fills.filter((f) => f.date === date).map((f) => ({ side: f.side, name: f.name, qty: f.qty, price: f.price, pnl: f.pnl, at: f.at ?? "" })),
     gateNotes,
     sieved,
     closeBet: closeBet

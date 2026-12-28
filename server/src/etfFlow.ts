@@ -10,7 +10,7 @@
  * 으로 바뀌어도 화면은 산다. 신호등 점수에는 안 들어간다 — 보는 자리다.
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { isTradingDay } from "./tradingDay.js";
+import { isTradingDay, lastTradingDay } from "./tradingDay.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KiwoomClient } from "./kiwoomClient.js";
@@ -203,7 +203,12 @@ function n(v: unknown): number {
 
 async function barsOf(client: KiwoomClient, code: string): Promise<DayBar[]> {
   const cached = (await loadCloses()).bars?.[code];
-  if (cached && cached.length >= 30) return cached;
+  /*
+   * **직전 거래일까지 와 있는 것만** 믿는다 (2026-12-28). 일봉 수집 목록에서 빠진 ETF 는 옛 봉이 그대로
+   * 남아 있다 — KRX100 은 9월 중순에서 멈춰 있어서 「5일 전」이 9/8 이었고 -26.92% 로 나왔다.
+   */
+  const need = lastTradingDay().replace(/-/g, "");
+  if (cached && cached.length >= 30 && cached[cached.length - 1].d >= need) return cached;
   const today = kstDay();
   const hit = fetched.get(code);
   if (hit && hit.day === today) return hit.bars;
@@ -255,7 +260,11 @@ async function makeRow(
     /* 못 받으면 오늘 값만 — null 은 「모른다」 */
   }
   const cs = bars.map((b) => b.c);
-  if (marketOpened() && bars.length > 0 && bars[bars.length - 1].d !== kstDay() && r.price > 0) cs.push(r.price);
+  if (marketOpened() && bars.length > 0 && r.price > 0) {
+    /* 오늘 봉이 이미 있으면 지금 값으로 갈아 끼운다 — 받아 둔 순간의 값에 멈추지 않게 */
+    if (bars[bars.length - 1].d === kstDay()) cs[cs.length - 1] = r.price;
+    else cs.push(r.price);
+  }
   const last = cs.length > 0 ? cs[cs.length - 1] : r.price;
   const { volRatio, value5 } = valueStats(bars);
   const sb = settled(bars);

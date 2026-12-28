@@ -58,6 +58,8 @@ const kst = (iso: unknown): string => {
   const d = new Date(String(iso));
   return Number.isNaN(d.getTime()) ? String(iso ?? "") : `${new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ")}`;
 };
+/** 그날 최종 집계인가 — 20:12 뒤 */
+const settled = (iso: unknown) => kst(iso).slice(11) >= "20:12";
 const lim = (v: unknown, def: number, max: number) => Math.min(Math.max(Math.round(Number(v) || def), 1), max);
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const arr = (v: Any): Any[] => (Array.isArray(v) ? v : []);
@@ -109,8 +111,6 @@ const RANKS: Record<string, { label: string; path: (limit: number, span: number)
   프로그램순매수: { label: "프로그램 순매수 상위", path: (l) => `/rank/program-net?limit=${l}` },
 };
 
-const WHO: Record<string, string> = { 외국인: "foreign", 기관: "institution", 개인: "individual", 연기금: "pension", 투신: "trust", 사모: "private" };
-
 interface Tool {
   name: string;
   title: string;
@@ -142,7 +142,7 @@ export const TOOLS: Tool[] = [
         장상태: failed(st) ?? `${st.label} (${st.session ?? st.state})`,
         지수: failed(idx) ?? arr(idx.data).map((x) => ({ 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling })),
         /* 보유종목 칸(account)과 그걸 보고 짠 계획(plan)은 일부러 뺀다 */
-        돈의흐름: failed(m) ?? { 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
+        돈의흐름: failed(m) ?? { 수급기준: "외인·기관은 코스피+코스닥 합, 지금 시각까지의 잠정치 (저녁 8시 10분쯤 확정)", 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
         돈이몰리는테마: failed(m) ? undefined : { 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
         해외: failed(gl) ?? arr(gl.data).slice(0, 30).map((x) => ({ 이름: x.name ?? x.label, 값: x.price, 등락률퍼센트: r2(x.changeRate) })),
       };
@@ -621,8 +621,17 @@ export const TOOLS: Tool[] = [
     name: "memo",
     title: "메모장",
     description: "벤티지가 앱에 적은 메모와 종목별 메모. query 를 주면 그 말이 든 것만.",
-    props: { query: { type: "string", description: "찾을 말" }, limit: P_LIMIT(20, 100) },
+    props: { stock: { type: "string", description: "종목 이름이나 코드 — 주면 그 종목의 메모를 전부" }, query: { type: "string", description: "찾을 말" }, limit: P_LIMIT(20, 100) },
     run: async (a) => {
+      if (str(a.stock)) {
+        const t = await findStock(str(a.stock));
+        const [nt, mm] = await Promise.all([soft(`/notes/${t.code}`), soft(`/memo/stock/${t.code}`)]);
+        return {
+          종목: t.name, 코드: t.code,
+          종목메모: failed(nt) ?? arr(nt.notes ?? nt.items).map((x) => ({ 쓴때: kst(x.at), 그때가격: x.price, 내용: cut(x.text, 1500) })),
+          일반메모중이종목: failed(mm) ?? arr(mm.items).map((x) => ({ 고친때: kst(x.updatedAt), 제목: x.title, 내용: cut(x.body, 3000) })),
+        };
+      }
       const [m, s] = await Promise.all([soft("/memo"), soft("/notes/recent")]);
       const q = str(a.query).toLowerCase();
       const has = (...t: unknown[]) => !q || t.some((x) => String(x ?? "").toLowerCase().includes(q));
@@ -648,13 +657,15 @@ export const TOOLS: Tool[] = [
   {
     name: "stock_signal",
     title: "종목 신호등",
-    description: "국내 종목 하나를 VNTG 조건으로 채점한 결과 — 점수, 통과한 조건과 못 넘은 조건. 매수 권유가 아니라 조건 점검표다.",
+    description: "국내 종목 하나를 VNTG 조건으로 채점한 결과 — 점수, 통과한 조건과 못 넘은 조건, 최근 수급. 매수 권유가 아니라 조건 점검표다. 앞 조건에서 떨어지면 뒤 조건은 안 재고 멈출 수 있다.",
     props: { stock: P_STOCK },
     required: ["stock"],
     run: async (a) => {
       const s = await findStock(str(a.stock));
-      const d = await get(`/signal/${s.code}`);
+      const [d, w] = await Promise.all([get(`/signal/${s.code}`), soft(`/rank/watch?codes=${s.code}`)]);
+      const row = arr(w.rows)[0] ? rowOf(arr(w.rows)[0]) : null;
       return {
+        수급기준일: failed(w) ?? row?.수급기준일 ?? null, 순매수합_억원: row?.순매수합_억원,
         종목: s.name, 코드: s.code, 신호: d.level, 점수: d.score, 잰비율퍼센트: r2((n(d.coverage) ?? 0) * 100), 못잰것: d.missing,
         조건: arr(d.checks).map((c) => ({ 조건: c.label, 통과: c.pass, 값: c.value })),
       };
@@ -663,14 +674,16 @@ export const TOOLS: Tool[] = [
   {
     name: "market_signal",
     title: "시장 신호등·시장 폭",
-    description: "지금 장세 판정(시장 점수와 근거), 상승 종목 비율·신고가 수의 최근 흐름. 수급 칸은 그날 시장 전체 순매수다.",
+    description: `지금 장세 판정(시장 점수와 근거), 상승 종목 비율, 20일선 위 종목 비율, 신고가·신저가 수의 최근 흐름. 수급 칸은 그날 시장 전체 순매수다. ${LEDGER}`,
     props: { days: P_LIMIT(10, 60) },
     run: async (a) => {
       const [m, b] = await Promise.all([soft("/signal/market"), soft("/breadth")]);
       return {
         시장신호등: failed(m) ?? { 신호: m.level, 점수: m.score, 장세: m.regime?.name, 대응: m.regime?.action, 근거: arr(m.checks).map((c) => ({ 항목: c.label, 통과: c.pass, 값: c.value })) },
+        "20일선위종목비율퍼센트": n(/20선 위 종목 (\d+(?:\.\d+)?)%/.exec(arr(m.checks).map((c) => c.value).join(" "))?.[1]),
         시장폭요약: failed(b) ?? b.summary,
-        시장폭: arr(b.points).slice(-lim(a.days, 10, 60)).reverse().map((p) => ({ 날짜: p.date, 상승종목비율퍼센트: r2(p.risingPct), 신고가: p.newHigh, 신저가: p.newLow, 코스피퍼센트: p.kospiRate, 코스닥퍼센트: p.kosdaqRate, 외국인_억원: p.foreign, 기관_억원: p.institution, 개인_억원: p.individual })),
+        시장폭: arr(b.points).slice(-lim(a.days, 10, 60)).reverse().map((p) => ({ 날짜: p.date, 상승종목비율퍼센트: r2(p.risingPct), 신고가: p.newHigh, 신저가: p.newLow, 코스피퍼센트: p.kospiRate, 코스닥퍼센트: p.kosdaqRate, 외국인_억원: p.foreign, 기관_억원: p.institution, 개인_억원: p.individual, 수급: p.flowAt ? `${kst(p.flowAt).slice(11)} 기준 ${settled(p.flowAt) ? "확정" : "잠정"}` : undefined })),
+        수급범위: "코스피+코스닥 합. 잠정 = 그 시각까지 집계라 최종값과 다를 수 있다",
       };
     },
   },
@@ -692,15 +705,21 @@ export const TOOLS: Tool[] = [
   {
     name: "sector_flow",
     title: "업종별 수급",
-    description: `업종별 순매수 합(최근 며칠)과 순위 변화, 며칠째 연속인지, 연기금과 투신이 엇갈린 업종. 기본은 외국인 5일. ${LEDGER}`,
-    props: { who: { type: "string", enum: Object.keys(WHO), description: "누구의 수급 (기본 외국인)" }, days: P_LIMIT(5, 60) },
+    description: `업종별 외국인·기관·주포·개인 순매수 합(최근 며칠)과 외국인 순위 변화, 외국인이 며칠째 연속인지, 연기금과 투신이 엇갈린 업종. 주포 = 투신+연기금+사모. ${LEDGER}`,
+    props: { days: P_LIMIT(5, 60) },
     run: async (a) => {
-      const d = await get(`/sector-flow?subject=${WHO[str(a.who)] ?? "foreign"}&window=${lim(a.days, 5, 60)}`);
+      const w = lim(a.days, 5, 60);
+      const [f, o, i, p, t, s] = await Promise.all(["foreign", "institution", "individual", "pension", "trust", "private"].map((x) => get(`/sector-flow?subject=${x}&window=${w}`)));
+      /* 주체마다 줄 순서가 달라서 업종 이름으로 맞춘다 */
+      const sums = (d: Any) => new Map<string, number>(arr(d.stats).map((x) => [String(x.label), n(x.sum) ?? 0]));
+      const [mo, mi, mp, mt, ms] = [o, i, p, t, s].map(sums);
+      const at = (m: Map<string, number>, k: string) => m.get(k) ?? null;
+      const smart = (k: string) => (mp.has(k) && mt.has(k) && ms.has(k) ? mp.get(k)! + mt.get(k)! + ms.get(k)! : null);
       return {
-        주체: d.subjectLabel, 기간_일: d.window, 기준일: arr(d.dates).slice(-1)[0],
-        업종: arr(d.stats).map((s) => ({ 업종: s.label, 순매수합_억원: s.sum, 마지막날_억원: s.today, 순위: s.rank, 순위변화: s.rankChange })),
-        연속: arr(d.streaks).map((s) => ({ 업종: s.label, 연속일: s.streak, 합_억원: s.sum })),
-        연기금과투신엇갈림: arr(d.splits).map((s) => ({ 업종: s.label, 연기금_억원: s.pension, 투신_억원: s.trust })),
+        기간_일: w, 수급기준일: arr(f.dates).slice(-1)[0],
+        업종_순매수합_억원: arr(f.stats).map((x) => ({ 업종: x.label, 외국인: x.sum, 기관: at(mo, x.label), 주포: smart(x.label), 개인: at(mi, x.label), 외국인_마지막날: x.today, 외국인순위: x.rank, 순위변화: x.rankChange })),
+        외국인연속: arr(f.streaks).map((x) => ({ 업종: x.label, 연속일: x.streak, 합_억원: x.sum })),
+        연기금과투신엇갈림: arr(f.splits).map((x) => ({ 업종: x.label, 연기금_억원: x.pension, 투신_억원: x.trust })),
       };
     },
   },
@@ -731,7 +750,7 @@ export const TOOLS: Tool[] = [
     description: "국내·미국 대표 ETF 의 등락과 거래대금 변화로 본 돈의 방향.",
     run: async () => {
       const [k, u] = await Promise.all([soft("/etf/flow"), soft("/market/us/etf-flow")]);
-      const c = (r: Any) => ({ 이름: r.label ?? r.name, 갈래: r.group, "1일퍼센트": r.d1, "5일퍼센트": r.d5, "20일퍼센트": r.d20, 거래량_평소대비배: r.volRatio });
+      const c = (r: Any) => ({ 이름: r.label ?? r.name, 갈래: r.group, "1일퍼센트": r.d1, "5일퍼센트": r.d5, "20일퍼센트": r.d20, 거래대금_최근5일평균이_그앞20일평균의_몇배: r.volRatio });
       return {
         국내: failed(k) ?? arr(k.rows).map((r) => ({ ...c(r), 코드: r.code, 오늘거래대금_억원: r.todayValue, "5일평균거래대금_억원": r.value5 })),
         미국: failed(u) ?? arr(u.rows).map((r) => ({ ...c(r), 티커: r.symbol })),
@@ -761,7 +780,7 @@ export const TOOLS: Tool[] = [
   {
     name: "scorecard",
     title: "신호 성적표",
-    description: "VNTG 신호가 실제로 맞았는지 — 신호등 추적 성적, J레이더와 옛 방식 비교, 조건별 과거 성과(시장 대비 초과수익 %p). 표본(n)이 적으면 믿지 말 것.",
+    description: "VNTG 신호가 실제로 맞았는지 — 신호등 추적 성적, J레이더와 옛 방식 비교, 조건별 과거 성과(승률, 시장 대비 초과수익 %p, 표본수). 표본(n)이 적으면 믿지 말 것.",
     run: async () => {
       const [s, j, b] = await Promise.all([soft("/signal/scorecard"), soft("/jradar/duel"), soft("/basket")]);
       return {
@@ -823,15 +842,20 @@ export const TOOLS: Tool[] = [
   {
     name: "cis_trading",
     title: "항해일지 (가상매매)",
-    description: "시스가 가상 돈으로 굴리는 모의 계좌들의 성적과 최근 매매 기록. **진짜 돈이 아니고 벤티지의 계좌도 아니다.**",
+    description: "시스가 가상 돈으로 굴리는 모의 계좌들의 성적과 최근 매매 기록. **진짜 돈이 아니고 벤티지의 계좌도 아니다.** 글과 장부가 다르면 장부(그날체결_장부)가 맞다. 시장 점수는 그 글을 쓴 시각의 값이다.",
     props: { days: P_LIMIT(2, 10) },
     run: async (a) => {
-      const [d, s, y] = await Promise.all([soft("/cis/desk"), soft("/cis/stats"), soft("/cis/days")]);
+      const [d, s, y, fl] = await Promise.all([soft("/cis/desk"), soft("/cis/stats"), soft("/cis/days"), soft("/cis/fills?limit=200")]);
+      const part = (e: Any) => e && { 쓴시각: kst(e.at).slice(11), 그때시장점수: e.market?.score, 글: cut(e.text, 1500) };
       return {
         안내: "전부 가상 계좌다",
         계좌: failed(d) ?? arr(d.rows).map((r) => ({ 이름: r.name, 방식: r.hint, 누적수익률퍼센트: r.totalPct, 오늘퍼센트: r.dayPct, 보유종목수: r.positions, 시작일: r.startedAt, 상태: r.status?.text })),
         대표계좌성적: failed(s) ?? { 계좌: s.accountName, 수익률퍼센트: s.totalReturn, 최대낙폭퍼센트: s.mdd, 매매수: s.trades, 승률퍼센트: s.winRate, 손익비: s.payoff, 평균보유일: s.avgHold },
-        최근기록: failed(y) ?? arr(y.days).slice(0, lim(a.days, 2, 10)).map((x) => ({ 날짜: x.date, 아침: cut(x.morning?.text, 1500), 장중: cut(x.noon?.text, 1500), 마감: cut(x.evening?.text, 1500) })),
+        최근기록: failed(y) ?? arr(y.days).slice(0, lim(a.days, 2, 10)).map((x) => ({
+          날짜: x.date,
+          그날체결_장부: failed(fl) ?? arr(fl.fills).filter((f) => f.date === x.date).map((f) => `${f.at ? kst(f.at).slice(11) : ""} ${f.name} ${f.side === "buy" ? "매수" : "매도"} ${f.qty}주 ${f.price}원`),
+          아침: part(x.morning), 장중: part(x.noon), 마감: part(x.evening),
+        })),
       };
     },
   },

@@ -31,10 +31,41 @@ for (const r of RANGES) {
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const MAX_TEXT = 100_000;
-const PER_MIN = 60;
+const PER_MIN = 120;
+/** 한꺼번에 도는 것은 넷까지, 넘치면 **막지 않고 줄 세운다** (2026-12-28 — 비서가 여러 도구를 한 번에 부른다) */
 const MAX_RUNNING = 4;
+const MAX_WAITING = 40;
+const WAIT_MS = 90_000;
 
 let running = 0;
+const waiting: ((ok: boolean) => void)[] = [];
+
+/** 자리를 얻는다 — 못 얻으면 false. 얻은 쪽은 반드시 `leave` 를 부른다 */
+function enter(): Promise<boolean> {
+  if (running < MAX_RUNNING) {
+    running += 1;
+    return Promise.resolve(true);
+  }
+  if (waiting.length >= MAX_WAITING) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const go = (ok: boolean) => {
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => {
+      const i = waiting.indexOf(go);
+      if (i >= 0) waiting.splice(i, 1);
+      resolve(false);
+    }, WAIT_MS);
+    waiting.push(go);
+  });
+}
+/** 자리를 비운다 — 기다리는 이가 있으면 **자리를 그대로 넘긴다**(running 은 안 준다) */
+function leave(): void {
+  const next = waiting.shift();
+  if (next) next(true);
+  else running -= 1;
+}
 let winAt = 0;
 let winN = 0;
 const bad = new Map<string, { n: number; until: number }>();
@@ -60,8 +91,7 @@ async function callTool(params: Record<string, unknown>) {
     winN = 0;
   }
   if (++winN > PER_MIN) return fail("1분에 부를 수 있는 만큼 다 썼습니다. 잠시 뒤 다시 부르세요.");
-  if (running >= MAX_RUNNING) return fail("다른 조회가 돌고 있습니다. 잠시 뒤 다시 부르세요.");
-  running += 1;
+  if (!(await enter())) return fail("조회가 너무 밀려 있습니다. 잠시 뒤 다시 부르세요.");
   try {
     const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
     const out = JSON.stringify({ 조회시각_한국: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " "), 결과: await t.run(args) });
@@ -71,7 +101,7 @@ async function callTool(params: Record<string, unknown>) {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "조회하지 못했습니다");
   } finally {
-    running -= 1;
+    leave();
   }
 }
 

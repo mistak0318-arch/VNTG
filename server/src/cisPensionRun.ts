@@ -457,6 +457,7 @@ export async function runPension(
     mode: "close",
     loopBuys: false,
     interval: [],
+    today: a.fills.filter((f) => f.date === date).map((f) => ({ side: f.side, name: f.name, qty: f.qty, price: f.price, pnl: f.pnl, at: f.at ?? "" })),
     gateNotes: [],
     market: null,
     candidates: [],
