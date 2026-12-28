@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscClose } from "../useEscClose";
 import { api, signClass, type IndexCard, type MarketSignal } from "../api";
 import { useSection } from "../useSection";
 
@@ -58,6 +59,7 @@ export function HeaderTicker({ onGo }: { onGo: () => void }) {
   const indices = useSection<IndexCard[]>("indices", 5_000);
   const [sig, setSig] = useState<MarketSignal | null>(null);
   const [open, setOpen] = useState(false);
+  useEscClose(open, () => setOpen(false));
   const boxRef = useRef<HTMLDivElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [btnBottom, setBtnBottom] = useState(0);
@@ -109,14 +111,9 @@ export function HeaderTicker({ onGo }: { onGo: () => void }) {
     const onDown = (e: MouseEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 

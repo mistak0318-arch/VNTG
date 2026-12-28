@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useEscClose } from "./useEscClose";
 
 /**
  * **차트 크게 보기** — 오버레이 + Fullscreen API (2026-11-12에 `ChartPanel` 에서 뽑아냄).
@@ -121,16 +122,14 @@ export function useChartFullscreen(): ChartFullscreen {
     const onFsChange = () => {
       if (!document.fullscreenElement) setFull(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") exitFull();
-    };
     document.addEventListener("fullscreenchange", onFsChange);
-    window.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
-      window.removeEventListener("keydown", onKey);
     };
   }, [full, exitFull]);
+
+  /* ESC 는 크게 보기만 푼다 — 밑의 시트까지 같이 닫히지 않게 공용 줄에 선다 */
+  useEscClose(full, exitFull);
 
   /* 오버레이가 떠 있는 동안 뒤 화면이 스크롤되면 안 된다 */
   useEffect(() => {

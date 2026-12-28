@@ -634,14 +634,6 @@ function ThemeSheet({
    */
   const isUs = t.key.startsWith("us:");
   const [usChart, setUsChart] = useState<ChartTarget | null>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   /* 뒤로가기로 닫힌다 (2026-08-28) */
   useSheetBack(true, onClose);
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscClose } from "../useEscClose";
 import { api, fmtNum, type SignalResult, type StockSummaryData } from "../api";
 
 /**
@@ -44,6 +45,7 @@ export function StockPeek({
   onOpenDetail?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEscClose(open, () => setOpen(false));
   const [sum, setSum] = useState<StockSummaryData | null>(null);
   const [sig, setSig] = useState<SignalResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -89,14 +91,9 @@ export function StockPeek({
     const onDown = (e: MouseEvent) => {
       if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
     };
   }, [open]);
 

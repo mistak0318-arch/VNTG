@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useSheetBack } from "../useSheetBack";
 import {
   api,
   normalizeStockCode,
@@ -347,11 +348,7 @@ function IssueBubbles({ pulse, onPick }: { pulse: TopicPulse | null; onPick: (it
 /* 미니 팝업 — 메뉴로 넘어가지 않고 그 자리에서 (2026-12-17)              */
 /* ------------------------------------------------------------------ */
 function MiniPop({ title, sub, more, moreLabel, onClose, children }: { title: ReactNode; sub?: ReactNode; more?: string; moreLabel?: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useSheetBack(true, onClose);
   /* 포털로 — 조상의 container-type 이 position:fixed 를 가두면 잘린다 (fixed-trapped-by-container-type) */
   return createPortal(
     <div className="bdp-back" onClick={onClose}>

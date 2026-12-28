@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSheetBack } from "../useSheetBack";
 import { createPortal } from "react-dom";
 import { api, signClass, type UsEtfHoldings } from "../api";
 import { useAppearance } from "../useAppearance";
@@ -41,6 +42,7 @@ export function UsThemeMap() {
   const [at, setAt] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  useSheetBack(open !== null, () => setOpen(null));
   const [chart, setChart] = useState<ChartTarget | null>(null);
   /*
    * **보기 둘** (2026-12-07 — 벤티지: "국내맵 처럼 … 등락률로도 정렬하고 히트맵 형식으로도 보고").

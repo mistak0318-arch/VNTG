@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEscClose } from "../useEscClose";
 import { api, type SysMem } from "../api";
 import { useTabActive } from "../tabActive";
 
@@ -45,6 +46,7 @@ const TICK_MS = 30_000;
 export function MemoryChip() {
   const [mem, setMem] = useState<SysMem | null>(null);
   const [open, setOpen] = useState(false);
+  useEscClose(open, () => setOpen(false));
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const active = useTabActive();
@@ -80,14 +82,9 @@ export function MemoryChip() {
     const away = (e: MouseEvent) => {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
     };
   }, [open]);
 

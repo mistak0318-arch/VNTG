@@ -1997,6 +1997,8 @@ export function ScreenerPage({
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape") {
+        /* 팝업이 떠 있으면 그것부터 닫힌다(`useEscClose`) — 분석모드는 다음 ESC 에 */
+        if (document.documentElement.dataset.sheet) return;
         stopAnalysis();
         return;
       }

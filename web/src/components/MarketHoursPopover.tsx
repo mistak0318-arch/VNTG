@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useSheetBack } from "../useSheetBack";
 import { createPortal } from "react-dom";
 
 /**
@@ -85,11 +85,7 @@ const US_ROWS: { name: string; et: [number, number] }[] = [
 ];
 
 export function MarketHoursPopover({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useSheetBack(true, onClose);
 
   const now = new Date();
   const { day, mins } = zoneNow(now, "Asia/Seoul");

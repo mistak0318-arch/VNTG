@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSheetBack } from "../useSheetBack";
 import { api, type RoutineDay, type RoutineDaySummary, type RoutineItem, type RoutineSlot, type RoutineVerdict } from "../api";
 
 /**
@@ -89,6 +90,7 @@ export function RoutinePage() {
   const [busy, setBusy] = useState(false);
   /** 편집 중인 항목. `"new:오전"` 이면 새로 만드는 중 */
   const [editing, setEditing] = useState<string | null>(null);
+  useSheetBack(editing !== null, () => setEditing(null));
   const [draft, setDraft] = useState<Partial<RoutineItem> & { label: string }>(blank("오전"));
   /** 메모를 펼친 항목들 */
   const [openNote, setOpenNote] = useState<Set<string>>(new Set());

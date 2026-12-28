@@ -288,6 +288,7 @@ function StockSearchScreen({
           name={stock.name}
           /* 위 팝업과 같은 스위치 — 한 창 안에서 두 모양이 섞이면 안 된다 */
           wide={wide}
+          inline
           onClose={onClear}
           /* 미니창엔 개별종목분석 페이지가 없다 — 본창에서 열도록 새 탭으로 */
           onOpenAnalysis={(code, name) => {

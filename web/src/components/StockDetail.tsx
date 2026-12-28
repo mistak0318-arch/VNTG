@@ -81,6 +81,7 @@ export function StockDetail({
   onOpenAnalysis,
   onSelectStock,
   wide = false,
+  inline = false,
 }: {
   code: string;
   name: string;
@@ -97,9 +98,11 @@ export function StockDetail({
    * 붙어서 켠 그 순간의 렌더가 한 박자 늦기 때문이다. 값은 App 이 들고 있으니 그냥 내려받는다.
    */
   wide?: boolean;
+  /** 팝업이 아니라 본문에 펼친 자리(미니창 종목검색) — ESC 로 안 닫는다 (2026-12-28) */
+  inline?: boolean;
 }) {
   /* 뒤로가기로 닫힌다 — 폰에서 시트를 열고 뒤로 누르면 페이지가 넘어갔다 (2026-08-28) */
-  useSheetBack(true, onClose);
+  useSheetBack(true, onClose, { esc: !inline });
   const [error, setError] = useState<string | null>(null);
 
   /*

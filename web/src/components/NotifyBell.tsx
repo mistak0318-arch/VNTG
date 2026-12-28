@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEscClose } from "../useEscClose";
 import { api, type Notice, type NoticeKind } from "../api";
 import { VALID_TABS } from "../App";
 
@@ -44,6 +45,7 @@ function ago(iso: string): string {
 
 export function NotifyBell() {
   const [open, setOpen] = useState(false);
+  useEscClose(open, () => setOpen(false));
   /* 갈 데가 없는 알림 — 그 줄에만 한 줄 적는다 */
   const [badLink, setBadLink] = useState<string | null>(null);
   const [items, setItems] = useState<Notice[]>([]);
@@ -207,17 +209,12 @@ export function NotifyBell() {
     const onDown = (e: PointerEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     const onNav = () => setOpen(false);
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
     window.addEventListener("vntg:nav-open", onNav);
     return () => {
       window.removeEventListener("vntg:nav-open", onNav);
       document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 

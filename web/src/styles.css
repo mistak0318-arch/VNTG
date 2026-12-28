@@ -4904,6 +4904,9 @@ body.col-resizing { user-select: none; cursor: col-resize; }
   top: 0;
   z-index: 5;
 }
+/* 목록이 펴진 동안만 맨 위로 — 종목상세의 붙박이 머리줄·탭이 목록을 덮던 것 (2026-12-28).
+   늘 올려 두면 거꾸로 팝업·크게 보기 차트 위로 검색칸이 튀어나온다 */
+.mini-search:has(.ssb-drop) { z-index: 1100; }
 .mini-search .ssb { flex: 1; min-width: 0; }
 /* 창이 작으니 최근 10종목이 한 번에 보이게 길게 편다 (2026-12-28) */
 .mini-search .ssb-drop { max-height: min(75vh, 30rem); }

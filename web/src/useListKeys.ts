@@ -154,7 +154,8 @@ export function useListKeys<T>(
           return;
         }
         case "Escape":
-          e.preventDefault();
+          /* 접을 목록도 지울 글자도 없으면 안 먹는다 — 떠 있는 팝업이 ESC 를 받게 (2026-12-28) */
+          if (n > 0 || e.currentTarget.value) e.preventDefault();
           setActive(-1);
           onEscape?.();
           return;

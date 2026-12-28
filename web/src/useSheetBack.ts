@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useEscClose } from "./useEscClose";
 
 /**
  * 뒤로가기로 시트를 닫는다 (2026-08-28 요청).
@@ -88,7 +89,9 @@ function markSheets(): void {
   else delete document.documentElement.dataset.sheet;
 }
 
-export function useSheetBack(open: boolean, close: () => void): void {
+export function useSheetBack(open: boolean, close: () => void, opts?: { esc?: boolean }): void {
+  /* PC 의 뒤로가기 = ESC (2026-12-28). `esc: false` 는 팝업이 아니라 본문에 박힌 자리(미니창 종목검색) */
+  useEscClose(open && opts?.esc !== false, close);
   const closeRef = useRef(close);
   closeRef.current = close;
   /** 뒤로가기로 이미 닫혔나 — 그러면 정리 단계에서 칸을 뺄 필요가 없다 */
@@ -149,6 +152,8 @@ export function useSheetBack(open: boolean, close: () => void): void {
       if (!window.history.state?.vntgSheet) return;
       pendingBack = setTimeout(() => {
         pendingBack = null;
+        /* 그새 링크로 다른 화면에 갔으면(팝업 속 「자세히」) 빼지 않는다 — 빼면 그 이동이 되돌려진다 */
+        if (!window.history.state?.vntgSheet) return;
         suppress += 1;
         suppressUntil = Date.now() + 500;
         window.history.back();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscClose } from "../useEscClose";
 import { api, type NaverBriefing } from "../api";
 
 /**
@@ -29,6 +30,7 @@ function writeSeen(id: number): void {
 export function NaverBriefingBell() {
   const [data, setData] = useState<{ latest: NaverBriefing | null; recent: NaverBriefing[] } | null>(null);
   const [open, setOpen] = useState(false);
+  useEscClose(open, () => setOpen(false));
   const [expand, setExpand] = useState<number | null>(null);
   const [seen, setSeen] = useState(readSeen);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -61,18 +63,13 @@ export function NaverBriefingBell() {
     const onDown = (e: MouseEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
       document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 
