@@ -183,6 +183,8 @@ export function TermEvidence({
     let alive = true;
     setNews(null);
     setErr(false);
+    /* 사건으로 묶은 글이 이미 와 있으면 다시 찾지 않는다 (2026-12-29) */
+    if (item.posts && item.posts.length > 0) return;
     api
       .news(item.term, { display: 8 })
       .then((r) => alive && setNews(r.items.slice(0, 8)))
@@ -190,20 +192,23 @@ export function TermEvidence({
     return () => {
       alive = false;
     };
-  }, [item.term]);
+  }, [item.term, item.posts]);
 
   return (
     <div className="tp-ev-box">
       <div className="tp-ev-head">
         <b>{item.term}</b>
         <span className="pt-n">
-          채널 {item.buzzCount}건 · 뉴스 {item.newsCount}건
-          {item.sources > 0 && ` · ${item.sources}곳`}
+          {item.posts
+            ? `채널 ${item.rooms ?? 0}곳 ${item.buzzCount}건 · 뉴스 ${item.presses ?? 0}곳 ${item.newsCount}건`
+            : `채널 ${item.buzzCount}건 · 뉴스 ${item.newsCount}건${item.sources > 0 ? ` · ${item.sources}곳` : ""}`}
           {item.fresh && " · 오늘 처음"}
         </span>
       </div>
 
-      {item.quote && (
+      {item.terms && item.terms.length > 1 && <div className="pt-n">같이 나온 말 {item.terms.slice(0, 8).join(" · ")}</div>}
+
+      {item.quote && !item.posts?.length && (
         <div className="tp-ev-q">
           「{item.quote}」{item.quoteFrom && <i> ({item.quoteFrom})</i>}
         </div>
@@ -234,7 +239,19 @@ export function TermEvidence({
         </div>
       )}
 
-      {news === null && !err && <div className="pt-n">뉴스 찾는 중…</div>}
+      {item.posts && item.posts.length > 0 && (
+        <ul className="tp-ev-news">
+          {item.posts.map((n) => (
+            <li key={`${n.kind}${n.link}${n.at}`}>
+              <a href={n.link} target="_blank" rel="noreferrer">
+                {n.title}
+              </a>
+              <span className="pt-n"> {n.kind === "channel" ? `텔레그램 ${n.from}` : n.from}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!item.posts?.length && news === null && !err && <div className="pt-n">뉴스 찾는 중…</div>}
       {err && <div className="pt-n">뉴스를 못 받았습니다.</div>}
       {news !== null && news.length === 0 && (
         <div className="pt-n">

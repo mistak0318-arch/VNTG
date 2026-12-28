@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { naverNews, type NaverCat } from "./naverMainNews.js";
 import { buzzDictionary, matchTerms, type BuzzTerm } from "./buzzRadar.js";
+import { STOP, stripJosa } from "./newsWords.js";
 import { peekSnapshot } from "./marketSnapshot.js";
 import { buzzPoints, getBuzzConfig } from "./buzzScore.js";
 import { isEnabled, markRun, periodOverrideMs } from "./naverSyncConfig.js";
@@ -146,57 +147,6 @@ async function writeDay(day: string, f: DayFile): Promise<void> {
 }
 
 /* ── 신규어 발굴 ─────────────────────────────────────────────────────────── */
-
-/**
- * 조사·접미사만 붙은 흔한 말은 세 봐야 의미가 없다.
- *
- * 「관련·기자·종목·시장」 같은 것이 매일 1등을 하면 화면이 그 낱말로 덮인다.
- * 이건 「자주 나오는 말」이 아니라 **뉴스라는 글의 문법**이라 빼야 한다.
- */
-const STOP = new Set([
-  "기자", "특징주", "관련", "종목", "시장", "증시", "코스피", "코스닥", "주가", "상승",
-  "하락", "강세", "약세", "전망", "분석", "발표", "공시", "오늘", "내일", "어제", "올해",
-  "지난해", "사진", "영상", "속보", "단독", "종합", "그래픽", "뉴스", "보도", "이슈",
-  "투자", "거래", "매수", "매도", "외국인", "기관", "개인", "장중", "마감", "개장",
-  "억원", "조원", "만원", "포인트", "퍼센트", "대비", "기록", "예상", "가능", "확대",
-  "감소", "증가", "영향", "효과", "계획", "추진", "검토", "논의", "회의", "정부",
-  "한국", "국내", "해외", "세계", "글로벌", "기업", "회사", "그룹", "산업", "업계",
-  /* 2차 실측(2026-08-30)에서 걸러낸 것들 — 뜻은 있으나 아무 기사에나 붙는 말 */
-  "이유", "기회", "주식", "오른", "내린", "이번", "최근", "당분간", "여전히",
-  "목표주", "수익률", "실적", "매출", "영업익", "순이익", "공모", "청약",
-  /* 3차 실측(2026-08-30, 미니PC 화면) — 「올 들어」「다시」처럼 문장을 잇는 말 */
-  "들어", "다시", "수준", "가운데", "이후", "통해", "위해", "대해", "따라", "관해",
-  /*
-   * 4차 실측(2026-08-31 요청 — 「증시 출발 뭐 이런것들」).
-   *
-   * 장 상황을 적는 **시황 기사의 어휘**다. 「강보합 출발」·「급락 마감」처럼 매일
-   * 아침저녁으로 붙는다. 뜻이 없는 말은 아니지만 **어느 종목·어느 테마 이야기인지를
-   * 하나도 말해 주지 않아** 눌러 봐도 볼 것이 없다.
-   */
-  "출발", "급등", "급락", "반등", "조정", "회복", "우려", "기대", "부담", "목표",
-  "상승세", "하락세", "강보합", "약보합", "혼조", "보합", "상승폭", "하락폭",
-  "장초반", "초반", "막판", "장마감", "전거래일", "휴장", "개인투자자",
-]);
-
-/**
- * 붙어 온 조사를 뗀다.
- *
- * 「발언에」「발언은」「발언이」를 따로 세면 셋 다 잔챙이가 되어 아무것도 안 걸린다.
- * 떼어 놓으면 「발언」 하나로 모여 신호가 선다. 긴 조사부터 봐야 한다 —
- * 「에서」를 「서」로 먼저 자르면 엉뚱한 말이 남는다.
- */
-const JOSA = [
-  "으로부터", "에서는", "에게서", "이라도", "에서도", "으로는", "라고는",
-  "에서", "에게", "부터", "까지", "보다", "으로", "이라", "라고", "처럼", "만큼",
-  "은", "는", "이", "가", "을", "를", "에", "의", "와", "과", "도", "로", "만", "야",
-];
-
-function stripJosa(w: string): string {
-  for (const j of JOSA) {
-    if (w.length - j.length >= 2 && w.endsWith(j)) return w.slice(0, -j.length);
-  }
-  return w;
-}
 
 /**
  * 제목에서 낱말 후보를 뽑는다.
@@ -710,6 +660,27 @@ export async function keywordFlow(windowMin = 60): Promise<KeywordFlow> {
     ),
     updatedAt: new Date(now).toISOString(),
   };
+}
+
+/** 지난 며칠 기사 한 건에 그 말이 나올 확률 — 사건 묶기(issueCluster)의 배경 */
+export async function newsWordRates(days: string[]): Promise<{ rates: Map<string, number>; days: number }> {
+  const n = new Map<string, number>();
+  let articles = 0;
+  let used = 0;
+  for (const d of days) {
+    const f = await readDay(d);
+    const a = Object.values(f.articlesByMinute).reduce((x, y) => x + y, 0);
+    if (a === 0) continue;
+    used += 1;
+    articles += a;
+    for (const [term, mins] of Object.entries(f.byMinute)) {
+      let k = 0;
+      for (const c of Object.values(mins)) k += c;
+      n.set(term, (n.get(term) ?? 0) + k);
+    }
+  }
+  if (articles > 0) for (const [t, k] of n) n.set(t, k / articles);
+  return { rates: n, days: used };
 }
 
 /* ── 스케줄 ──────────────────────────────────────────────────────────────── */

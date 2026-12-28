@@ -1,5 +1,6 @@
 import { INTERNAL_HEADER, internalPass } from "./auth.js";
 import { isTradingDay } from "./tradingDay.js";
+import { listBreadth } from "./breadthStore.js";
 import { ownSeries, ownTrend, smaAt, volumeProfile, type Bar, type Own } from "./chartCalc.js";
 
 /**
@@ -99,18 +100,21 @@ function rowOf(r: Any): Any {
     const x = r.flow?.[d];
     return x && x.days > 0 ? { 외국인: x.fgn, 주포: x.smart } : null;
   };
+  const ps = r.prevSession; // 장 시작 전에만 온다
   return {
     종목: r.name,
     코드: r.code,
     현재가: Math.abs(n(r.cur_prc) ?? 0) || null,
-    등락률퍼센트: r2(r.flu_rt),
+    등락률퍼센트: ps ? r2(ps.rate) : r2(r.flu_rt),
+    등락률기준: ps ? `직전 거래일(${ps.date}) 정규장 — 오늘은 장 시작 전` : undefined,
+    프리마켓등락률퍼센트: ps && n(r.flu_rt) ? r2(r.flu_rt) : undefined,
     거래대금_억원: r.tv ?? null,
     시총_억원: r.cap ?? null,
     시장: r.mkt,
     업종: r.sector,
     순매수합_억원: r.flow ? { "1일": f("1"), "5일": f("5"), "20일": f("20") } : undefined,
     정규장종가: r.regClose ?? undefined,
-    시간외등락률퍼센트_정규장종가대비: r2(r.afterPct) ?? undefined,
+    시간외등락률퍼센트_정규장종가대비: ps ? r2(ps.afterRate) ?? "직전 거래일 시간외 값 없음" : r2(r.afterPct) ?? undefined,
     수급기준일: r.flowAsOf ?? undefined,
     외국인_5_10_20일_모두순매수: r.fgn3 || undefined,
     외국인과주포_모두순매수: r.twin || undefined,
@@ -184,10 +188,20 @@ export const TOOLS: Tool[] = [
         soft("/overview/section/global"),
       ]);
       const w = m.where ?? {};
+      /* 장 시작 전엔 키움이 지수 등락률을 0 으로 준다 — 직전 거래일 마감값을 쓴다 */
+      const today = kst(new Date().toISOString()).slice(0, 10);
+      const pre = isTradingDay() && nowHm() < "09:00";
+      const last = pre ? (await listBreadth(5).catch(() => [])).filter((x) => x.date < today).sort((x, y) => x.date.localeCompare(y.date)).pop() : undefined;
+      const prevIdx = (name: string) => (/코스닥$|^KOSDAQ$/i.test(name) ? last?.kosdaq : /코스피$|^KOSPI$/i.test(name) ? last?.kospi : undefined);
       const th = (x: Any) => ({ 이름: x.name, 등락률퍼센트: r2(x.changeRate), 거래대금_억원: x.tradeValue ?? undefined, 종목: arr(x.stocks).map((s) => `${s.name} ${r2(s.changeRate)}%`) });
       return {
         장상태: failed(st) ?? `${st.label} (${st.session ?? st.state})`,
-        지수: failed(idx) ?? arr(idx.data).map((x) => ({ 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling })),
+        지수기준: pre ? `오늘은 장 시작 전 — 등락률은 직전 거래일(${last?.date ?? "기록 없음"}) 정규장 마감값` : undefined,
+        지수: failed(idx) ?? arr(idx.data).map((x) => {
+          const p = prevIdx(String(x.name));
+          if (pre) return { 이름: x.name, 값: x.price, 등락률퍼센트: p ? r2(p.changeRate) : "장 시작 전", 상승종목: p?.rising, 하락종목: p?.falling };
+          return { 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling };
+        }),
         /* 보유종목 칸(account)과 그걸 보고 짠 계획(plan)은 일부러 뺀다 */
         돈의흐름: failed(m) ?? { 수급기준: "외인·기관은 코스피+코스닥 합, 지금 시각까지의 잠정치 (저녁 8시 10분쯤 확정)", 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
         돈이몰리는테마: failed(m) ? undefined : { 시세시각: w.quotedAt ? kst(w.quotedAt).slice(11) : "모름", 시세주기: "전 종목 시세를 한꺼번에 받은 값이라 장중·시간외에 10분쯤 늦다. 종목 하나의 지금 값은 stock_overview 가 정확하다", 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
@@ -1042,14 +1056,20 @@ export const TOOLS: Tool[] = [
   {
     name: "hot_topics",
     title: "시장 이슈·화제",
-    description: "전광판의 「시장 이슈」와 「지금의 화제」 — 텔레그램과 뉴스 양쪽에서 지금 커지는 말, 그 관련 종목, 추려 낸 화제 뉴스. 「오늘의 화제」「지금 뭐가 시끄러워?」에는 이걸 부른다.",
+    description: "전광판의 「시장 이슈」와 「지금의 화제」 — 텔레그램과 뉴스 글을 사건 단위로 묶은 이슈(채널 수·언론사 수·대표 글·관련 종목)와 추려 낸 화제 뉴스. 순서는 몇 군데서 말했나이고, 양쪽에 다 나온 것이 앞에 온다. 관련 종목은 묶인 글에 이름이 나온 종목이다. 「오늘의 화제」「지금 뭐가 시끄러워?」에는 이걸 부른다.",
     props: { window: { type: "string", enum: ["지금", "오늘", "밤사이"], description: "지금 = 최근 3시간(기본), 오늘 = 6시간, 밤사이 = 12시간" } },
     run: async (a) => {
       const w = ({ 오늘: "today", 밤사이: "overnight" } as Record<string, string>)[str(a.window)] ?? "now";
       const [p, t] = await Promise.all([soft(`/signal/topic-pulse?window=${w}`), soft("/feed/news/triage")]);
       return {
         한줄: failed(p) ?? p.headline, 설명: p.detail, 기간_시간: p.hours,
-        이슈: arr(p.items).slice(0, 40).map((x) => ({ 말: x.term, 어디서: x.where === "both" ? "텔레그램+뉴스" : x.where === "news" ? "뉴스" : "텔레그램", 텔레그램건수: x.buzzCount, 뉴스건수: x.newsCount, 새로뜸: x.fresh || undefined, 종목코드: arr(x.codes).slice(0, 8), 대표글: x.quote ? `${cut(x.quote, 160)} (${x.quoteFrom ?? ""})` : undefined })),
+        이슈: arr(p.items).map((x) => ({
+          이슈: x.term, 같이묶인말: arr(x.terms).slice(0, 10).join(", "),
+          어디서: x.where === "both" ? "텔레그램+뉴스" : x.where === "news" ? "뉴스만" : "텔레그램만 (뉴스 확인 전)",
+          채널수: x.rooms, 텔레그램건수: x.buzzCount, 언론사수: x.presses, 뉴스건수: x.newsCount, 평소의몇배: r2(x.buzzRatio), 새로뜸: x.fresh || undefined,
+          관련종목: arr(x.codes).map((c) => `${p.names?.[c] ?? "?"}(${c})`),
+          대표글: arr(x.posts).map((q) => ({ 종류: q.kind === "news" ? "뉴스" : "텔레그램", 시각: kst(q.at), 출처: q.from, 글: cut(q.title, 140), 링크: q.link })),
+        })),
         화제뉴스: failed(t) ?? arr(t.triage?.고른것).map((x) => ({ 시각: kst(x.시각), 제목: x.제목, 출처: x.출처, 이유: x.이유, 링크: x.링크 })),
       };
     },

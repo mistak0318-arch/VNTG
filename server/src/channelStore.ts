@@ -436,3 +436,24 @@ export async function status(): Promise<{
     keepDays: keepNow,
   };
 }
+
+/** 하루치 글 본문만 — 「평소 이 말이 얼마나 나오나」를 재는 데 쓴다 (issueCluster 의 배경). 없으면 빈 배열 */
+export async function textsOfDay(day: string): Promise<string[]> {
+  let raw: string;
+  try {
+    raw = await readFile(fileOf(day), "utf8");
+  } catch {
+    return [];
+  }
+  const out = new Map<string, string>();
+  for (const line of raw.split("\n")) {
+    if (!line) continue;
+    try {
+      const m = JSON.parse(line) as ChannelMessage;
+      if (typeof m.text === "string") out.set(`${m.channelId}:${m.messageId}`, m.text.slice(0, 400));
+    } catch {
+      /* 깨진 줄은 건너뛴다 */
+    }
+  }
+  return [...out.values()];
+}

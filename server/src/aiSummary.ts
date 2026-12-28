@@ -4,7 +4,10 @@ import { evaluateThemes, listThemes, toCustomThemeDigest } from "./customThemes.
 import { getTradeStats, toTradeDigest } from "./tradeStats.js";
 import { peekWebResearch, runWebResearch, toResearchDigest } from "./webResearch.js";
 import { describeBreadth, listBreadth, toPoints } from "./breadthStore.js";
-import { listSectorFlow, toSectorFlowDigest } from "./sectorFlowStore.js";
+import { listSectorFlow, sectorFlowStats, toSectorFlowDigest } from "./sectorFlowStore.js";
+import { flowToday } from "./dailyStore.js";
+import { isTradingDate, isTradingDay } from "./tradingDay.js";
+import { checkReport } from "./reportCheck.js";
 import { evaluateMarket, toMarketSignalDigest } from "./marketSignal.js";
 import { listSuperSignal } from "./superSignal.js";
 import { mainNews } from "./naverMainNews.js";
@@ -50,6 +53,8 @@ export interface AiSummary {
   error?: string;
   /** 프롬프트에 실제로 들어간 요약본 — 무엇을 보고 판단했는지 확인용 */
   digest?: string;
+  /** 발행 뒤 기계가 고친 것 (`reportCheck`) — 없으면 안 적는다 */
+  fixes?: string[];
   /**
    * 며칠 뒤 실제 결과와 대조할 예측.
    * 본문에서 뽑아 구조화해 둔다 — 자유 텍스트로 두면 기계가 채점할 수 없다.
@@ -137,7 +142,97 @@ function edition(now = new Date()): string {
  */
 function hasTradedToday(indices: IndexCard[]): boolean {
   if (indices.length === 0) return false;
+  /*
+   * ⚠️ **시각도 본다** (2026-12-29). 새벽 6시에 코스피·코스닥은 0 인데 **선물 카드에 어제 등락률이 남아** 있어
+   * 「거래했다」로 읽혔다 — 그래서 조간에 「오늘 0.00%」가 실리고 「전일」 경고가 통째로 빠졌다.
+   */
+  if (isPreOpen()) return false;
   return indices.some((i) => i.changeRate !== 0 || i.rising > 0 || i.falling > 0);
+}
+
+/** 거래일인데 아직 09:00 전 */
+function isPreOpen(now = new Date()): boolean {
+  return isTradingDay(now) && new Date(now.getTime() + 9 * 3600_000).getUTCHours() < 9;
+}
+
+const signed = (v: number, d = 2) => `${v > 0 ? "+" : ""}${v.toFixed(d)}`;
+
+/**
+ * 값·등락폭·등락률을 **따로** 적는다 — 하나만 주면 AI 가 p 와 % 를 섞는다(「VIX +5.47p」, 실제는 +5.47% · +0.81p).
+ */
+function moveOf(price: number | null, change: number | null, rate: number | null): string {
+  const bits = [change === null ? "" : `등락폭 ${signed(change)}p`, rate === null ? "" : `등락률 ${signed(rate)}%`].filter(Boolean);
+  return `${price === null ? "" : price}${bits.length > 0 ? ` (${bits.join(", ")})` : ""}`.trim();
+}
+/** VIX 는 원래 하루 5%씩 움직인다. 수준을 같이 적어 「급등」으로 읽지 않게 한다 */
+function vixLevel(label: string, price: number | null): string {
+  if (!/VIX/i.test(label) || price === null) return "";
+  return price < 20 ? " [20 아래 = 평온한 수준]" : price < 30 ? " [20~30 = 경계 수준]" : " [30 위 = 공포 수준]";
+}
+
+const EVENT_KEY = /배당락|배당기준|휴장|폐장|개장|만기|리밸런싱|정기변경|서머타임/;
+
+/**
+ * **조간 맨 위에 늘 붙는 줄들** — 야간선물과 오늘의 증시 일정(배당락·휴장·만기).
+ * AI 에게 「꼭 써라」고 해도 빠뜨린다(12/29 — 재료에 둘 다 있었는데 글에 없었다). 그래서 서버가 직접 적는다.
+ */
+async function morningHead(): Promise<string> {
+  const k = new Date(Date.now() + 9 * 3600_000);
+  const today = k.toISOString().slice(0, 10);
+  const out: string[] = [];
+  const nf = (await usMajorIndices().catch(() => null))?.nightFutures;
+  if (nf && nf.price !== null) {
+    const at = nf.quotedAt ? new Date(nf.quotedAt + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/") : "";
+    out.push(`- **코스피 야간선물** ${nf.price.toFixed(2)}${nf.changeRate === null ? "" : ` (${nf.change === null ? "" : `${signed(nf.change)}p, `}${signed(nf.changeRate)}%)`}${at ? ` · ${at} 기준` : ""}`);
+  } else out.push("- **코스피 야간선물** 값을 못 받았다");
+
+  const names = new Set<string>();
+  for (const e of await upcomingEvents(0).catch(() => []))
+    if (e.date === today && e.kind !== "personal" && (e.kind === "holiday" || e.kind === "deriv" || EVENT_KEY.test(e.title))) names.add(`${e.time ? `${e.time} ` : ""}${e.title}`);
+  const cal = await marketCalendar(today, today).catch(() => null);
+  for (const e of cal?.events ?? []) if (e.date === today && e.category === "expiration") names.add(e.title);
+  out.push(`- **오늘 증시 일정** ${names.size > 0 ? [...names].join(" · ") : "배당락·휴장·만기 없음"}`);
+
+  /* 내일부터 쉬나 — 평일인데 장이 안 서는 날만 알린다 */
+  const off: string[] = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const d = new Date(k.getTime() + i * 86_400_000);
+    const ymd = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() % 6 !== 0 && !isTradingDate(ymd)) off.push(`${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8))}`);
+  }
+  if (off.length > 0) out.push(`- **국내 휴장** ${off.join(", ")}`);
+  return `## 오늘 장 전 체크\n${out.join("\n")}\n\n`;
+}
+
+/** 직전 거래일 **하루치** — 지수·투자자 합계·업종별 외국인(대표 종목 붙임) */
+async function lastSessionLines(client: KiwoomClient, flowDays: Awaited<ReturnType<typeof listSectorFlow>>): Promise<string[]> {
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const lines: string[] = [];
+  const last = (await listBreadth(5).catch(() => [])).filter((r) => r.date < today).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  if (last) {
+    lines.push(`\n[직전 거래일(${last.date}) 하루치 — 정규장 마감]`);
+    for (const [nm, m] of [["코스피", last.kospi], ["코스닥", last.kosdaq]] as const)
+      lines.push(`${nm} ${fmt(m.price)} ${pct(m.changeRate)} · 상승 ${m.rising} / 하락 ${m.falling} · 외국인 ${eokAmt(m.foreign)} / 기관 ${eokAmt(m.institution)} / 개인 ${eokAmt(m.individual)}`);
+  }
+  const day = flowDays[flowDays.length - 1];
+  if (day && day.date < today) {
+    const st = sectorFlowStats([day], "foreign", 1).filter((s) => s.today !== 0);
+    const [ft, idx] = await Promise.all([flowToday().catch(() => ({ day: "", rows: [] })), getStockIndex(client).catch(() => null)]);
+    const same = ft.day.replace(/-/g, "") === day.date.replace(/-/g, "");
+    const reps = (s: (typeof st)[number], dir: 1 | -1): string => {
+      if (!same || !idx) return "";
+      const mk = s.market === "kospi" ? "0" : "10";
+      const xs = ft.rows
+        .filter((r) => r.fgn * dir > 0 && idx.get(r.code)?.sectorName === s.name && idx.get(r.code)?.marketCode === mk)
+        .sort((a, b) => (b.fgn - a.fgn) * dir)
+        .slice(0, 3);
+      return xs.length > 0 ? ` [${xs.map((r) => `${idx.get(r.code)!.name}(${r.code}) ${eokAmt(r.fgn / 100)}`).join(", ")}]` : "";
+    };
+    lines.push(`\n[업종별 외국인 — ${day.date} **하루치**, 대괄호는 그 업종 대표 종목]`);
+    lines.push(`하루 순매수 상위: ${st.filter((s) => s.today > 0).slice(0, 3).map((s) => `${s.label} ${eokAmt(s.today)}${reps(s, 1)}`).join(" / ")}`);
+    lines.push(`하루 순매도 상위: ${st.filter((s) => s.today < 0).slice(-3).reverse().map((s) => `${s.label} ${eokAmt(s.today)}${reps(s, -1)}`).join(" / ")}`);
+  }
+  return lines;
 }
 
 /** 시황 질문하기(askMarket)도 같은 다이제스트를 쓴다 */
@@ -219,7 +314,7 @@ export async function buildDigest(
   if (global.length > 0) {
     lines.push("\n[글로벌·원자재·환율]");
     lines.push(
-      global.filter((g) => g.changeRate !== null).map((g) => `${g.label} ${pct(g.changeRate as number)}`).join(", "),
+      global.filter((g) => g.changeRate !== null).map((g) => `${g.label} ${moveOf(g.price, g.change, g.changeRate)}${vixLevel(g.label, g.price)}`).join(", "),
     );
   }
 
@@ -238,7 +333,7 @@ export async function buildDigest(
     if (um.nightFutures) {
       lines.push("\n[코스피 야간선물 — 미국장 시간대에 움직인 값. 오늘 개장가의 예고편]");
       lines.push(
-        `${um.nightFutures.price?.toFixed(2)} (${pct(um.nightFutures.changeRate ?? 0)})`,
+        moveOf(um.nightFutures.price, um.nightFutures.change, um.nightFutures.changeRate),
       );
     }
     const rows = um.rows.filter((r) => r.price !== null);
@@ -246,7 +341,7 @@ export async function buildDigest(
       lines.push("\n[미국 전일 마감 — 현물 지수·금리·유가]");
       lines.push(
         rows
-          .map((r) => `${r.label} ${r.price}${r.isRate ? "%" : ""} (${pct(r.changeRate ?? 0)})`)
+          .map((r) => r.isRate ? `${r.label} ${r.price}% (${r.change === null ? pct(r.changeRate ?? 0) : `${signed(r.change, 3)}%p`})` : `${r.label} ${moveOf(r.price, r.change, r.changeRate)}${vixLevel(r.label, r.price)}`)
           .join(", "),
       );
     }
@@ -270,6 +365,7 @@ export async function buildDigest(
    */
   progress.start("sector");
   const flowDays = await listSectorFlow(14).catch(() => []);
+  if (!traded && isPreOpen()) lines.push(...(await lastSessionLines(client, flowDays)));
   const flowDigest = toSectorFlowDigest(flowDays);
   if (flowDigest) lines.push(flowDigest);
   progress.done("sector", `${flowDays.length}일 누적`);
@@ -307,7 +403,7 @@ export async function buildDigest(
     if (act.length + newly.length + exitedToday.length > 0) {
       lines.push("\n[슈퍼신호등 — 거래대금·등락률·외국인 연속매수 등 일곱 목록의 교집합에 걸린 초록 신호등 종목. 이 시스템의 핵심 관찰 목록]");
       const head: string[] = [`추적 ${act.length}종목`];
-      if (newly.length > 0) head.push(`오늘 신규 편입: ${newly.map((e) => e.name).join(", ")}`);
+      if (newly.length > 0) head.push(`오늘 신규 편입: ${newly.map((e) => `${e.name}(${e.code})`).join(", ")}`);
       if (exitedToday.length > 0) head.push(`오늘 이탈: ${exitedToday.map((e) => e.name).join(", ")}`);
       lines.push(head.join(" · "));
       for (const e of act.slice(0, 10)) {
@@ -318,7 +414,7 @@ export async function buildDigest(
             ? `${e.score}점→지금 ${nowScore}점`
             : `${e.score}점`;
         lines.push(
-          `${e.name}: ${e.addedDate} 편입(${scoreTxt}) · 목록 ${e.lists.length}곳 · ${e.seenCount}일째 · 편입가 대비 ${e.sinceAdded === null ? "-" : pct(e.sinceAdded)}`,
+          `${e.name}(${e.code}): ${e.addedDate} 편입(${scoreTxt}) · 목록 ${e.lists.length}곳 · ${e.seenCount}일째 · 편입가 대비 ${e.sinceAdded === null ? "-" : pct(e.sinceAdded)}`,
         );
       }
       const g = sup.grade.find((x) => x.label === "전체");
@@ -424,13 +520,16 @@ export async function buildDigest(
     lines.push("\n[사용자 관심종목 현황 — 외인·기관 5일 순매수는 억원]");
     for (const t of tracked.slice(0, 12)) {
       const ret = t.returnRate === null ? "-" : pct(t.returnRate);
-      lines.push(`${t.name} ${pct(t.changeRate)} (편입가 대비 ${ret}) 외인5일 ${eok(t.foreign5)} / 기관5일 ${eok(t.inst5)}${t.trendPass ? " 정배열" : ""}`);
+      lines.push(`${t.name}(${t.code}) ${traded ? pct(t.changeRate) : "오늘 거래 전"} (편입가 대비 ${ret}) 외인5일 ${eok(t.foreign5)} / 기관5일 ${eok(t.inst5)}${t.trendPass ? " 정배열" : ""}`);
     }
   }
 
   if (events.length > 0) {
     lines.push("\n[다가오는 일정 7일]");
-    for (const e of events.slice(0, 8)) lines.push(`${e.date}${e.time ? " " + e.time : ""} ${e.title}`);
+    /* 오늘의 배당락·휴장·만기가 잔일정에 밀려 잘리지 않게 앞에 세운다 */
+    const first = (e: (typeof events)[number]) => (EVENT_KEY.test(e.title) || e.kind === "holiday" || e.kind === "deriv" ? 0 : 1);
+    const top = [...events].sort((a, b) => first(a) - first(b)).slice(0, 12).sort((a, b) => a.date.localeCompare(b.date));
+    for (const e of top) lines.push(`${e.date}${e.time ? " " + e.time : ""} ${e.title}`);
   }
 
   /*
@@ -770,6 +869,14 @@ export async function buildAiSummary(
 
   const prompt = `${rules}
 
+<표기>
+- **종목코드는 재료에 붙어 있는 것만** 쓴다. 재료에 코드가 없으면 이름만 써라. 기억으로 채우지 마라.
+- 등락폭(p)과 등락률(%)은 다른 숫자다. 재료에 붙은 단위를 그대로 옮겨라.
+- 「급등·급락·폭등」은 지수 ±2%, 종목 ±10%, VIX 는 ±15% 이상이거나 30을 넘었을 때만 쓴다. 그 아래는 「상승·하락」이다.
+- 수급은 **하루치인지 5일 누적인지** 반드시 밝혀라. 「5일 누적」 숫자를 「전일」·「직전 거래일」로 쓰면 틀린 글이다.
+- 업종 수급을 쓸 땐 기준일과 함께 업종 합계와 대표 종목 값을 같이 적어라.
+</표기>
+
 지금은 ${now.toLocaleString("ko-KR", { hour12: false })} (${label}) 기준이다.
 
 === 시장 데이터 ===
@@ -796,8 +903,16 @@ ${digest}${research ? toResearchDigest(research) : ""}`;
    * 그대로 두면 형식 문자열이 그대로 노출된다.
    */
   const checkpoints = r.text ? parseCheckpoints(r.text) : [];
+  let text = r.text ? stripCheckpointSection(r.text) : r.text;
+  let fixes: string[] = [];
+  if (text) {
+    const idx = await getStockIndex(client).catch(() => null);
+    if (idx) ({ text, fixes } = checkReport(text, digest, new Map([...idx].map(([c, e]) => [c, e.name]))));
+    if (morning) text = (await morningHead().catch(() => "")) + text;
+  }
   return {
-    text: r.text ? stripCheckpointSection(r.text) : r.text,
+    text,
+    ...(fixes.length > 0 ? { fixes } : {}),
     checkpoints,
     basedOn,
     model: r.usedModel || process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5",

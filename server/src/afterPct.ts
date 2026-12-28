@@ -1,4 +1,4 @@
-import { latestRegularCloses } from "./dailyCloses.js";
+import { latestRegularCloses, loadCloses } from "./dailyCloses.js";
 import { isTradingDay, lastTradingDay } from "./tradingDay.js";
 
 /**
@@ -30,7 +30,45 @@ function afterSessionDate(now = new Date()): string | null {
 
 let mem: { at: number; date: string; closes: Map<string, number> | null } | null = null;
 
-export async function attachAfterPct<T extends { code: string }>(rows: T[]): Promise<(T & { afterPct: number | null; regClose: number | null })[]> {
+/** 장 시작 전(거래일 00:00~09:00)에만 붙는 직전 거래일 값 */
+export interface PrevSession {
+  /** 직전 거래일 YYYYMMDD */
+  date: string;
+  close: number;
+  /** 그날 정규장 등락률 */
+  rate: number | null;
+  /** 그날 시간외 마지막 가격의 정규장 종가 대비 */
+  afterRate: number | null;
+}
+
+/**
+ * **장 시작 전엔 키움이 등락률을 0 으로 준다** (2026-12-29 — 리버 점검). 새날 자리로 이미 넘어가서다. 전일 시간외 가격도
+ * 같이 사라진다. 그래서 우리 일봉(정규장 종가 `c`, 시간외 종가 `ca`)에서 직전 거래일 값을 따로 붙인다.
+ */
+async function prevSessions(codes: string[]): Promise<Map<string, PrevSession>> {
+  const out = new Map<string, PrevSession>();
+  const k = kstNow();
+  if (!isTradingDay() || k.hm >= 900) return out;
+  const { bars } = await loadCloses();
+  const today = k.ymd.replace(/-/g, "");
+  const want = lastTradingDay(new Date()).replace(/-/g, "");
+  for (const code of codes) {
+    const b = (bars?.[code] ?? []).filter((x) => x.d < today);
+    const last = b[b.length - 1];
+    const prev = b[b.length - 2];
+    if (!last || last.d !== want || !(last.c > 0)) continue; // 묵은 일봉이면 안 붙인다
+    out.set(code, {
+      date: last.d,
+      close: last.c,
+      rate: prev && prev.c > 0 ? (last.c / prev.c) * 100 - 100 : null,
+      afterRate: last.ca && last.ca > 0 ? (last.ca / last.c) * 100 - 100 : null,
+    });
+  }
+  return out;
+}
+
+export async function attachAfterPct<T extends { code: string }>(rows: T[]): Promise<(T & { afterPct: number | null; regClose: number | null; prevSession?: PrevSession })[]> {
+  const prev = await prevSessions(rows.map((r) => r.code)).catch(() => new Map<string, PrevSession>());
   const date = afterSessionDate();
   let closes: Map<string, number> | null = null;
   if (date) {
@@ -46,6 +84,7 @@ export async function attachAfterPct<T extends { code: string }>(rows: T[]): Pro
     const px = Math.abs(Number((r as unknown as { cur_prc?: unknown }).cur_prc));
     const afterPct = reg && reg > 0 && Number.isFinite(px) && px > 0 ? (px / reg) * 100 - 100 : null;
     /* 정규장 종가도 같이 — 화면이 실시간 가격으로 다시 낸다 */
-    return { ...r, afterPct, regClose: afterPct === null ? null : (reg as number) };
+    const ps = prev.get(r.code);
+    return { ...r, ...(ps ? { prevSession: ps } : {}), afterPct, regClose: afterPct === null ? null : (reg as number) };
   });
 }

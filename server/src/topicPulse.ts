@@ -1,6 +1,8 @@
-import { buzzBoard, type BuzzBoardRow } from "./buzzRadar.js";
-import { keywordFlow, type KeywordHit } from "./newsKeywords.js";
-import { getBuzzConfig } from "./buzzScore.js";
+import { buzzDictionary, matchTerms, stripSignature, tidy } from "./buzzRadar.js";
+import { newsWordRates } from "./newsKeywords.js";
+import { recent as recentChannel, textsOfDay } from "./channelStore.js";
+import { newsFeed } from "./newsFeed.js";
+import { clusterIssues, issueWords, type Background, type IssueDoc, type IssuePost } from "./issueCluster.js";
 import type { KiwoomClient } from "./kiwoomClient.js";
 import { getStockIndex } from "./stockListCache.js";
 
@@ -17,9 +19,9 @@ import { getStockIndex } from "./stockListCache.js";
  * ## 두 귀를 하나로 합친다
  *
  * 채널(빠르다·투기적)과 뉴스(느리다·공식적)는 **편향 방향이 반대**라 따로 보면
- * 각자의 편향을 그대로 먹는다. 여기서는 낱말별로 양쪽 점수를 합치고,
- * **둘 다 뜬 것을 맨 위로** 올린다 — 빠른 쪽이 먼저 말하고 느린 쪽이 확인해 준
- * 것이라 질이 다르다.
+ * 각자의 편향을 그대로 먹는다. 그래서 두 쪽 글을 한 자루에 넣고 **사건으로 묶어**
+ * (`issueCluster`, 2026-12-29 — 그 전엔 낱말 순위였다) 양쪽에 다 있는 것을 앞세운다 —
+ * 빠른 쪽이 먼저 말하고 느린 쪽이 확인해 준 것이라 질이 다르다.
  *
  * ## 화면마다 다르게 쓰라고 창을 나눈다
  *
@@ -53,6 +55,13 @@ export interface PulseItem {
   /** 한 줄 근거 — 실제 문장이나 기사 제목 */
   quote: string | null;
   quoteFrom: string | null;
+  /** 같이 묶인 말들 (2026-12-29) */
+  terms: string[];
+  /** 언론사 수 · 방 수 */
+  presses: number;
+  rooms: number;
+  /** 대표 글 — 뉴스 셋, 채널 셋까지 */
+  posts: IssuePost[];
 }
 
 export interface TopicPulse {
@@ -100,17 +109,45 @@ const KIND_LABEL: Record<string, string> = {
   new: "새 낱말",
 };
 
+/** 평소를 재는 날 수 */
+const BG_DAYS = 6;
+let bgMem: { key: string; bg: Background; days: number } | null = null;
+
 /**
- * 두 귀의 점수를 합친다.
- *
- * 그냥 더하면 한쪽만 아주 큰 것이 이긴다. **양쪽에 다 뜬 것에 웃돈**을 준다 —
- * 이 시스템이 「양쪽」을 값지게 보는 이유가 바로 그것이라 점수에도 반영해야
- * 화면 순서와 설명이 어긋나지 않는다.
+ * 평소 말버릇 — 어제까지 며칠 치 글에서 말마다 「글 한 건에 나올 확률」. 하루에 한 번만 잰다(파일만 읽는다).
+ * 이게 있어야 「트럼프」는 평소에도 많고 「쿠바」는 오늘만 많다는 걸 안다.
  */
-function combine(buzzZ: number, newsZ: number): number {
-  const both = buzzZ > 0 && newsZ > 0;
-  return (Math.max(buzzZ, 0) + Math.max(newsZ, 0)) * (both ? 1.35 : 1);
+async function background(beforeMs: number): Promise<{ bg: Background; days: number }> {
+  const key = new Date(beforeMs).toISOString().slice(0, 10);
+  if (bgMem && bgMem.key === key) return bgMem;
+  const days: string[] = [];
+  for (let i = 1; i <= BG_DAYS; i += 1) days.push(new Date(beforeMs - i * 86_400_000).toISOString().slice(0, 10));
+  const news = await newsWordRates(days);
+  const channel = new Map<string, number>();
+  let n = 0;
+  let chDays = 0;
+  for (const d of days) {
+    const texts = await textsOfDay(d);
+    if (texts.length > 0) chDays += 1;
+    for (const t of texts) {
+      n += 1;
+      if (n % 200 === 0) await new Promise((r) => setImmediate(r)); // 다른 응답을 세우지 않게
+      for (const w of issueWords(t.slice(0, 220))) channel.set(w, (channel.get(w) ?? 0) + 1);
+    }
+  }
+  for (const [w, k] of channel) {
+    if (k < 2) channel.delete(w); // 한 번 나온 말은 「처음 보는 말」과 같다 — 기억을 아낀다
+    else channel.set(w, k / n);
+  }
+  const out = { key, bg: { news: news.rates, channel }, days: Math.max(news.days, chDays) };
+  if (out.days > 0) bgMem = out;
+  return out;
 }
+
+const headOf = (text: string): string => {
+  const l = text.split("\n").map((x) => x.replace(/https?:\/\/\S+/g, "").trim()).find((x) => x.length >= 6) ?? text.trim();
+  return l.length > 110 ? `${l.slice(0, 110)}…` : l;
+};
 
 /**
  * 화면에 실을 **코드 → 종목명**. 조회는 안 는다 — 전종목 캐시를 읽을 뿐이다.
@@ -133,78 +170,67 @@ async function nameMapOf(items: PulseItem[], client?: KiwoomClient): Promise<Rec
   }
 }
 
-export async function topicPulse(window: PulseWindow = "now", client?: KiwoomClient): Promise<TopicPulse> {
+const memo = new Map<PulseWindow, { at: number; job: Promise<TopicPulse> }>();
+
+/** 화면 여럿이 분마다 묻는다 — 90초는 같은 답을 나눠 쓴다. 실패는 기억하지 않는다 */
+export function topicPulse(window: PulseWindow = "now", client?: KiwoomClient): Promise<TopicPulse> {
+  const hit = memo.get(window);
+  if (hit && Date.now() - hit.at < 90_000) return hit.job;
+  const job = build(window, client);
+  memo.set(window, { at: Date.now(), job });
+  job.catch(() => memo.delete(window));
+  return job;
+}
+
+async function build(window: PulseWindow, client?: KiwoomClient): Promise<TopicPulse> {
   const hours = HOURS[window];
-  const cfg = await getBuzzConfig();
-
-  const [board, flow] = await Promise.all([
-    buzzBoard(hours).catch(() => null),
-    keywordFlow(hours * 60).catch(() => null),
+  const [feed, ch, dict, base] = await Promise.all([
+    newsFeed(hours * 60).catch(() => null),
+    recentChannel(hours * 60).catch(() => null),
+    buzzDictionary().catch(() => []),
+    background(Date.now() - hours * 3600_000).catch(() => ({ bg: { news: new Map(), channel: new Map() } as Background, days: 0 })),
   ]);
+  const news = (feed?.items ?? []).filter((x) => x.kind === "news");
+  const messages = ch?.messages ?? [];
+  const docs: IssueDoc[] = [
+    ...news.map((x) => ({ kind: "news" as const, at: x.at, title: x.title, text: x.title, from: x.from, link: x.link, major: x.major })),
+    ...messages.map((m) => {
+      const text = tidy(stripSignature(m.text.slice(0, 700), m.channelName));
+      return { kind: "channel" as const, at: m.at, title: headOf(text), text: text.slice(0, 220), from: m.channelName, link: m.link };
+    }),
+  ];
+  const stocks = dict.filter((t) => t.kind === "stock");
+  const issues = clusterIssues(docs, base.bg, { max: 14, codesOf: (t) => matchTerms(t, stocks).flatMap((x) => x.codes ?? []) });
 
-  const byTerm = new Map<string, PulseItem>();
-
-  for (const r of (board?.rows ?? []) as BuzzBoardRow[]) {
-    if (r.recent < 2) continue;
-    byTerm.set(r.term, {
-      term: r.term,
-      kind: r.kind,
-      where: "channel",
-      buzzCount: r.recent,
-      newsCount: 0,
-      sources: r.channels,
-      score: Math.max(r.z, 0),
-      buzzRatio: r.ratio,
-      newsRatio: 0,
-      fresh: false,
-      codes: r.codes,
-      quote: null,
-      quoteFrom: null,
-    });
-  }
-
-  for (const h of (flow?.hits ?? []) as KeywordHit[]) {
-    const prev = byTerm.get(h.term);
-    const quote = h.samples[0];
-    if (prev) {
-      prev.where = "both";
-      prev.newsCount = h.recent;
-      prev.newsRatio = h.ratio;
-      prev.fresh = h.fresh;
-      prev.sources = Math.max(prev.sources, h.presses);
-      prev.score = combine(prev.score, Math.max(h.z, 0));
-      prev.quote = quote?.title ?? prev.quote;
-      prev.quoteFrom = quote?.press ?? prev.quoteFrom;
-      if (prev.codes.length === 0) prev.codes = h.codes;
-    } else {
-      byTerm.set(h.term, {
-        term: h.term,
-        kind: h.kind,
-        where: "news",
-        buzzCount: 0,
-        newsCount: h.recent,
-        sources: h.presses,
-        score: Math.max(h.z, 0),
-        buzzRatio: 0,
-        newsRatio: h.ratio,
-        fresh: h.fresh,
-        codes: h.codes,
-        quote: quote?.title ?? null,
-        quoteFrom: quote?.press ?? null,
-      });
-    }
-  }
-
-  const items = [...byTerm.values()].sort((a, b) => b.score - a.score).slice(0, 12);
-  const strong = items.filter((i) => i.score >= cfg.zMin);
-  const baselineDays = Math.max(board?.baselineDays ?? 0, flow?.baselineDays ?? 0);
+  const items: PulseItem[] = issues.map((x) => ({
+    term: x.label,
+    kind: "event",
+    where: x.presses > 0 && x.rooms > 0 ? "both" : x.presses > 0 ? "news" : "channel",
+    buzzCount: x.channelCount,
+    newsCount: x.newsCount,
+    sources: x.presses + x.rooms,
+    score: x.score,
+    buzzRatio: x.ratio,
+    newsRatio: x.ratio,
+    fresh: x.fresh,
+    codes: x.codes,
+    quote: x.posts[0]?.title ?? null,
+    quoteFrom: x.posts[0]?.from ?? null,
+    terms: x.terms,
+    presses: x.presses,
+    rooms: x.rooms,
+    posts: x.posts,
+  }));
+  /* 다섯 군데는 말해야 「시끄럽다」고 한다 */
+  const strong = items.filter((i) => i.sources >= 5);
+  const baselineDays = base.days;
 
   const health = {
-    channelReady: board?.reader ?? false,
-    newsReady: (flow?.articles ?? 0) > 0,
+    channelReady: ch !== null,
+    newsReady: news.length > 0,
     baselineDays,
-    channelTotal: board?.total ?? 0,
-    newsArticles: flow?.articles ?? 0,
+    channelTotal: messages.length,
+    newsArticles: news.length,
   };
 
   const when = window === "overnight" ? "밤사이" : window === "today" ? "오늘" : `최근 ${hours}시간`;
@@ -263,7 +289,7 @@ export async function topicPulse(window: PulseWindow = "now", client?: KiwoomCli
   } else {
     bits.push("뉴스에만 나온 얘기입니다");
   }
-  if (both.length > 1) bits.push(`양쪽에서 뜬 것이 ${both.length}건`);
+  if (both.length > 1) bits.push(`양쪽에서 뜬 사건이 ${both.length}건`);
 
   return {
     window,
@@ -314,9 +340,9 @@ function josa(word: string, kind: "로" | "이" | "은" | "을"): string {
 function describeCounts(i: PulseItem): string {
   const parts: string[] = [];
   if (i.buzzCount > 0) {
-    parts.push(`채널 ${i.buzzCount}건${i.sources > 0 ? `(${i.sources}곳)` : ""}`);
+    parts.push(`채널 ${i.rooms}곳 ${i.buzzCount}건`);
   }
-  if (i.newsCount > 0) parts.push(`뉴스 ${i.newsCount}건`);
+  if (i.newsCount > 0) parts.push(`뉴스 ${i.presses}곳 ${i.newsCount}건`);
   const ratio = Math.max(i.buzzRatio, i.newsRatio);
   if (ratio >= 2) parts.push(`평소의 ${ratio.toFixed(1)}배`);
   return parts.join(" · ") || `${KIND_LABEL[i.kind] ?? i.kind}`;

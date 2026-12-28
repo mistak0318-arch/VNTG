@@ -881,7 +881,7 @@ export function toSectorFlowDigest(days: SectorFlowDay[]): string {
    *
    * 단위 때와 **똑같은 병**이다 — 제목 한 줄은 그 아래 숫자 수십 개에 진다.
    */
-  const lines: string[] = ["\n[업종별 자금 흐름 — 아래는 **전부 최근 5일 누적**이다. 오늘 수치가 아니다]"];
+  const lines: string[] = ["\n[업종별 자금 흐름 — 아래는 **전부 최근 5일 누적**이다. 하루치가 아니다 — 「전일」·「직전 거래일」이라고 쓰지 마라]"];
 
   const foreign = sectorFlowStats(days, "foreign", 5);
   const top = foreign.slice(0, 5);

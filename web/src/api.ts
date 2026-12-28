@@ -435,6 +435,11 @@ export interface PulseItem {
   codes: string[];
   quote: string | null;
   quoteFrom: string | null;
+  /** 사건으로 묶은 뒤 (2026-12-29) — 옛 서버면 없다 */
+  terms?: string[];
+  presses?: number;
+  rooms?: number;
+  posts?: { kind: "news" | "channel"; title: string; from: string; link: string; at: string }[];
 }
 
 export interface TopicPulse {
