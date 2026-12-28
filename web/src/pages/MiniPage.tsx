@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, normalizeStockCode, type StockSearchResult } from "../api";
 import { useStockFocus } from "../useStockFocus";
-import { useListKeys } from "../useListKeys";
+import { StockSearchBox } from "../components/StockSearchBox";
 import { StockDetail } from "../components/StockDetail";
 import { useWideStock } from "../useWideStock";
 import {
@@ -50,7 +49,7 @@ import { BreadthPanel } from "../components/BreadthPanel";
 import { SectorFlowPanel } from "../components/SectorFlowPanel";
 import { ViPanel } from "../components/ViPanel";
 import { WatchTicker } from "../components/WatchTicker";
-import { useRecentStocks } from "../useRecentStocks";
+import { pushRecent } from "../useRecentStocks";
 
 /**
  * 미니창 (2026-08-26) — **보던 페이지를 떠나지 않고 곁눈질하는 보조창.**
@@ -125,6 +124,8 @@ export function MiniPage({
   const linked = cfg.link;
   const openPopup = (code: string, name: string) => {
     setPopupStock({ code, name });
+    /* 본창의 문(App `onSelectStock`)을 안 지나니 최근 목록에도 여기서 쌓는다 (2026-12-28) */
+    pushRecent(code, name);
     if (linked) publish(code, name);
   };
   /* 종목검색 화면에서 고른 것도 같이 알린다 — 미니창의 본업이 이쪽이다 */
@@ -269,79 +270,19 @@ function StockSearchScreen({
   onClear: () => void;
 }) {
   const wide = useWideStock();
-  const recent = useRecentStocks();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<StockSearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    const t = setTimeout(() => {
-      api
-        .searchStocks(q)
-        .then((r) => setResults(r.results))
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  function pick(r: StockSearchResult) {
-    /* 최근 본 종목에 쌓는다 — 어느 검색칸에서 골라도 같은 목록에 모여야 쓸모가 있다 */
-    recent.push(normalizeStockCode(r.code), r.name);
-    onSelect(normalizeStockCode(r.code), r.name);
-    setQuery("");
-    setResults([]);
-  }
-
-  /* Escape 는 원래 입력을 지우는 동작이었다 — onEscape 로 그대로 옮긴다 */
-  const keys = useListKeys(results, pick, {
-    itemClass: "mini-result-row",
-    onEscape: () => setQuery(""),
-  });
-
-  const q = query.trim();
-
   return (
     <div className="mini-inline">
       {/* 검색은 항상 맨 위 — 종목을 보다가도 바로 다음 종목을 찾는다 */}
       <div className="mini-search">
         <span className="mini-search-icon" aria-hidden="true">🔎</span>
-        <input
-          className="search-input"
-          type="text"
-          inputMode="search"
-          autoFocus
-          placeholder="종목명 또는 종목코드 검색"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          {...keys.inputProps}
-        />
+        {/*
+          공용 검색칸 (2026-12-28 — 벤티지: "종목검색 메뉴에서 커서 올리면 최근 조회 종목이 안보이네").
+          여기만 제 검색칸을 따로 짜 두어서 최근 목록이 없었다. 쌓기·방향키·늦은 응답 막기도 저쪽에 있다.
+        */}
+        <StockSearchBox autoFocus limit={30} placeholder="종목명 또는 종목코드 검색" onPick={onSelect} />
       </div>
 
-      {/* 입력 중이면 결과 목록이 본문 — 보던 상세는 입력을 지우면 그대로 다시 나온다 */}
-      {q ? (
-        results.length > 0 ? (
-          <div className="mini-results" role="listbox">
-            {results.map((r, i) => (
-              <button key={r.code} {...keys.itemProps(i)} onClick={() => pick(r)}>
-                <span className="name">{r.name}</span>
-                <span className="sub">
-                  {r.code} · {r.marketName}
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="empty">{searching ? "검색 중..." : "검색 결과가 없습니다"}</div>
-        )
-      ) : stock ? (
+      {stock ? (
         <StockDetail
           code={stock.code}
           name={stock.name}

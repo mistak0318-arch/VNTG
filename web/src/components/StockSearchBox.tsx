@@ -32,6 +32,7 @@ export function StockSearchBox({
   disabled = false,
   note,
   blocked,
+  limit = 8,
 }: {
   placeholder?: string;
   onPick: (code: string, name: string) => void;
@@ -53,6 +54,8 @@ export function StockSearchBox({
    * 둘을 갈라 두면 「알려 주되 막지는 않는다」가 된다.
    */
   blocked?: (code: string, name: string) => boolean;
+  /** 검색 결과를 몇 줄까지 — 미니창은 검색이 본업이라 길게 편다 (2026-12-28) */
+  limit?: number;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<StockSearchResult[]>([]);
@@ -97,7 +100,7 @@ export function StockSearchBox({
       void api
         .searchStocks(q)
         .then((r) => {
-          const rows = r.results.slice(0, 8);
+          const rows = r.results.slice(0, limit);
           cache.current.set(q, rows);
           if (my !== seq.current) return; // 지나간 요청 — 화면은 더 새 글자를 보고 있다
           setResults(rows);
@@ -109,7 +112,7 @@ export function StockSearchBox({
         });
     }, 180);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [query, limit]);
 
   /*
    * 바깥을 누르면 닫는다. blur 로 닫으면 **목록의 항목을 누르는 순간**에도 닫혀서
@@ -140,6 +143,8 @@ export function StockSearchBox({
   const showResults = open && results.length > 0;
   /* 아직 아무것도 못 받았을 때 — 빈 화면은 「없다」로 읽힌다. 「찾는 중」이라고 말한다 */
   const showBusy = open && Boolean(query.trim()) && results.length === 0 && searching;
+  /* 정말 받아 봤는데 빈 것만 「없다」고 한다 — 조회 실패를 「없다」로 읽히게 하지 않는다 */
+  const showNone = open && !searching && results.length === 0 && cache.current.get(query.trim())?.length === 0;
 
   /*
    * 최근 목록과 검색 결과가 **동시에는 안 뜨므로** 훅 하나를 같이 쓴다 — 어느 쪽이
@@ -230,6 +235,12 @@ export function StockSearchBox({
       {showBusy && (
         <div className="ssb-drop">
           <div className="ssb-busy">찾는 중…</div>
+        </div>
+      )}
+
+      {showNone && (
+        <div className="ssb-drop">
+          <div className="ssb-busy">검색 결과가 없습니다</div>
         </div>
       )}
 
