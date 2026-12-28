@@ -1,5 +1,6 @@
 import { INTERNAL_HEADER, internalPass } from "./auth.js";
 import { isTradingDay } from "./tradingDay.js";
+import { ownSeries, ownTrend, smaAt, volumeProfile, type Bar, type Own } from "./chartCalc.js";
 
 /**
  * **클로드가 부르는 조회 도구들** (2026-12-28).
@@ -142,6 +143,34 @@ const P_STOCK = { type: "string", description: "종목 이름 또는 6자리 코
 const P_LIMIT = (def: number, max: number) => ({ type: "integer", minimum: 1, maximum: max, description: `몇 개까지 (기본 ${def}, 최대 ${max})` });
 const LEDGER = "수급은 마감 뒤 확정치라 장중에는 직전 거래일까지다(수급기준일 확인).";
 
+const TABLE = "표는 「칸」 이름과 「줄」 값이 같은 차례다.";
+const nowHm = () => kst(new Date().toISOString()).slice(11);
+const ymdNow = () => kst(new Date().toISOString()).slice(0, 10).replace(/-/g, "");
+/** 오늘 줄의 수급이 굳었나 — 20:12 에 확정 */
+const flowState = (d: unknown) => (String(d) === ymdNow() && nowHm() < "20:12" ? `잠정 (${nowHm()} 조회)` : "확정");
+const table = (cols: string[], rows: unknown[][]) => ({ 칸: cols, 줄: rows });
+const px = (v: unknown) => {
+  const x = n(v);
+  return x === null || x === 0 ? null : Math.abs(x);
+};
+/** 1분 줄들을 k분마다 하나로 — 그 구간의 **마지막 값**(누적·현재 상태라 평균을 내지 않는다) */
+function every<T>(rows: T[], k: number, t: (r: T) => string): T[] {
+  const m = new Map<number, T>();
+  for (const r of rows) m.set(Math.floor((Number(t(r).slice(0, 2)) * 60 + Number(t(r).slice(2, 4))) / k), r);
+  return [...m.values()];
+}
+const clock = (t: unknown) => `${String(t).slice(0, 2)}:${String(t).slice(2, 4)}`;
+/** 키움 일봉 → 옛날이 먼저. 아직 안 열린 오늘 자리(거래량 0)는 뺀다 — 화면(chartCandles)과 같은 규칙 */
+function dayBars(d: Any): Bar[] {
+  const out = arr(d.stk_dt_pole_chart_qry)
+    .map((r) => ({ d: String(r.dt), o: px(r.open_pric) ?? 0, h: px(r.high_pric) ?? 0, l: px(r.low_pric) ?? 0, c: px(r.cur_prc) ?? 0, v: Math.abs(n(r.trde_qty) ?? 0) }))
+    .filter((b) => /^\d{8}$/.test(b.d) && b.c > 0)
+    .sort((a, b) => a.d.localeCompare(b.d));
+  const z = out[out.length - 1];
+  if (z && z.v === 0 && z.o === z.h && z.h === z.l && z.l === z.c) out.pop();
+  return out;
+}
+
 export const TOOLS: Tool[] = [
   {
     name: "market_now",
@@ -222,20 +251,216 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: "stock_chart",
+    title: "종목 일봉 차트",
+    description:
+      "국내 종목의 일봉 차트를 앱과 같은 값으로 — 시가·고가·저가·정규장종가·거래량, MA5·10·20·60, 차트 아래 칸, 기간 최고·최저, 매물대, 「최근 5·10·20거래일」 요약. 옛날 날짜가 먼저. " +
+      `${TABLE} 봉과 이동평균은 KRX 기준이고 종가는 정규장(15:30) 종가다. 장외마감가는 그날 시간외까지 끝난 마지막 값(KRX+NXT 통합)이다. ` +
+      "외인보유율 = 외국인 지분율(거래소 공식). 기관누적 = 기관 지분율이 아니라, 기관 순매수를 그날 종가로 주식 수로 바꿔 원장 첫날(기관누적_시작일)부터 더한 뒤 상장주식수로 나눈 추정(%p). " +
+      "공매도비중 = 거래대금 중 공매도 비중의 5일 평균(앱의 선), 공매도비중_당일 = 그날 값. 대차비중 = 대차잔고 ÷ 상장주식수. 빈 값(null)은 아직 안 나온 것이지 0 이 아니다. " +
+      `매물대는 하루 거래량을 그날 고가~저가에 고르게 나눈 근사다. ${LEDGER}`,
+    props: { stock: P_STOCK, days: P_LIMIT(120, 120) },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const [k, al, ow] = await Promise.all([get(`/market/chart/daily/${s.code}`), soft(`/market/chart/daily/${s.code}_AL`), soft(`/market/ownership/${s.code}`)]);
+      const bars = dayBars(k);
+      if (bars.length === 0) throw new Error("일봉이 없습니다");
+      const after = new Map(dayBars(al).map((b) => [b.d, b.c]));
+      const own: Own = { shares: n(ow.shares), fgn: arr(ow.fgn), org: arr(ow.org), short: arr(ow.short), loan: arr(ow.loan) };
+      const line = ownSeries(bars, own);
+      const from = Math.max(0, bars.length - lim(a.days, 120, 120));
+      const win = bars.slice(from);
+      const hi = win.reduce((x, b) => (b.h > x.h ? b : x));
+      const lo = win.reduce((x, b) => (b.l < x.l ? b : x));
+      const year = bars.slice(-250);
+      const vp = volumeProfile(bars, 120);
+      const last = bars[bars.length - 1];
+      const today = last.d === ymdNow();
+      const end = (r: { d: string }[]) => r[r.length - 1]?.d ?? null;
+      const band = (b: { from: number; to: number } | null | undefined) => b && `${Math.round(b.from)}~${Math.round(b.to)}`;
+      return {
+        종목: s.name, 코드: s.code,
+        마지막봉: today && nowHm() < "15:30" ? "장중 — 종가 칸은 지금 값이고 거래량은 지금까지다" : "마감",
+        장외마감가_상태: failed(al) ?? (today && nowHm() < "20:00" ? "오늘 것은 아직 안 끝나 지금 값이다" : "마감"),
+        일봉: table(
+          ["날짜", "시가", "고가", "저가", "정규장종가", "장외마감가", "거래량_주", "MA5", "MA10", "MA20", "MA60", "외인보유율퍼센트", "기관누적퍼센트포인트", "공매도비중퍼센트_5일평균", "공매도비중퍼센트_당일", "대차비중퍼센트"],
+          win.map((b, i) => {
+            const j = from + i;
+            const q = line[j];
+            return [b.d, b.o, b.h, b.l, b.c, after.get(b.d) ?? null, b.v, ...[5, 10, 20, 60].map((p) => r2(smaAt(bars, p, j))), r2(q.fgn), r2(q.org), r2(q.short), r2(q.shortDay), r2(q.loan)];
+          }),
+        ),
+        차트아래칸_기준일: failed(ow) ?? { 외인보유율: end(own.fgn), 기관누적: end(own.org), 공매도비중: end(own.short), 대차비중: end(own.loan), 기관누적_시작일: bars.find((b) => own.org.some((o) => o.d === b.d))?.d ?? null },
+        기간최고: { 가격: hi.h, 날짜: hi.d }, 기간최저: { 가격: lo.l, 날짜: lo.d },
+        "52주": { 최고: Math.max(...year.map((b) => b.h)), 최저: Math.min(...year.map((b) => b.l)) },
+        매물대: vp && {
+          기간_거래일: Math.min(120, bars.length),
+          가격대별: table(["아래가격", "위가격", "거래량_주", "비중퍼센트"], vp.bands.map((b) => [Math.round(b.from), Math.round(b.to), Math.round(b.volume), r2(b.share * 100)])),
+          가장두꺼운곳: band(vp.heaviest), 위쪽벽: band(vp.wall) ?? "위쪽 물량 없음 · 신고가 구간", 현재가위쪽매물퍼센트: vp.overhead === null ? null : r2(vp.overhead * 100),
+        },
+        최근동향: failed(ow) ?? Object.fromEntries([5, 10, 20].map((d) => [`최근${d}거래일`, ownTrend(d, own, bars) ?? "지분·공매도 원장이 아직 짧아 동향을 못 적는다"])),
+      };
+    },
+  },
+  {
+    name: "stock_minute",
+    title: "종목 분봉",
+    description: `국내 종목의 분봉 — 시가·고가·저가·종가·거래량. 기본 3분봉 하루치(장중엔 지금까지, 장이 없으면 지난 장). 앱처럼 KRX+NXT 통합이라 08:00 프리마켓과 20:00 까지의 시간외가 들어 있다. 이른 시각이 먼저. ${TABLE}`,
+    props: {
+      stock: P_STOCK,
+      minutes: { type: "integer", enum: [1, 3, 5, 10, 15, 30, 60], description: "몇 분봉 (기본 3)" },
+      days: P_LIMIT(1, 3),
+    },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const m = [1, 3, 5, 10, 15, 30, 60].includes(Number(a.minutes)) ? Number(a.minutes) : 3;
+      const rows = arr((await get(`/market/chart/minute/${s.code}_AL?tic_scope=${m}`)).stk_min_pole_chart_qry).filter((r) => /^\d{14}$/.test(String(r.cntr_tm))).reverse();
+      const dates = [...new Set(rows.map((r) => String(r.cntr_tm).slice(0, 8)))].slice(-lim(a.days, 1, 3));
+      return {
+        종목: s.name, 코드: s.code, 봉: `${m}분`, 날짜: dates, 오늘것인가: dates.includes(ymdNow()),
+        분봉: table(["시각", "시가", "고가", "저가", "종가", "거래량_주"], rows.filter((r) => dates.includes(String(r.cntr_tm).slice(0, 8))).map((r) => {
+          const t = String(r.cntr_tm);
+          return [`${dates.length > 1 ? `${t.slice(4, 6)}/${t.slice(6, 8)} ` : ""}${clock(t.slice(8))}`, px(r.open_pric), px(r.high_pric), px(r.low_pric), px(r.cur_prc), Math.abs(n(r.trde_qty) ?? 0)];
+        })),
+      };
+    },
+  },
+  {
+    name: "stock_orderbook",
+    title: "종목 호가",
+    description: "국내 종목의 지금 매도·매수 10단 호가와 잔량, 총잔량, 잔량비(매수÷매도). 호가는 기다리는 물량이지 체결이 아니다. 장이 닫혀 있으면 마지막 호가다(호가시각 확인).",
+    props: { stock: P_STOCK },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const o = await get(`/market/orderbook/${s.code}`);
+      if (o.error) throw new Error(o.error);
+      const side = (v: Any) => arr(v).slice().sort((x, y) => x.step - y.step).map((x) => [x.step, x.price || null, x.qty]);
+      return {
+        종목: s.name, 코드: s.code, 호가시각: o.at ? clock(o.at) : null, 시장: o.venue,
+        현재가: o.price, 등락률퍼센트: r2(o.changeRate), 기준가: o.basePrice, 상한가: o.upperLimit, 하한가: o.lowerLimit,
+        매도호가: table(["단", "가격", "잔량_주"], side(o.asks)), 매수호가: table(["단", "가격", "잔량_주"], side(o.bids)),
+        총매도잔량_주: o.totalAsk, 총매수잔량_주: o.totalBid, 잔량비_매수나누기매도: r2(o.ratio),
+        시간외매도잔량_주: o.overtimeAsk, 시간외매수잔량_주: o.overtimeBid, 체결강도: o.strength,
+      };
+    },
+  },
+  {
+    name: "stock_strength",
+    title: "종목 체결강도 추이",
+    description: `국내 종목의 당일 시간대별 체결강도 — 매수체결 ÷ 매도체결 × 100, 100 을 넘으면 사는 쪽이 세다. 하루 누적값이라 뒤로 갈수록 천천히 움직인다. KRX+NXT 통합, 이른 시각이 먼저. ${TABLE}`,
+    props: { stock: P_STOCK, interval: { type: "integer", minimum: 1, maximum: 60, description: "몇 분마다 한 줄 (기본 10)" } },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const rows = arr((await get(`/market/strength/${s.code}`)).cntr_str_tm).filter((r) => /^\d{6}$/.test(String(r.cntr_tm))).sort((x, y) => String(x.cntr_tm).localeCompare(String(y.cntr_tm)));
+      const first = rows[0]?.cntr_tm;
+      return {
+        종목: s.name, 코드: s.code,
+        채워진구간: first ? `${clock(first)}~${clock(rows[rows.length - 1].cntr_tm)}${String(first) > "090500" ? " — 앞쪽은 아직 받는 중이다. 10초쯤 뒤 다시 부르면 채워진다" : ""}` : "없음",
+        추이: table(["시각", "현재가", "등락률퍼센트", "체결강도", "5분평균", "20분평균", "60분평균", "누적거래량_주"], every(rows, lim(a.interval, 10, 60), (r) => String(r.cntr_tm)).map((r) => [clock(r.cntr_tm), px(r.cur_prc), n(r.flu_rt), n(r.cntr_str), n(r.cntr_str_5min), n(r.cntr_str_20min), n(r.cntr_str_60min), n(r.acc_trde_qty)])),
+      };
+    },
+  },
+  {
+    name: "stock_brokers",
+    title: "종목 거래원",
+    description:
+      "국내 종목의 날짜별 매수·매도 상위 5개 창구와 외국계 합계(최근 20일), 그리고 오늘 지금까지의 상위 5와 외국계 추정합. 최근 날짜가 먼저, 단위는 주, KRX+NXT 통합. " +
+      "날짜별 외국계합은 창구 이름으로 외국계를 가려 더한 값이라 키움의 「외국계 추정합」(오늘 칸)과 조금 다를 수 있다. 창구는 증권사일 뿐 그 뒤의 투자자가 외국인·기관인지는 알 수 없다. 처음 묻는 종목은 몇 초 걸린다.",
+    props: { stock: P_STOCK, days: P_LIMIT(20, 20) },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const [h, t] = await Promise.all([soft(`/market/broker-history/${s.code}?days=${lim(a.days, 20, 20)}`, 60_000), soft(`/market/broker-flow/${s.code}`)]);
+      const nm = (x: Any) => `${String(x.name).replace(/\s+/g, "")}${x.foreign ? "(외국계)" : ""} ${x.qty}`;
+      return {
+        종목: s.name, 코드: s.code,
+        오늘: failed(t) ?? t.error ?? (arr(t.buy).length ? { 시각: t.at, 매수상위: arr(t.buy).map(nm), 매도상위: arr(t.sell).map(nm), 외국계매수_주: t.foreignBuy, 외국계매도_주: t.foreignSell, 외국계순매수_주: t.foreignNet } : "아직 없다"),
+        날짜별: failed(h) ?? arr(h.rows).map((d) => ({ 날짜: d.date, 매수상위5_주: arr(d.buy).map(nm), 매도상위5_주: arr(d.sell).map(nm), 외국계매수합_주: d.foreignBuy, 외국계매도합_주: d.foreignSell, 외국계순매수합_주: d.foreignBuy - d.foreignSell })),
+        못받은날: arr(h.missing).length ? h.missing : undefined,
+      };
+    },
+  },
+  {
+    name: "stock_program",
+    title: "종목 프로그램 시간대별",
+    description: `국내 종목의 당일 시간대별 프로그램 매수·매도·순매수. 세 값 모두 그 시각까지의 누적이고, 늘고 있는지는 앞 줄과의 차이로 본다. KRX+NXT 통합, 이른 시각이 먼저. 장이 없으면 지난 장이다(날짜 확인). 날짜별은 stock_supply 에 있다. ${TABLE}`,
+    props: { stock: P_STOCK, interval: { type: "integer", minimum: 1, maximum: 60, description: "몇 분마다 한 줄 (기본 10)" } },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const d = await get(`/market/program-time/${s.code}`);
+      const e2 = (v: unknown) => r2((n(v) ?? 0) / 100);
+      return {
+        종목: s.name, 코드: s.code, 날짜: d.day, 앞쪽까지다받았나: d.full,
+        추이: table(["시각", "현재가", "누적매수_억원", "누적매도_억원", "누적순매수_억원"], every(arr(d.rows), lim(a.interval, 10, 60), (r) => String(r.t)).map((r) => [clock(r.t), r.price || null, e2(r.buy), e2(r.sell), e2(r.net)])),
+      };
+    },
+  },
+  {
+    name: "stock_investors",
+    title: "종목 투자자 수급",
+    description: `국내 종목의 날짜별 투자자 순매수 — 외국인·기관계·개인과 기관 속살(금융투자·투신·연기금·사모·보험·은행·기타금융), 국가·기타법인·내외국인. 최근 날짜가 먼저. 주포 = 투신+연기금+사모. 순매수는 KRX+NXT 통합, 종가는 정규장이다. ${LEDGER} 오늘 줄은 저녁 8시 10분쯤 확정되니 그 전 값은 잠정이다. ${TABLE}`,
+    props: { stock: P_STOCK, days: P_LIMIT(60, 100) },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const d = await get(`/market/chart/investor/${s.code}?days=60`);
+      const F: [string, string][] = [["외국인", "frgnr_invsr"], ["기관계", "orgn"], ["개인", "ind_invsr"], ["금융투자", "fnnc_invt"], ["투신", "invtrt"], ["연기금", "penfnd_etc"], ["사모", "samo_fund"], ["보험", "insrnc"], ["은행", "bank"], ["기타금융", "etc_fnnc"], ["국가", "natn"], ["기타법인", "etc_corp"], ["내외국인", "natfor"]];
+      const rows = arr(d.stk_invsr_orgn_chart).slice(0, lim(a.days, 60, 100));
+      const e2 = (v: unknown) => (n(v) === null ? null : r2(n(v)! / 100));
+      const c = d.closeSnap;
+      const top = rows[0];
+      const post = (now: unknown, then: unknown) => (n(now) === null || n(then) === null ? null : r2((n(now)! - n(then)!) / 100));
+      return {
+        종목: s.name, 코드: s.code, 수급기준일: top?.dt ?? null, 수급상태: top ? flowState(top.dt) : null,
+        날짜별: table(["날짜", "정규장종가", "등락률퍼센트", ...F.map(([k]) => `${k}_억원`)], rows.map((r) => {
+          const cur = px(r.cur_prc);
+          const diff = n(r.pred_pre);
+          return [r.dt, cur, cur !== null && diff !== null && cur - diff > 0 ? r2((diff / (cur - diff)) * 100) : null, ...F.map(([, f]) => e2(r[f]))];
+        })),
+        정규장뒤순매수_억원: c && top && String(c.d) === String(top.dt) ? { 날짜: c.d, 설명: "15:55 사진 뒤로 시간외에서 더해진 몫", 외국인: post(top.frgnr_invsr, c.fgn), 기관계: post(top.orgn, c.org), 개인: post(top.ind_invsr, c.ind) } : undefined,
+      };
+    },
+  },
+  {
+    name: "stock_target",
+    title: "종목 목표주가",
+    description: "국내 종목의 증권사별 목표가·투자의견·날짜(최근 것부터)와 컨센서스(중앙값·최저·최고·상승여력). 직전목표가는 같은 증권사의 앞 리포트 값이다. 컨센서스는 증권사마다 가장 최근 것 하나씩만 센다. 목표가는 증권사 의견이지 예측이 아니다.",
+    props: { stock: P_STOCK, limit: P_LIMIT(40, 100) },
+    required: ["stock"],
+    run: async (a) => {
+      const s = await findStock(str(a.stock));
+      const o = await get(`/market/opinion/${s.code}`);
+      return {
+        종목: s.name, 코드: s.code,
+        컨센서스: { 중앙값: o.goalMedian, 최저: o.goalMin, 최고: o.goalMax, 증권사수: o.brokerCount, 기준현재가: o.price, 상승여력퍼센트: r2(o.upside), 의견수: o.stanceCount, 최근3개월눈높이변화퍼센트: r2(o.goalTrend) },
+        리포트: arr(o.items).slice(0, lim(a.limit, 40, 100)).map((x) => ({ 날짜: x.date, 증권사: x.broker, 의견: x.stance, 의견원문: x.opinionRaw, 목표가: x.goalPrice, 직전목표가: x.prevGoalPrice, 목표가변화퍼센트: r2(x.goalChange) })),
+        받은시각: kst(o.fetchedAt),
+      };
+    },
+  },
+  {
     name: "stock_daily",
     title: "종목 일별 시세·수급",
-    description: `국내 종목의 일별 종가·등락률·거래대금과 외국인/기관/개인 순매수. 최근 날짜가 먼저. ${LEDGER}`,
+    description: `국내 종목의 일별상세 — 날짜별 정규장 종가·등락률·거래량·거래대금·회전율·체결강도·장중/장후 비중·외국인 보유율과 외국인/기관/개인 순매수. 최근 날짜가 먼저. 거래량·회전율·체결강도는 KRX+NXT 통합이고 체결강도는 최근 60일만 있다. 장후비중이 유독 높은 날은 시간외 대량매매일 수 있다. ${LEDGER}`,
     props: { stock: P_STOCK, days: P_LIMIT(20, 100) },
     required: ["stock"],
     run: async (a) => {
       const s = await findStock(str(a.stock));
-      const d = await get(`/market/daily-detail/${s.code}?days=100`);
+      const [d, ch, st] = await Promise.all([get(`/market/daily-detail/${s.code}?days=100`), soft(`/market/chart/daily/${s.code}_AL`), soft(`/market/strength/${s.code}?mode=daily`)]);
+      const turn = new Map(arr(ch.stk_dt_pole_chart_qry).map((r) => [String(r.dt), n(r.trde_tern_rt)]));
+      const pow = new Map(arr(st.cntr_str_daly).map((r) => [String(r.dt), n(r.cntr_str)]));
       const ok = d.flowUnit === "백만원";
       return {
         종목: s.name,
         코드: s.code,
         일별: arr(d.daly_trde_dtl).slice(0, lim(a.days, 20, 100)).map((r) => ({
           날짜: r.dt, 종가: Math.abs(n(r.close_pric) ?? 0), 등락률퍼센트: n(r.flu_rt), 거래량: n(r.trde_qty), 거래대금_억원: eok(r.trde_prica),
+          회전율퍼센트: Math.abs(turn.get(String(r.dt)) ?? NaN) || null, 체결강도: pow.get(String(r.dt)) ?? null, 장중비중퍼센트: n(r.opmr_trde_wght), 장후비중퍼센트: n(r.af_mkrt_trde_wght), 외국인보유율퍼센트: n(r.for_wght) || null,
           ...(ok ? { 외국인_억원: eok(r.for_netprps), 기관_억원: eok(r.orgn_netprps), 개인_억원: eok(r.ind_netprps) } : {}),
         })),
       };

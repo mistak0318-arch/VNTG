@@ -137,6 +137,7 @@ import { etfRowOf, etfTaxInfo } from "./etf.js";
 import { futuresFlow } from "../naverFuturesFlow.js";
 import { intradayFlow, type FlowMarket } from "../naverIntradayFlow.js";
 import { strengthDay } from "../strengthDay.js";
+import { brokerHistory, programByTime } from "../stockHistory.js";
 import { themeFlow } from "../themeFlow.js";
 
 /**
@@ -727,6 +728,22 @@ export function createMarketRouter(client: KiwoomClient): Router {
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, days);
       res.json({ code, mmcm, rows });
+    } catch (err) {
+      next(err);
+    }
+  });
+  /** 거래원 날짜별 상위 5 (ka10038 하루씩) · 프로그램 시간대별 (ka90008) — 클로드 연결용 (2026-12-28) */
+  router.get("/broker-history/:code", async (req, res, next) => {
+    try {
+      const days = Math.min(Math.max(Number(req.query.days) || 20, 1), 20);
+      res.json(await brokerHistory(client, String(req.params.code).replace(/_(AL|NX)$/, ""), days));
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get("/program-time/:code", async (req, res, next) => {
+    try {
+      res.json(await programByTime(client, String(req.params.code).replace(/_(AL|NX)$/, "")));
     } catch (err) {
       next(err);
     }
