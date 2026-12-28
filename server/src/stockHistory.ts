@@ -30,6 +30,8 @@ export interface BrokerDay {
   sumBuy: number;
   sumSell: number;
   volume: number;
+  /** 모든 창구가 다 왔나 — 창구 합이 그날 거래량과 맞을 때만. 당일은 일부 창구만 와서 거짓이다 */
+  final: boolean;
 }
 
 const done = new Map<string, BrokerDay>();
@@ -58,9 +60,11 @@ async function brokerDay(client: KiwoomClient, code: string, ymd: string, today:
   const sum = (k: "buy" | "sell", f = false) => rows.reduce((s, r) => s + (!f || isForeignBroker(r.name) ? r[k] : 0), 0);
   const out: BrokerDay = {
     date: ymd, buy: top("buy"), sell: top("sell"), foreignBuy: sum("buy", true), foreignSell: sum("sell", true),
-    brokers: rows.length, sumBuy: sum("buy"), sumSell: sum("sell"), volume: Math.abs(num(data.prid_trde_qty)),
+    brokers: rows.length, sumBuy: sum("buy"), sumSell: sum("sell"), volume: Math.abs(num(data.prid_trde_qty)), final: false,
   };
-  if (ymd !== today) {
+  out.final = ymd !== today && out.volume > 0 && Math.abs(out.sumBuy / out.volume - 1) < 0.005 && Math.abs(out.sumSell / out.volume - 1) < 0.005;
+  /* 다 온 날만 기억한다 — 자정 직후엔 어제 것이 아직 당일 잠정값이라, 그걸 굳히면 영영 틀린 채로 남는다 */
+  if (out.final) {
     done.set(key, out);
     if (done.size > MAX_DONE) done.delete(done.keys().next().value as string);
   }

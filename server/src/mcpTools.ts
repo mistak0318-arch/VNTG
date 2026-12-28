@@ -369,7 +369,7 @@ export const TOOLS: Tool[] = [
     title: "종목 거래원",
     description:
       "국내 종목의 날짜별 매수·매도 상위 5개 창구와 외국계 합계(최근 20일), 그리고 오늘 지금까지의 상위 5와 외국계 추정합. 최근 날짜가 먼저, 단위는 주, KRX+NXT 통합. " +
-      "날짜별 외국계합은 창구 이름으로 외국계를 가려 더한 값이라 키움의 「외국계 추정합」(오늘 칸)과 조금 다를 수 있다. 창구는 증권사일 뿐 그 뒤의 투자자가 외국인·기관인지는 알 수 없다. 처음 묻는 종목은 10초쯤 걸린다.",
+      "당일 줄은 키움이 일부 창구만 주는 잠정값이라 외국계 합이 다음 날 커질 수 있다(상태 확인). 날짜별 외국계합은 창구 이름으로 외국계를 가려 더한 값이라 키움의 「외국계 추정합」(오늘 칸)과 조금 다를 수 있다. 창구는 증권사일 뿐 그 뒤의 투자자가 외국인·기관인지는 알 수 없다. 처음 묻는 종목은 10초쯤 걸린다.",
     props: { stock: P_STOCK, days: P_LIMIT(20, 20) },
     required: ["stock"],
     run: async (a) => {
@@ -379,7 +379,7 @@ export const TOOLS: Tool[] = [
       return {
         종목: s.name, 코드: s.code,
         오늘: failed(t) ?? t.error ?? (arr(t.buy).length ? { 시각: t.at, 매수상위: arr(t.buy).map(nm), 매도상위: arr(t.sell).map(nm), 외국계매수_주: t.foreignBuy, 외국계매도_주: t.foreignSell, 외국계순매수_주: t.foreignNet } : "아직 없다"),
-        날짜별: failed(h) ?? arr(h.rows).map((d) => ({ 날짜: d.date, 매수상위5_주: arr(d.buy).map(nm), 매도상위5_주: arr(d.sell).map(nm), 외국계매수합_주: d.foreignBuy, 외국계매도합_주: d.foreignSell, 외국계순매수합_주: d.foreignBuy - d.foreignSell })),
+        날짜별: failed(h) ?? arr(h.rows).map((d) => ({ 날짜: d.date, 상태: d.final ? "확정 (전 창구)" : "잠정 (일부 창구만 집계)", 매수상위5_주: arr(d.buy).map(nm), 매도상위5_주: arr(d.sell).map(nm), 외국계매수합_주: d.foreignBuy, 외국계매도합_주: d.foreignSell, 외국계순매수합_주: d.foreignBuy - d.foreignSell })),
         못받은날: arr(h.missing).length ? h.missing : undefined,
       };
     },
