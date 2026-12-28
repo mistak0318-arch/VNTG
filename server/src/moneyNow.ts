@@ -189,6 +189,8 @@ export interface MoneyNow {
     krEtf: { label: string; name: string; code: string; d1: number | null; volRatio: number | null }[];
     usEtf: { symbol: string; name: string; d1: number | null; volRatio: number | null }[];
     ready: boolean;
+    /** 테마·대표 종목 등락률이 **언제 받은 시세인가** (ms) — 전 종목 묶음이라 장중에도 10분쯤 묵는다. `at` 은 화면을 짠 시각이다 */
+    quotedAt: number | null;
   };
   buyers: BuyerRow[];
   account: { rows: AccountRow[]; kiwoomOk: boolean; manualOk: boolean; note: string };
@@ -564,9 +566,11 @@ async function buildWhere(client: KiwoomClient, errors: string[]): Promise<{ whe
   let lead: WhereTheme[] = [];
   let rest: WhereTheme[] = [];
   let ready = false;
+  let quotedAt: number | null = null;
   try {
     const [rot, ts] = await Promise.all([inner("테마순환", themeRotation()), inner("테마강도", themeStrength("kr"))]);
     ready = rot.ready;
+    quotedAt = Number(ts.at) || null;
     const byKey = new Map(ts.themes.map((t) => [t.key, t]));
     const enrich = (r: RotationTheme, pos: "주도" | "부상" | "휴식"): WhereTheme => {
       const t = byKey.get(r.key);
@@ -618,7 +622,7 @@ async function buildWhere(client: KiwoomClient, errors: string[]): Promise<{ whe
   } catch {
     errors.push("미국 ETF");
   }
-  return { where: { fresh, lead, rest, krEtf, usEtf, ready }, themeOf };
+  return { where: { fresh, lead, rest, krEtf, usEtf, ready, quotedAt }, themeOf };
 }
 
 /* ═══════════════ ③ 지금 사는 손 ═══════════════ */

@@ -56,7 +56,9 @@ const cut = (s: unknown, len: number): string => {
   return t.length > len ? `${t.slice(0, len)}…` : t;
 };
 const kst = (iso: unknown): string => {
-  const d = new Date(String(iso));
+  /* 우리 API 는 시각을 글자(ISO)로도 숫자(ms)로도 준다 — 숫자를 글자로 바꿔 읽으면 깨진다(시세시각 "68", 2026-12-28) */
+  const ms = typeof iso === "number" ? iso : /^\d{12,13}$/.test(String(iso)) ? Number(iso) : null;
+  const d = new Date(ms ?? String(iso));
   return Number.isNaN(d.getTime()) ? String(iso ?? "") : `${new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ")}`;
 };
 /** 지금 국내 시세가 **무엇의 값인가** — 정규장 종가인지 시간외가 섞였는지 (2026-12-28, 모든 답에 붙인다) */
@@ -159,7 +161,7 @@ export const TOOLS: Tool[] = [
         지수: failed(idx) ?? arr(idx.data).map((x) => ({ 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling })),
         /* 보유종목 칸(account)과 그걸 보고 짠 계획(plan)은 일부러 뺀다 */
         돈의흐름: failed(m) ?? { 수급기준: "외인·기관은 코스피+코스닥 합, 지금 시각까지의 잠정치 (저녁 8시 10분쯤 확정)", 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
-        돈이몰리는테마: failed(m) ? undefined : { 시세시각: kst(m.at).slice(11), 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
+        돈이몰리는테마: failed(m) ? undefined : { 시세시각: w.quotedAt ? kst(w.quotedAt).slice(11) : "모름", 시세주기: "전 종목 시세를 한꺼번에 받은 값이라 장중·시간외에 10분쯤 늦다. 종목 하나의 지금 값은 stock_overview 가 정확하다", 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
         해외: failed(gl) ?? arr(gl.data).slice(0, 30).map((x) => ({ 이름: x.name ?? x.label, 값: x.price, 등락률퍼센트: r2(x.changeRate) })),
       };
     },
