@@ -369,7 +369,7 @@ export const TOOLS: Tool[] = [
     title: "종목 거래원",
     description:
       "국내 종목의 날짜별 매수·매도 상위 5개 창구와 외국계 합계(최근 20일), 그리고 오늘 지금까지의 상위 5와 외국계 추정합. 최근 날짜가 먼저, 단위는 주, KRX+NXT 통합. " +
-      "날짜별 외국계합은 창구 이름으로 외국계를 가려 더한 값이라 키움의 「외국계 추정합」(오늘 칸)과 조금 다를 수 있다. 창구는 증권사일 뿐 그 뒤의 투자자가 외국인·기관인지는 알 수 없다. 처음 묻는 종목은 몇 초 걸린다.",
+      "날짜별 외국계합은 창구 이름으로 외국계를 가려 더한 값이라 키움의 「외국계 추정합」(오늘 칸)과 조금 다를 수 있다. 창구는 증권사일 뿐 그 뒤의 투자자가 외국인·기관인지는 알 수 없다. 처음 묻는 종목은 10초쯤 걸린다.",
     props: { stock: P_STOCK, days: P_LIMIT(20, 20) },
     required: ["stock"],
     run: async (a) => {
@@ -392,11 +392,13 @@ export const TOOLS: Tool[] = [
     required: ["stock"],
     run: async (a) => {
       const s = await findStock(str(a.stock));
-      const d = await get(`/market/program-time/${s.code}`);
+      const [d, mn] = await Promise.all([get(`/market/program-time/${s.code}`), soft(`/market/chart/minute/${s.code}_AL?tic_scope=1`)]);
+      const min = arr(mn.stk_min_pole_chart_qry).filter((r) => String(r.cntr_tm).startsWith(String(d.day))).map((r) => ({ t: String(r.cntr_tm).slice(8, 12), p: px(r.cur_prc) })).sort((x, y) => x.t.localeCompare(y.t));
+      const at = (t: string) => min.filter((x) => x.t <= t.slice(0, 4)).pop()?.p ?? null;
       const e2 = (v: unknown) => r2((n(v) ?? 0) / 100);
       return {
-        종목: s.name, 코드: s.code, 날짜: d.day, 앞쪽까지다받았나: d.full,
-        추이: table(["시각", "현재가", "누적매수_억원", "누적매도_억원", "누적순매수_억원"], every(arr(d.rows), lim(a.interval, 10, 60), (r) => String(r.t)).map((r) => [clock(r.t), r.price || null, e2(r.buy), e2(r.sell), e2(r.net)])),
+        종목: s.name, 코드: s.code, 날짜: d.day, 채워진구간: arr(d.rows).length ? `${clock(d.rows[0].t)}~${clock(d.rows[d.rows.length - 1].t)}${d.full ? "" : " — 거래가 너무 많아 앞쪽은 못 받았다"}` : "없음",
+        추이: table(["시각", "현재가", "누적매수_억원", "누적매도_억원", "누적순매수_억원"], every(arr(d.rows), lim(a.interval, 10, 60), (r) => String(r.t)).map((r) => [clock(r.t), r.price || at(String(r.t)), e2(r.buy), e2(r.sell), e2(r.net)])),
       };
     },
   },

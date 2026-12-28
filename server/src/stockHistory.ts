@@ -2,6 +2,7 @@ import type { KiwoomClient } from "./kiwoomClient.js";
 import { alCode } from "./alCode.js";
 import { isForeignBroker } from "./foreignBroker.js";
 import { isTradingDate } from "./tradingDay.js";
+import { peekRealtime } from "./realtimeHub.js";
 
 /**
  * **거래원 날짜별 · 프로그램 시간대별** (2026-12-28 — 클로드 연결이 종목을 앱처럼 읽게).
@@ -38,14 +39,17 @@ async function brokerDay(client: KiwoomClient, code: string, ymd: string, today:
   const key = `${code}:${ymd}`;
   const hit = done.get(key);
   if (hit) return hit;
-  const { data } = await client.request<Record<string, unknown>>("/api/dostk/rkinfo", "ka10038", {
-    stk_cd: alCode(code),
-    strt_dt: ymd,
-    end_dt: ymd,
-    qry_tp: "2",
-    dt: "",
-  });
-  const rows = (Array.isArray(data.stk_sec_rank) ? (data.stk_sec_rank as Record<string, unknown>[]) : [])
+  /*
+   * **두 번 물어 합친다.** `qry_tp` 2 는 순매수인 창구만, 1 은 순매도인 창구만 준다(2026-12-28 실측:
+   * 삼성전자 오늘 매도 1위 한국투자 384만 주가 2 에는 없었다). 한쪽만 보면 매도 상위가 틀린다.
+   */
+  const ask = (qry_tp: string) =>
+    client.request<Record<string, unknown>>("/api/dostk/rkinfo", "ka10038", { stk_cd: alCode(code), strt_dt: ymd, end_dt: ymd, qry_tp, dt: "" });
+  const [b, s] = await Promise.all([ask("2"), ask("1")]);
+  const data = b.data;
+  const seen = new Map<string, Record<string, unknown>>();
+  for (const r of [b, s]) for (const x of Array.isArray(r.data.stk_sec_rank) ? (r.data.stk_sec_rank as Record<string, unknown>[]) : []) seen.set(String(x.mmcm_nm ?? ""), x);
+  const rows = [...seen.values()]
     .map((r) => ({ name: String(r.mmcm_nm ?? "").replace(/\s+/g, ""), buy: Math.abs(num(r.buy_qty)), sell: Math.abs(num(r.sell_qty)) }))
     .filter((r) => r.name && (r.buy > 0 || r.sell > 0));
   if (rows.length === 0) return null;
@@ -87,7 +91,7 @@ export interface ProgramTick {
   /** HHMMSS */
   t: string;
   price: number;
-  /** 그 시각까지 누적(백만원) */
+  /** 그 시각까지 누적(백만원). 가격은 앱이 쌓은 줄에는 없다(0) */
   buy: number;
   sell: number;
   net: number;
@@ -104,6 +108,32 @@ export async function programByTime(client: KiwoomClient, code: string): Promise
   const ymd = day.replace(/-/g, "");
   const hit = progCache.get(code);
   if (hit && hit.day === ymd && Date.now() - hit.at < 60_000) return hit;
+  /*
+   * **앱이 쌓은 것이 먼저다** — 화면이 그리는 바로 그 줄이고 조회가 0이다. 거래가 많은 종목은 `ka90008` 이
+   * 몇 초 간격으로 와서(삼성전자 200줄 = 25분) 하루를 못 채우는데, 그런 종목은 대개 앱이 쌓고 있다.
+   */
+  const saved = (points: { t: string; v: Record<string, string> }[]): ProgramTick[] => {
+    let [maxB, maxS] = [0, 0];
+    return points
+      .map((p) => ({ t: p.t, price: 0, buy: Number(p.v["208"]) || 0, sell: Number(p.v["204"]) || 0, net: Number(p.v["212"]) || 0 }))
+      .filter((p) => {
+        /* 누적은 하루 안에서 안 준다 — 줄어든 점은 다른 줄기다 (ProgramFlowPanel 과 같은 규칙) */
+        if ((p.buy === 0 && p.sell === 0 && p.net === 0) || p.buy < maxB || p.sell < maxS) return false;
+        maxB = p.buy;
+        maxS = p.sell;
+        return true;
+      });
+  };
+  const store = peekRealtime()?.store;
+  const keep = (o: { day: string; rows: ProgramTick[]; full: boolean }) => {
+    progCache.set(code, { at: Date.now(), ...o });
+    if (progCache.size > 60) progCache.delete(progCache.keys().next().value as string);
+    return o;
+  };
+  if (store && day === now.slice(0, 10)) {
+    const pts = store.getSeries("0w", code);
+    if (pts.length >= 2 && pts[0].t <= "090500") return keep({ day: ymd, rows: saved(pts), full: true });
+  }
   const body = { amt_qty_tp: "1", stk_cd: alCode(code), date: ymd };
   const rows: ProgramTick[] = [];
   let r = await client.request<Record<string, unknown>>("/api/dostk/mrkcond", "ka90008", body);
@@ -117,11 +147,13 @@ export async function programByTime(client: KiwoomClient, code: string): Promise
       full = true;
       break;
     }
-    if (page >= 12) break;
+    if (page >= 30) break;
     r = await client.request<Record<string, unknown>>("/api/dostk/mrkcond", "ka90008", body, { contYn: "Y", nextKey: r.nextKey });
   }
-  const out = { at: Date.now(), day: ymd, rows: rows.filter((x) => /^\d{6}$/.test(x.t)).sort((a, b) => a.t.localeCompare(b.t)), full };
-  progCache.set(code, out);
-  if (progCache.size > 60) progCache.delete(progCache.keys().next().value as string);
-  return out;
+  /* 다 못 채웠으면 지난 장 파일을 본다 — 자정이 지나 오늘 것이 비었을 때 */
+  if (!full && store && day !== now.slice(0, 10)) {
+    const got = await store.getSeriesOrLast("0w", code).catch(() => null);
+    if (got && got.points.length >= 2 && got.day.replace(/-/g, "") === ymd && got.points[0].t <= "090500") return keep({ day: ymd, rows: saved(got.points), full: true });
+  }
+  return keep({ day: ymd, rows: rows.filter((x) => /^\d{6}$/.test(x.t)).sort((a, b) => a.t.localeCompare(b.t)), full });
 }
