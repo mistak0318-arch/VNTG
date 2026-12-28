@@ -9,7 +9,7 @@ import { flowToday } from "./dailyStore.js";
 import { isTradingDate, isTradingDay } from "./tradingDay.js";
 import { checkReport } from "./reportCheck.js";
 import { evaluateMarket, toMarketSignalDigest } from "./marketSignal.js";
-import { listSuperSignal } from "./superSignal.js";
+import { indexDailySeries, listSuperSignal } from "./superSignal.js";
 import { mainNews } from "./naverMainNews.js";
 import { getSection } from "./marketOverview.js";
 import type { IndexCard, MarketFlow, StockRow, HighLow } from "./marketOverview.js";
@@ -176,7 +176,7 @@ const EVENT_KEY = /배당락|배당기준|휴장|폐장|개장|만기|리밸런�
  * **조간 맨 위에 늘 붙는 줄들** — 야간선물과 오늘의 증시 일정(배당락·휴장·만기).
  * AI 에게 「꼭 써라」고 해도 빠뜨린다(12/29 — 재료에 둘 다 있었는데 글에 없었다). 그래서 서버가 직접 적는다.
  */
-async function morningHead(): Promise<string> {
+export async function morningHead(): Promise<string> {
   const k = new Date(Date.now() + 9 * 3600_000);
   const today = k.toISOString().slice(0, 10);
   const out: string[] = [];
@@ -211,8 +211,14 @@ async function lastSessionLines(client: KiwoomClient, flowDays: Awaited<ReturnTy
   const last = (await listBreadth(5).catch(() => [])).filter((r) => r.date < today).sort((a, b) => a.date.localeCompare(b.date)).pop();
   if (last) {
     lines.push(`\n[직전 거래일(${last.date}) 하루치 — 정규장 마감]`);
-    for (const [nm, m] of [["코스피", last.kospi], ["코스닥", last.kosdaq]] as const)
-      lines.push(`${nm} ${fmt(m.price)} ${pct(m.changeRate)} · 상승 ${m.rising} / 하락 ${m.falling} · 외국인 ${eokAmt(m.foreign)} / 기관 ${eokAmt(m.institution)} / 개인 ${eokAmt(m.individual)}`);
+    /* 지수는 업종일봉의 확정 종가로 — 폭 기록은 마감 직전에 찍혀 조금 다르다(12/28 5,141.45 vs 5,139.09) */
+    const closeOf = async (code: string, m: typeof last.kospi) => {
+      const c = (await indexDailySeries(client, code).catch(() => [])).filter((x) => x.date <= last.date.replace(/-/g, ""));
+      const [p, q] = [c[c.length - 1], c[c.length - 2]];
+      return p && q && p.date === last.date.replace(/-/g, "") ? `${fmt(p.close / 100)} ${pct((p.close / q.close) * 100 - 100)}` : `${fmt(m.price)} ${pct(m.changeRate)}`;
+    };
+    for (const [nm, m, code] of [["코스피", last.kospi, "001"], ["코스닥", last.kosdaq, "101"]] as const)
+      lines.push(`${nm} ${await closeOf(code, m)} · 상승 ${m.rising} / 하락 ${m.falling} · 외국인 ${eokAmt(m.foreign)} / 기관 ${eokAmt(m.institution)} / 개인 ${eokAmt(m.individual)}`);
   }
   const day = flowDays[flowDays.length - 1];
   if (day && day.date < today) {

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { cachedReportPicks } from "../reportPicks.js";
 import type { KiwoomClient } from "../kiwoomClient.js";
 
-import { buildDigest } from "../aiSummary.js";
+import { buildDigest, morningHead } from "../aiSummary.js";
 import { buildMarketDrivers } from "../reportBuilder.js";
 import { newsletterHtml } from "../newsletter.js";
 import { deliverReport } from "../reportDelivery.js";
@@ -32,7 +32,8 @@ export function createReportRouter(client: KiwoomClient): Router {
   router.get("/digest-preview", async (_req, res, next) => {
     try {
       const digest = await buildDigest(client);
-      res.type("text/plain; charset=utf-8").send(digest);
+      /* 조간 맨 위에 서버가 직접 적는 칸도 같이 보여 준다 */
+      res.type("text/plain; charset=utf-8").send(`${await morningHead().catch(() => "")}${digest}`);
     } catch (err) {
       next(err);
     }

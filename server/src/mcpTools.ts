@@ -192,14 +192,19 @@ export const TOOLS: Tool[] = [
       const today = kst(new Date().toISOString()).slice(0, 10);
       const pre = isTradingDay() && nowHm() < "09:00";
       const last = pre ? (await listBreadth(5).catch(() => [])).filter((x) => x.date < today).sort((x, y) => x.date.localeCompare(y.date)).pop() : undefined;
-      const prevIdx = (name: string) => (/코스닥$|^KOSDAQ$/i.test(name) ? last?.kosdaq : /코스피$|^KOSPI$/i.test(name) ? last?.kospi : undefined);
+      const rateOf = async (code: string) => {
+        const c = arr((await soft(`/overview/index/${code}`)).candles).filter((x) => String(x.dt) < today.replace(/-/g, "")).slice(-2);
+        return c.length === 2 ? { 등락률: r2((c[1].close / c[0].close) * 100 - 100), 날짜: String(c[1].dt) } : null;
+      };
+      const [ks, kq] = pre ? await Promise.all([rateOf("001"), rateOf("101")]) : [null, null];
+      const prevIdx = (name: string) => (name === "KOSDAQ" ? { b: last?.kosdaq, r: kq } : name === "KOSPI" ? { b: last?.kospi, r: ks } : undefined);
       const th = (x: Any) => ({ 이름: x.name, 등락률퍼센트: r2(x.changeRate), 거래대금_억원: x.tradeValue ?? undefined, 종목: arr(x.stocks).map((s) => `${s.name} ${r2(s.changeRate)}%`) });
       return {
         장상태: failed(st) ?? `${st.label} (${st.session ?? st.state})`,
-        지수기준: pre ? `오늘은 장 시작 전 — 등락률은 직전 거래일(${last?.date ?? "기록 없음"}) 정규장 마감값` : undefined,
+        지수기준: pre ? `오늘은 장 시작 전 — 등락률은 직전 거래일(${ks?.날짜 ?? last?.date ?? "기록 없음"}) 정규장 마감값` : undefined,
         지수: failed(idx) ?? arr(idx.data).map((x) => {
           const p = prevIdx(String(x.name));
-          if (pre) return { 이름: x.name, 값: x.price, 등락률퍼센트: p ? r2(p.changeRate) : "장 시작 전", 상승종목: p?.rising, 하락종목: p?.falling };
+          if (pre) return { 이름: x.name, 값: x.price, 등락률퍼센트: p?.r?.등락률 ?? p?.b?.changeRate ?? "장 시작 전 (직전 거래일 값 없음)", 상승종목: p?.b?.rising, 하락종목: p?.b?.falling };
           return { 이름: x.name, 값: x.price, 등락률퍼센트: x.changeRate, 상승종목: x.rising, 하락종목: x.falling };
         }),
         /* 보유종목 칸(account)과 그걸 보고 짠 계획(plan)은 일부러 뺀다 */

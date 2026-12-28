@@ -199,7 +199,11 @@ async function build(window: PulseWindow, client?: KiwoomClient): Promise<TopicP
       return { kind: "channel" as const, at: m.at, title: headOf(text), text: text.slice(0, 220), from: m.channelName, link: m.link };
     }),
   ];
-  const stocks = dict.filter((t) => t.kind === "stock");
+  /* 종목 이름은 종목표에서 — 버즈 사전은 시세 스냅샷에서 이름을 얻어, 재시작 직후 장 전엔 종목이 비어 있다(12/29) */
+  const idx = client ? await getStockIndex(client).catch(() => null) : null;
+  const stocks = idx
+    ? [...idx].filter(([c, e]) => e.name.length >= 3 && /거래소|코스닥/.test(e.marketName) && c.endsWith("0")).map(([c, e]) => ({ term: e.name, kind: "stock" as const, codes: [c] }))
+    : dict.filter((t) => t.kind === "stock");
   const issues = clusterIssues(docs, base.bg, { max: 14, codesOf: (t) => matchTerms(t, stocks).flatMap((x) => x.codes ?? []) });
 
   const items: PulseItem[] = issues.map((x) => ({

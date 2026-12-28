@@ -72,20 +72,24 @@ const WEAK = new Set([
   "미국", "중국", "일본", "한국", "대만", "유럽", "러시아", "인도", "독일", "영국", "서울", "트럼프", "대통령", "장관", "의회",
   "반도체", "바이오", "증권", "금융", "은행", "자동차", "조선", "방산", "원전", "로봇", "배터리", "이차전지", "에너지", "전력", "보안", "플랫폼",
   "기술", "첨단", "공정", "제조업", "달러", "금리", "유가", "환율", "채권", "펀드", "섹터", "테마", "업종", "제품", "서비스", "데이터", "센터",
+  "필라델피아", "러셀", "수혜", "인프라", "전환", "연임", "수출", "제친", "전방위", "부자", "주식", "명단", "기각", "개미들",
   "가능성", "대규모", "실제", "경쟁", "강력", "주장", "발언", "요구", "요청", "승인", "규제", "완화", "계약", "수주", "인수", "합병", "개발", "생산",
   "성장", "개선", "부족", "이전", "시점", "근거", "원인", "방식", "해법", "의문", "국가", "국제", "시간", "이날", "현지", "신규", "대형", "최종",
   "AI", "US", "CEO", "ETF", "IPO", "EPS", "PER", "YoY", "QoQ", "GPU", "HBM", "LLM", "SK", "LG", "Buy", "The", "BUY",
   "삼성전자", "하이닉스", "엔비디아", "테슬라", "애플", "구글", "메타", "마이크론", "빠른속보", "속보단독",
 ]);
 
+/** 같은 말의 줄임 — 안 맞추면 한 보도자료가 「유증」과 「유상증자」로 갈라진다(12/29 실측) */
+const ALIAS: Record<string, string> = { 유증: "유상증자", 삼바: "삼성바이오로직스", 삼바로직스: "삼성바이오로직스", 삼전: "삼성전자", 하닉: "하이닉스", 하바나: "아바나", 창신메모리: "CXMT", 자사주: "자기주식" };
+
 export function issueWords(text: string): Set<string> {
   const out = new Set<string>();
   const t = text.replace(/https?:\/\/\S+/g, " ").replace(/^\s*(?:[[［【(].{0,24}?[\]］】)]\s*){1,3}/u, "");
-  for (const m of t.matchAll(/[가-힣]{2,9}/g)) {
+  for (const m of t.matchAll(/[가-힣]{2,11}/g)) {
     const w = stripJosa(m[0]);
-    if (w.length < 2 || w.length > 7 || STOP.has(w)) continue;
+    if (w.length < 2 || w.length > 9 || STOP.has(w)) continue;
     if (/(다|요|죠|까|네|음|함|됨|한|된|할|될|하는|되는|있는|없는|하고|하며|해서|했|됐|적인|하|으|것|년을|에도|이나|면서|지만|으며|들이|들의|들은)$/.test(w)) continue;
-    out.add(w);
+    out.add(ALIAS[w] ?? w);
   }
   for (const m of t.matchAll(/(?<![A-Za-z&])[A-Z][A-Za-z]{1,9}(?![A-Za-z가-힣])/g)) if (!STOP.has(m[0])) out.add(m[0]);
   return out;
@@ -149,7 +153,7 @@ export function clusterIssues(
       const src = srcCount(rows);
       if (src < minSrc) continue;
       const z = zOf(w, src);
-      if (z < 1.5) continue;
+      if (z < (rows.length >= 4 ? 1.1 : 1.5)) continue;
       if (z > best) {
         best = z;
         seed = w;
