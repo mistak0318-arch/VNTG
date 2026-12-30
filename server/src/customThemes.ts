@@ -121,7 +121,8 @@ function cleanCodes(codes: unknown): string[] {
   const out: string[] = [];
   for (const c of codes) {
     const code = bareCode(String(c ?? ""));
-    if (!/^\d{6}$/.test(code) || seen.has(code)) continue;
+    /* ETF 코드는 숫자만이 아니다(0091P0) — 숫자로만 거르면 조용히 사라진다 */
+    if (!/^[0-9A-Z]{6}$/.test(code) || seen.has(code)) continue;
     seen.add(code);
     out.push(code);
   }
@@ -186,6 +187,15 @@ export async function updateTheme(
     updatedAt: new Date().toISOString(),
   };
   return persist(items);
+}
+
+/** 번호를 정해 새로 만든다 — 리버 쓰기와 되돌리기용 (2026-12-30). 색은 안 쓰인 것부터 */
+export async function putNewTheme(t: { id: string; name: string; codes: string[] }): Promise<void> {
+  const items = await load();
+  if (items.some((x) => x.name === t.name)) throw new Error("같은 이름의 태그가 이미 있습니다.");
+  const color = PALETTE.find((c) => !items.some((x) => x.color === c)) ?? PALETTE[items.length % PALETTE.length];
+  items.push({ id: t.id, name: t.name, memo: "", codes: cleanCodes(t.codes), color, createdAt: new Date().toISOString(), source: "manual" });
+  await persist(items);
 }
 
 export async function removeTheme(id: string): Promise<CustomTheme[]> {

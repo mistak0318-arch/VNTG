@@ -851,6 +851,7 @@ export const api = {
   mcpKeyCreate: () => postJson<{ key: string }>("/api/mcp-key"),
   mcpKeyDelete: () => deleteJson<{ ok: boolean }>("/api/mcp-key"),
   river: () => getJson<RiverState>("/api/river"),
+  riverJournal: (date: string) => getJson<{ day: RiverDay | null }>(`/api/river/journal/${date}`),
   riverSwitch: (area: string, on: boolean) => putJson<RiverState>("/api/river/switch", { area, on }),
   riverUndo: (id: string, force: boolean) => postJson<RiverState>(`/api/river/undo/${id}`, { force }),
   riverPlanDelete: (id: string) => deleteJson<RiverState>(`/api/river/plan/${id}`),
@@ -9897,6 +9898,13 @@ export interface RiverPlan {
   stop: number;
   reason: string;
 }
+/** 리버가 따로 쓴 그날 일지 — 매매는 종목·구분·시각·수익률뿐 */
+export interface RiverDay {
+  date: string;
+  at: string;
+  fields: Record<string, string | undefined>;
+  trades: { 종목: string; 코드: string; 구분: "매수" | "매도"; 시각: string; 수익률퍼센트?: number }[];
+}
 export interface RiverRow {
   id: string;
   at: string;
@@ -9907,7 +9915,7 @@ export interface RiverRow {
   cells: { label: string; before: unknown; after: unknown }[];
 }
 export interface RiverState {
-  areas: { key: string; label: string; on: boolean }[];
+  areas: { key: string; label: string; hint?: string | null; on: boolean }[];
   rows: RiverRow[];
   plans: RiverPlan[];
   /** 되돌리기 답 — 그새 또 바뀐 것이 있으면 ok:false 와 그 이름 */

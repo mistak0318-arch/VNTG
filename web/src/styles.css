@@ -26071,3 +26071,14 @@ tr.gv-strong td:first-child { color: var(--text); }
 .river-plans { margin-bottom: 10px; }
 .river-plans > summary { cursor: pointer; font-weight: 600; }
 .river-plans > ul { margin-top: 8px; }
+.river-hint { display: block; }
+.river-jn { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.river-jn > summary { cursor: pointer; font-weight: 700; }
+.river-trades { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; }
+.river-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+.river-pair h5 { margin: 0 0 2px; font-size: inherit; opacity: .65; }
+.river-pair p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.river-pair .me { padding-left: 10px; border-left: 3px solid var(--accent); }
+@media (min-width: 900px) {
+  .river-pair.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+}

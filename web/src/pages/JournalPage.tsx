@@ -1,4 +1,5 @@
 import { JournalMarketBoard } from "../components/JournalMarketBoard";
+import { RiverJournal } from "../components/RiverJournal";
 import { RiverPlans } from "../components/RiverWritePanel";
 import { useCallback, useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import {
@@ -1252,6 +1253,9 @@ export function JournalPage({
 
         {/* 맨 위는 그날의 코스피·코스닥 일봉 6개월 (2026-12-23) */}
         <ShotRow shots={indexShots(date, entry?.updatedAt)} />
+
+        {/* 리버가 따로 쓴 그날 일지 — 내가 적은 칸과 짝지어 보인다 */}
+        <RiverJournal date={date} form={form} />
 
         <div className="jn-wr">
         <div className="jn-wr-l">

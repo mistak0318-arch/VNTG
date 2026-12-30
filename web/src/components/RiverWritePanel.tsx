@@ -95,7 +95,10 @@ export function RiverWritePanel() {
         {st.areas.map((a) => (
           <label key={a.key} className={a.on ? "on" : ""}>
             <input type="checkbox" checked={a.on} disabled={busy} onChange={(e) => void run(() => api.riverSwitch(a.key, e.target.checked))} />
-            <span>{a.label}</span>
+            <span>
+              {a.label}
+              {a.hint && <small className="river-hint">{a.hint}</small>}
+            </span>
             <small>{a.on ? "허용" : "꺼짐"}</small>
           </label>
         ))}

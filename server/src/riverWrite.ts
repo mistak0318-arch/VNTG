@@ -2,9 +2,10 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_ALERT_CONFIG, getAlertConfig, saveAlertConfig } from "./alertRules.js";
-import { listThemes, updateTheme } from "./customThemes.js";
+import { listThemes, putNewTheme, removeTheme, updateTheme } from "./customThemes.js";
 import * as disclosure from "./disclosureAlert.js";
 import * as jradar from "./jRadar.js";
+import { BOARD_CATS, boardOf, saveBoard, type BoardNote } from "./journalBoard.js";
 import { freezeDay } from "./journalShots.js";
 import * as keyword from "./keywordAlert.js";
 import type { KiwoomClient } from "./kiwoomClient.js";
@@ -15,10 +16,10 @@ import { getSchedule, saveSchedule } from "./reportSchedule.js";
 import { getStockIndex } from "./stockListCache.js";
 import { dayOf, listItems, putCheck, type RoutineCheck } from "./routineStore.js";
 import * as signal from "./signalLight.js";
-import { loadSignboard, saveSignboard } from "./signboard.js";
+import { loadSignboard, PAGE_MAX, saveSignboard } from "./signboard.js";
 import { listNotes, priceNow, putNote, type StockNote } from "./stockNotes.js";
 import { listEntries, MISTAKE_TAGS, MOOD_TAGS, removeEntry, saveEntry, WATCH_TAGS, type JournalEntry } from "./tradeJournal.js";
-import { CROSS_GROUP, DEFAULT_GROUP, listGroups, listWatchlist, putWatchItem, SCOPE_GROUP, SUPER_GROUP, type WatchItem } from "./watchlist.js";
+import { addGroup, CROSS_GROUP, DEFAULT_GROUP, listGroups, listWatchlist, putWatchItem, removeGroup, SUPER_GROUP, type WatchItem } from "./watchlist.js";
 import { invalidateTrackingCache } from "./watchTracking.js";
 
 /**
@@ -41,7 +42,14 @@ export const AREAS = {
   memo: "종목 메모",
   settings: "설정값",
   plan: "매매 계획표",
+  riverJournal: "리버 일지",
 } as const;
+/** 스위치 이름만으로 안 보이는 것 — 화면이 밑에 작게 적는다 */
+const AREA_HINT: Partial<Record<keyof typeof AREAS, string>> = {
+  journal: "내 일지·시황보드",
+  settings: "J레이더·신호등·주도주·알림·리포트 시각",
+  riverJournal: "리버가 따로 쓰는 일지",
+};
 export type Area = keyof typeof AREAS;
 const AUTHOR = "리버";
 const MAX_REMOVE = 5;
@@ -60,7 +68,25 @@ export interface TradePlan {
   stop: number;
   reason: string;
 }
-type Kind = "journal" | "journalDay" | "routine" | "watch" | "signboard" | "theme" | "memo" | "setting" | "plan";
+/**
+ * **리버 일지** (2026-12-30 — 벤티지: "리버를 위한 매매일지 만드는건 어때 내가 쓰는거랑 리버가 쓰는거랑 비교하게").
+ * 내 일지와 **다른 자리**다 — 섞이면 비교가 안 되고, 성적 통계(쓴 날·지킨 날)에 리버 글이 끼어든다.
+ * 그날 매매는 종목·매수매도·시각·수익률만 박제한다. 금액·수량은 여기까지 오지 않는다.
+ */
+export const RIVER_FIELDS = ["시장상황", "매매기록", "패턴", "잘한점", "고칠점", "내일"] as const;
+export interface RiverTrade {
+  종목: string;
+  코드: string;
+  구분: "매수" | "매도";
+  시각: string;
+  수익률퍼센트?: number;
+}
+export interface RiverDay {
+  at: string;
+  fields: Partial<Record<string, string>>;
+  trades: RiverTrade[];
+}
+type Kind = "riverJournal" | "journal" | "journalDay" | "routine" | "watch" | "signboard" | "theme" | "memo" | "setting" | "plan" | "watchGroup" | "newLabel" | "newTheme" | "boardNote" | "boardSummary";
 /** 바뀐 칸 하나. `before`/`after` 는 되돌릴 때 그대로 다시 넣는 값이다 */
 interface Cell {
   kind: Kind;
@@ -84,6 +110,7 @@ interface Store {
   switches: Partial<Record<Area, boolean>>;
   rows: WriteRow[];
   plans: TradePlan[];
+  days: Record<string, RiverDay>;
 }
 
 const FILE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "data", "riverWrites.json");
@@ -99,7 +126,7 @@ async function load(): Promise<Store> {
   }
   /* 깨진 파일을 빈 것으로 읽으면 다음 저장이 이력을 지운다 — 그때는 던져서 쓰기를 멈춘다 */
   const j = raw === null ? {} : (JSON.parse(raw) as Partial<Store>);
-  store = { switches: j.switches ?? {}, rows: j.rows ?? [], plans: j.plans ?? [] };
+  store = { switches: j.switches ?? {}, rows: j.rows ?? [], plans: j.plans ?? [], days: j.days ?? {} };
   return store;
 }
 async function persist(s: Store): Promise<void> {
@@ -319,6 +346,24 @@ async function readCell(kind: Kind, key: string): Promise<unknown> {
       const [g, name] = split(key);
       return copy((await (await settingsOf(g))[name]?.get()) ?? null);
     }
+    case "riverJournal":
+      return copy((await load()).days[key] ?? null);
+    case "watchGroup":
+      return (await listGroups()).includes(key) ? true : null;
+    case "newLabel": {
+      const s = await sectionOf(key);
+      return s ? { label: s.label, codes: [...s.codes] } : null;
+    }
+    case "newTheme": {
+      const t = (await listThemes()).find((x) => x.id === key);
+      return t ? { name: t.name, codes: [...t.codes] } : null;
+    }
+    case "boardNote": {
+      const [d, id] = split(key);
+      return copy((await boardOf(d)).notes.find((x) => x.id === id) ?? null);
+    }
+    case "boardSummary":
+      return (await boardOf(key)).summary;
     case "plan":
       return copy((await load()).plans.find((p) => p.id === key) ?? null);
   }
@@ -372,6 +417,46 @@ async function writeCell(c: { kind: Kind; key: string }, v: unknown): Promise<vo
       await s.set(v);
       return;
     }
+    case "riverJournal": {
+      const s = await load();
+      if (v) s.days[key] = v as RiverDay;
+      else delete s.days[key];
+      return; // 저장은 부른 쪽이 이력과 함께
+    }
+    case "watchGroup":
+      if (v) await addGroup(key);
+      /* 그새 다른 종목이 담겼으면 그룹은 남긴다 — 지우면 그 종목들이 기본으로 밀려난다 */
+      else if (!(await listWatchlist()).some((w) => w.groups.includes(key))) await removeGroup(key);
+      return;
+    case "newLabel": {
+      const b = copy(await loadSignboard(kiwoom()));
+      for (const p of b.pages) p.sections = p.sections.filter((x) => x.id !== key);
+      if (v) {
+        const { label, codes } = v as { label: string; codes: string[] };
+        /* 뒤쪽 쪽부터 자리가 있는 데로 — 한 쪽 100종목·레이블 60개가 앱의 한도다 */
+        const room = [...b.pages].reverse().find((p) => p.sections.length < 60 && new Set([...p.sections.flatMap((x) => x.codes), ...codes]).size <= PAGE_MAX);
+        const sec = { id: key, label, codes };
+        if (room) room.sections.push(sec);
+        else if (b.pages.length < 30) b.pages.push({ id: newId("p").slice(-12), name: `${b.pages.length + 1}쪽`, sections: [sec] });
+        else throw new Error("전광판에 자리가 없습니다");
+      }
+      await saveSignboard(b);
+      return;
+    }
+    case "newTheme":
+      if (v) await putNewTheme({ id: key, ...(v as { name: string; codes: string[] }) });
+      else await removeTheme(key);
+      return;
+    case "boardNote": {
+      const [d, id] = split(key);
+      const b = await boardOf(d);
+      const rest = b.notes.filter((x) => x.id !== id);
+      await saveBoard(d, { ...b, notes: v ? [...rest, v] : rest });
+      return;
+    }
+    case "boardSummary":
+      await saveBoard(key, { ...(await boardOf(key)), summary: v, summaryAi: false });
+      return;
     case "plan": {
       const s = await load();
       s.plans = s.plans.filter((p) => p.id !== key);
@@ -382,7 +467,7 @@ async function writeCell(c: { kind: Kind; key: string }, v: unknown): Promise<vo
 }
 /** 되돌리기 전에 「그 뒤로 누가 또 고쳤나」 — 관심종목은 그룹만 본다(메모·편입가는 이 도구가 안 건드린다) */
 function moved(c: Cell, now: unknown): boolean {
-  if (c.kind === "journalDay") return false;
+  if (c.kind === "journalDay" || c.kind === "watchGroup") return false;
   if (c.kind === "watch") {
     const g = (x: unknown) => (x ? [...(x as WatchItem).groups].sort() : null);
     return !same(g(now), g(c.after));
@@ -438,7 +523,7 @@ async function commit(p: Plan, dry: boolean): Promise<unknown> {
 export async function riverState() {
   const s = await load();
   return {
-    areas: (Object.keys(AREAS) as Area[]).map((k) => ({ key: k, label: AREAS[k], on: s.switches[k] === true })),
+    areas: (Object.keys(AREAS) as Area[]).map((k) => ({ key: k, label: AREAS[k], hint: AREA_HINT[k] ?? null, on: s.switches[k] === true })),
     rows: s.rows.slice(0, 100).map((r) => ({ id: r.id, at: r.at, by: r.by, area: AREAS[r.area], what: r.what, undoneAt: r.undoneAt ?? null, cells: r.cells.filter((c) => c.kind !== "journalDay").map((c) => ({ label: c.label, before: c.show ? c.show[0] : c.before, after: c.show ? c.show[1] : c.after })) })),
     plans: s.plans,
   };
@@ -537,6 +622,55 @@ export const journalWrite = (dateIn: string, items: Record<string, unknown>, mod
     return r;
   });
 
+export async function riverDays(limit: number, date?: string) {
+  const d = (await load()).days;
+  return Object.keys(d).filter((k) => !date || k === date).sort().reverse().slice(0, limit).map((k) => ({ date: k, ...d[k] }));
+}
+export const riverJournalWrite = (dateIn: string, items: Record<string, unknown>, trades: RiverTrade[] | null, mode: "append" | "replace", dry: boolean) =>
+  oneByOne(async () => {
+    const date = dateOk(dateIn);
+    const names = Object.keys(items);
+    if (!names.length) throw new Error(`적을 항목이 없습니다. 쓸 수 있는 것: ${RIVER_FIELDS.join(", ")}`);
+    const before = copy((await load()).days[date] ?? null);
+    const fields = { ...(before?.fields ?? {}) };
+    for (const name of names) {
+      if (!(RIVER_FIELDS as readonly string[]).includes(name)) throw new Error(`「${name}」 은 없는 항목입니다. 쓸 수 있는 것: ${RIVER_FIELDS.join(", ")}`);
+      const v = items[name];
+      if (typeof v !== "string" || !v.trim()) throw new Error(`「${name}」 에 적을 글이 비어 있습니다`);
+      const next = mode === "append" && fields[name] ? `${fields[name]}\n${v.trim()}` : v.trim();
+      if (next.length > 4000) throw new Error(`「${name}」 이 4,000자를 넘습니다(${next.length}자)`);
+      fields[name] = next;
+    }
+    /* 매매를 못 읽었으면(null) 지난 박제를 지킨다 — 「매매 없음」으로 덮으면 거짓이 된다 */
+    const after: RiverDay = { at: new Date().toISOString(), fields, trades: trades ?? before?.trades ?? [] };
+    const show = (d: RiverDay | null) => (d ? names.map((k) => `${k}: ${d.fields[k] ?? "없음"}`).join("\n") : "없음");
+    return commit({ area: "riverJournal", what: `${date} 리버 일지 (${names.join(", ")})`, cells: [{ kind: "riverJournal", key: date, label: `${date} 리버 일지`, before, after, show: [show(before), show(after)] }], notes: trades ? undefined : ["그날 매매를 못 읽어 매매 목록은 새로 담지 않았습니다"] }, dry);
+  });
+
+/** 시황보드에 쪽지를 붙인다. 붙어 있는 것을 고치거나 떼지는 않는다. 한 줄 요약은 바꿔 쓴다 */
+export const boardWrite = (dateIn: string, notes: { side: string; cat: string; text: string }[], summary: string, dry: boolean) =>
+  oneByOne(async () => {
+    const date = dateOk(dateIn);
+    const b = await boardOf(date);
+    if (!notes.length && !summary) throw new Error("쪽지나 한줄요약 중 하나는 있어야 합니다");
+    if (notes.length > 20 || b.notes.length + notes.length > 200) throw new Error("쪽지는 한 번에 20개, 하루 200개까지입니다");
+    const cells: Cell[] = notes.map((x) => {
+      if (x.side !== "호재" && x.side !== "악재") throw new Error("구분은 호재 또는 악재입니다");
+      const cats = BOARD_CATS as readonly string[];
+      if (x.cat && !cats.includes(x.cat)) throw new Error(`분류는 ${cats.join(", ")} 중 하나입니다`);
+      const text = `${stamp()} ${x.text.trim()}`;
+      if (!x.text.trim() || text.length > 500) throw new Error("쪽지 내용은 1~480자입니다");
+      const id = newId("rv");
+      const after: BoardNote = { id, side: x.side === "호재" ? "pos" : "neg", text, color: "yellow", category: x.cat || "기타" };
+      return { kind: "boardNote", key: `${date}|${id}`, label: `${date} 시황보드 ${x.side}`, before: null, after, show: ["없음", text] };
+    });
+    if (summary) {
+      if (summary.length > 300) throw new Error("한줄요약은 300자까지입니다");
+      cells.push({ kind: "boardSummary", key: date, label: `${date} 시황 한줄요약`, before: b.summary, after: summary });
+    }
+    return commit({ area: "journal", what: `${date} 시황보드 ${notes.length ? `쪽지 ${notes.length}개` : ""}${notes.length && summary ? "·" : ""}${summary ? "한줄요약" : ""}`, cells }, dry);
+  });
+
 export const routineCheck = (dateIn: string, label: string, done: boolean, dry: boolean) =>
   oneByOne(async () => {
     const date = dateOk(dateIn);
@@ -552,7 +686,14 @@ export const routineCheck = (dateIn: string, label: string, done: boolean, dry: 
     return commit({ area: "routine", what: `${date} 「${hit[0].label}」 ${done ? "했음" : "안 했음"}`, cells: [{ kind: "routine", key, label: hit[0].label, before, after, show: [was ? "했음" : "안 했음", done ? "했음" : "안 했음"] }] }, dry);
   });
 
-const LOCKED = [SCOPE_GROUP, SUPER_GROUP, CROSS_GROUP];
+/** 신호등이 채우고 비우는 그룹 — 넣어도 다음 동기화가 덮는다. 현미경은 12/30 벤티지가 열었다 */
+const LOCKED = [SUPER_GROUP, CROSS_GROUP];
+/** 새로 만들 이름 — 줄바꿈·# 을 털고 길이를 본다 */
+function newName(v: string, max: number): string {
+  const s = v.replace(/^#/, "").replace(/\s+/g, " ").trim();
+  if (!s || s.length > max) throw new Error(`새 이름은 1~${max}자입니다`);
+  return s;
+}
 const names = (xs: Stock[]) => xs.map((x) => x.name).join(", ");
 function limits(action: string, stocks: Stock[]) {
   if (!stocks.length) throw new Error("종목을 적어 주세요");
@@ -560,17 +701,22 @@ function limits(action: string, stocks: Stock[]) {
   if (stocks.length > MAX_ADD) throw new Error(`한 번에 ${MAX_ADD}개까지입니다`);
 }
 
-export const watchlistEdit = (action: string, stocks: Stock[], group: string, from: string, priceOf: (code: string) => Promise<number>, dry: boolean) =>
+export const watchlistEdit = (action: string, stocks: Stock[], group: string, from: string, priceOf: (code: string) => Promise<number>, dry: boolean, create = false) =>
   oneByOne(async () => {
     limits(action, stocks);
     const groups = await listGroups();
+    const cells: Cell[] = [];
+    if (create && group && action !== "빼기" && !groups.includes(group)) {
+      group = newName(group, 20);
+      if (!groups.includes(group)) cells.push({ kind: "watchGroup", key: group, label: `새 그룹 「${group}」`, before: null, after: true, show: ["없음", "만듦"] });
+      groups.push(group);
+    }
     for (const g of [group, from])
       if (g) {
-        if (!groups.includes(g)) throw new Error(`「${g}」 그룹이 없습니다. 있는 그룹: ${groups.join(", ")}`);
-        if (LOCKED.includes(g)) throw new Error(`「${g}」 그룹은 자동으로 채워지거나 벤티지가 직접 고르는 자리라 손댈 수 없습니다`);
+        if (!groups.includes(g)) throw new Error(`「${g}」 그룹이 없습니다. 새로 만들려면 새로만들기=true. 있는 그룹: ${groups.join(", ")}`);
+        if (LOCKED.includes(g)) throw new Error(`「${g}」 그룹은 신호등이 자동으로 채우는 자리라 손댈 수 없습니다`);
       }
     const items = (await listWatchlist()).filter((w) => !w.divider);
-    const cells: Cell[] = [];
     const put = (s: Stock, before: WatchItem | null, after: WatchItem | null) => cells.push({ kind: "watch", key: s.code, label: `${s.name}(${s.code})`, before: copy(before), after, show: [before?.groups ?? "관심종목에 없음", after?.groups ?? "관심종목에서 뺌"] });
     const reorder = (w: WatchItem, gs: string[]): WatchItem => ({ ...w, groups: gs, ...(w.order ? { order: Object.fromEntries(Object.entries(w.order).filter(([g]) => gs.includes(g))) } : {}) });
     for (const s of stocks) {
@@ -598,15 +744,15 @@ export const watchlistEdit = (action: string, stocks: Stock[], group: string, fr
       } else throw new Error("동작은 추가, 빼기, 그룹이동 중 하나입니다");
     }
     if (action === "빼기" || action === "그룹이동") {
-      const next = items.map((w) => { const c = cells.find((x) => x.key === w.code); return c ? (c.after as WatchItem | null) : w; }).filter((w): w is WatchItem => w !== null);
+      const next = items.map((w) => { const c = cells.find((x) => x.kind === "watch" && x.key === w.code); return c ? (c.after as WatchItem | null) : w; }).filter((w): w is WatchItem => w !== null);
       for (const g of new Set(items.flatMap((w) => w.groups)))
         if (!next.some((w) => w.groups.includes(g))) throw new Error(`그러면 「${g}」 그룹이 통째로 비게 됩니다. 비우는 것은 앱에서만 할 수 있습니다`);
     }
     return commit({ area: "watchlist", what: `${names(stocks)} ${action}${group ? ` (${group})` : ""}`, cells }, dry);
   });
 
-/** 전광판 레이블·내 태그 — 있는 묶음에 종목을 넣고 뺀다. 묶음을 만들거나 지우지는 않는다 */
-export const bucketEdit = (area: "signboard" | "themes", action: string, bucket: string, stocks: Stock[], dry: boolean) =>
+/** 전광판 레이블·내 태그 — 종목을 넣고 뺀다. `create` 면 없는 이름을 새로 만든다. 지우는 것은 앱에서만 */
+export const bucketEdit = (area: "signboard" | "themes", action: string, bucket: string, stocks: Stock[], dry: boolean, create = false) =>
   oneByOne(async () => {
     limits(action, stocks);
     if (action !== "추가" && action !== "빼기") throw new Error("동작은 추가 또는 빼기입니다");
@@ -615,8 +761,24 @@ export const bucketEdit = (area: "signboard" | "themes", action: string, bucket:
     const q = bucket.replace(/^#/, "").replace(/\s/g, "").toLowerCase();
     const plain = (x: { name: string }) => x.name.replace(/\s/g, "").toLowerCase();
     const full = all.filter((x) => plain(x) === q);
-    const hit = full.length ? full : q ? all.filter((x) => plain(x).includes(q)) : [];
-    if (hit.length !== 1) throw new Error(`「${bucket}」 ${hit.length ? "에 걸리는 것이 여럿입니다" : "은 없습니다"}. ${hit.length ? "걸린 것" : "있는 것"}: ${(hit.length ? hit : all).map((x) => x.name).join(", ")}`);
+    const near = q ? all.filter((x) => plain(x).includes(q)) : [];
+    if (create && !full.length) {
+      if (action !== "추가") throw new Error("새로 만들 때 동작은 추가입니다");
+      const name = newName(bucket, area === "signboard" ? 80 : 30);
+      const codes = stocks.map((s) => s.code);
+      const board = area === "signboard";
+      return commit(
+        {
+          area,
+          what: `새 ${board ? "레이블" : "태그"} 「${name}」 (${names(stocks)})`,
+          cells: [{ kind: board ? "newLabel" : "newTheme", key: board ? newId("").slice(-12) : newId("ct"), label: `새 ${board ? "레이블" : "태그"} 「${name}」`, before: null, after: board ? { label: name, codes } : { name, codes }, show: ["없음", `${codes.length}종목 — ${names(stocks)}`] }],
+          notes: near.length ? [`비슷한 이름이 이미 있습니다: ${near.map((x) => x.name).join(", ")}`] : undefined,
+        },
+        dry,
+      );
+    }
+    const hit = full.length ? full : near;
+    if (hit.length !== 1) throw new Error(`「${bucket}」 ${hit.length ? "에 걸리는 것이 여럿입니다" : "은 없습니다. 새로 만들려면 새로만들기=true"}. ${hit.length ? "걸린 것" : "있는 것"}: ${(hit.length ? hit : all).map((x) => x.name).join(", ")}`);
     const t = hit[0];
     const set = new Set(stocks.map((s) => s.code));
     if (action === "빼기") {
