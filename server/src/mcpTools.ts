@@ -1270,7 +1270,7 @@ export const WRITE_TOOLS: Tool[] = [
   {
     name: "journal_write",
     title: "매매일지 쓰기",
-    description: `그날 매매일지에 적는다. 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
+    description: `그날 매매일지에 적는다. 글에는 「[리버 시각]」 이 붙는다. 앱은 줄바꿈, 「- 」 목록, **굵게**, ==형광== 을 살려 보여 주고 첫 줄을 결론으로 크게 보여 준다 — 첫 줄에 결론을 짧게 쓰고 줄을 바꾼다. HTML 과 다른 마크다운은 안 된다. ${WRITES}`,
     props: {
       date: P_DATE,
       items: P_ITEMS(JOURNAL_KEYS),
@@ -1285,7 +1285,7 @@ export const WRITE_TOOLS: Tool[] = [
   {
     name: "river_journal_write",
     title: "리버 일지 쓰기",
-    description: `리버가 자기 이름으로 쓰는 매매일지. 벤티지의 일지와 다른 자리이고 앱에서 나란히 비교된다. 쓰기 전에 market_now·sector_flow·hot_topics 로 시장을, my_trades 로 그날 매매를, river_journal·my_trades(days) 로 되풀이되는 패턴을 확인하고 적는다. 매매가 없던 날도 시장상황은 적는다. 근거 없는 추측은 적지 않는다. 그날 매매 목록은 서버가 붙인다. ${WRITES}`,
+    description: `리버가 자기 이름으로 쓰는 매매일지. 벤티지의 일지와 다른 자리이고 앱에서 나란히 비교된다. 쓰기 전에 market_now·sector_flow·hot_topics 로 시장을, my_trades 로 그날 매매를, river_journal·my_trades(days) 로 되풀이되는 패턴을 확인하고 적는다. 매매가 없던 날도 시장상황은 적는다. 근거 없는 추측은 적지 않는다. 그날 매매 목록은 서버가 붙인다. 앱은 줄바꿈, 「- 」 목록, **굵게**, ==형광== 을 살려 보여 주고 첫 줄을 결론으로 크게 보여 준다 — 첫 줄에 결론을 짧게 쓰고 줄을 바꾼다. HTML 과 다른 마크다운은 안 된다. ${WRITES}`,
     props: {
       date: P_DATE,
       items: P_ITEMS(RIVER_KEYS),

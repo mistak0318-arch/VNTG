@@ -26082,3 +26082,19 @@ tr.gv-strong td:first-child { color: var(--text); }
 @media (min-width: 900px) {
   .river-pair.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
 }
+/* 일지 글 (2026-12-30) — 벤티지·리버 일지가 같이 쓴다. 색은 어두운·밝은 화면 둘 다 */
+.jt { line-height: 1.6; overflow-wrap: anywhere; }
+.jt-body > div { white-space: pre-wrap; }
+.jt-body > .jt-gap { height: .6em; }
+.jt-body > .jt-li { position: relative; padding-left: 1em; }
+.jt-li::before { content: "•"; position: absolute; left: .1em; opacity: .6; }
+.jt-lead { font-size: 1.08em; font-weight: 700; }
+.jt small { opacity: .6; }
+.jt mark { padding: 0 .15em; border-radius: 3px; color: inherit; background: color-mix(in srgb, #ffd43b 32%, transparent); }
+.jt-body.cut { max-height: 11.2em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.jt-more { min-height: 36px; padding: 0 .2em; border: 0; background: none; color: var(--blue); font: inherit; cursor: pointer; }
+.river-jn .river-pair { margin-top: 18px; }
+.river-pair h5.jt-good, .river-pair h5.jt-fix, .river-pair h5.jt-pattern { opacity: 1; }
+.jt-good { color: var(--green); }
+.jt-fix { color: var(--warn); }
+.jt-pattern { color: color-mix(in srgb, #a970ff 75%, var(--text)); }

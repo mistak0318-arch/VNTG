@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { JournalData, JournalEntry, JournalTrade, SellFill } from "../api";
+import { JournalText, plainText } from "./JournalText";
+import { RiverJournal } from "./RiverJournal";
 import { hasShot, INDEX_SHOTS, ShotImg, ShotRow, ShotViewer, type ShotRef } from "./JournalShots";
 
 /**
@@ -109,6 +111,8 @@ export function JournalReview({
 
         <ShotRow shots={indexShots(date, e?.updatedAt)} after={after} />
         {market}
+        {/* 여기선 내 글이 바로 아래에 다 있으니 리버 것만 */}
+        <RiverJournal date={date} form={{}} />
 
         {!e && <div className="page-note">이 날은 적은 것이 없습니다.</div>}
         {e && (
@@ -156,7 +160,7 @@ export function JournalReview({
               {(e.mistakes.length > 0 || e.brokenRule) && (
                 <Block title="실수">
                   <Chips items={label(data.mistakeTags, e.mistakes)} bad />
-                  {e.brokenRule && <p>{e.brokenRule}</p>}
+                  {e.brokenRule && <JournalText key={date} text={e.brokenRule} />}
                 </Block>
               )}
               <Text title="배운 것" text={e.lesson} strong />
@@ -245,7 +249,7 @@ function AlbumCard({ e, on, onDate }: { e: JournalEntry; on: boolean; onDate: (d
       {/* 쉰 날은 코스피를 건다 — 어떤 장에서 쉬었는지가 그날의 그림이다 */}
       <ShotImg shot={shots[0] ?? indexShots(e.date, e.updatedAt)[0]} onOpen={go} />
       {shots.length > 1 && <span className="pt-n">{shots.map((s) => s.name).join(" · ")}</span>}
-      {line && <p className="jn-al-t">{line}</p>}
+      {line && <p className="jn-al-t">{plainText(line)}</p>}
     </div>
   );
 }
@@ -319,7 +323,7 @@ function Text({ title, text, strong }: { title: string; text?: string; strong?: 
   if (!text?.trim()) return null;
   return (
     <Block title={title} strong={strong}>
-      <p>{text}</p>
+      <JournalText key={text} text={text} />
     </Block>
   );
 }

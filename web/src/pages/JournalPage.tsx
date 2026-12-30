@@ -1,4 +1,5 @@
 import { JournalMarketBoard } from "../components/JournalMarketBoard";
+import { plainText } from "../components/JournalText";
 import { RiverJournal } from "../components/RiverJournal";
 import { RiverPlans } from "../components/RiverWritePanel";
 import { useCallback, useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
@@ -2640,7 +2641,7 @@ export function JournalPage({
             {s.lessons.map((l) => (
               <div className="jn-lesson" key={l.date}>
                 <span className="jn-lesson-date">{l.date.slice(5)}</span>
-                <span>{l.lesson}</span>
+                <span>{plainText(l.lesson)}</span>
               </div>
             ))}
           </div>

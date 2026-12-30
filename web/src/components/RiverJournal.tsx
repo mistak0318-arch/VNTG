@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type JournalEntry, type RiverDay } from "../api";
+import { JournalText } from "./JournalText";
 
 /**
  * **리버 일지** (2026-12-30) — 리버가 따로 쓴 그날 일지를 내 일지와 짝지어 보여 준다.
@@ -13,6 +14,8 @@ const PAIRS: { river: string; mine?: keyof JournalEntry & string; name?: string 
   { river: "고칠점", mine: "lesson", name: "배운 점" },
   { river: "내일", mine: "tomorrow", name: "내일" },
 ];
+
+const TONE: Record<string, string> = { 잘한점: "jt-good", 고칠점: "jt-fix", 패턴: "jt-pattern" };
 
 export function RiverJournal({ date, form }: { date: string; form: Partial<JournalEntry> }) {
   const [day, setDay] = useState<RiverDay | null>(null);
@@ -46,13 +49,13 @@ export function RiverJournal({ date, form }: { date: string; form: Partial<Journ
         return (
           <div className={`river-pair${mine ? " two" : ""}`} key={p.river}>
             <div>
-              <h5>리버 · {p.river}</h5>
-              <p>{day.fields[p.river]}</p>
+              <h5 className={TONE[p.river]}>리버 · {p.river}</h5>
+              <JournalText key={date} text={day.fields[p.river] ?? ""} />
             </div>
             {mine && (
               <div className="me">
                 <h5>나 · {p.name}</h5>
-                <p>{mine}</p>
+                <JournalText key={date} text={mine} />
               </div>
             )}
           </div>
