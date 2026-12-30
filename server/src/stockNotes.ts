@@ -77,6 +77,30 @@ export async function listAllNotes(
  * 메모 추가. 작성 시점 가격을 키움에서 조회해 함께 저장한다.
  * 시세 조회가 실패해도 메모는 저장한다 (메모가 더 중요하다).
  */
+export async function priceNow(client: KiwoomClient, code: string): Promise<{ price: number; changeRate: number }> {
+  try {
+    const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10001", { stk_cd: code });
+    return { price: Math.abs(toNum(data.cur_prc)), changeRate: toNum(data.flu_rt) };
+  } catch {
+    // 장 마감 후나 조회 실패 시에도 메모 자체는 남긴다
+    return { price: 0, changeRate: 0 };
+  }
+}
+
+/** 메모 한 줄을 통째로 넣거나(null 이면) 뺀다 — 리버 쓰기와 되돌리기용 (2026-12-30) */
+export async function putNote(code: string, id: string, note: StockNote | null, name = ""): Promise<void> {
+  const data = await load();
+  const entry = data[code] ?? { name, notes: [] };
+  entry.name = entry.name || name;
+  const i = entry.notes.findIndex((n) => n.id === id);
+  if (!note) entry.notes = entry.notes.filter((n) => n.id !== id);
+  else if (i >= 0) entry.notes = entry.notes.map((n) => (n.id === id ? note : n));
+  else entry.notes = [note, ...entry.notes].sort((a, b) => b.at.localeCompare(a.at));
+  if (entry.notes.length === 0) delete data[code];
+  else data[code] = entry;
+  await persist(data);
+}
+
 export async function addNote(
   client: KiwoomClient,
   code: string,
@@ -85,17 +109,7 @@ export async function addNote(
 ): Promise<{ name: string; notes: StockNote[] }> {
   if (!text.trim()) throw new Error("메모 내용을 입력하세요.");
 
-  let price = 0;
-  let changeRate = 0;
-  try {
-    const { data } = await client.request<Record<string, unknown>>("/api/dostk/stkinfo", "ka10001", {
-      stk_cd: code,
-    });
-    price = Math.abs(toNum(data.cur_prc));
-    changeRate = toNum(data.flu_rt);
-  } catch {
-    // 장 마감 후나 조회 실패 시에도 메모 자체는 남긴다
-  }
+  const { price, changeRate } = await priceNow(client, code);
 
   const data = await load();
   const entry = data[code] ?? { name, notes: [] };

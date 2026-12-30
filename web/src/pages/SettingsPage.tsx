@@ -31,6 +31,7 @@ import { MiniConfigPanel } from "../components/MiniConfigPanel";
 import { CondAutoConfigPanel } from "../components/CondAutoConfigPanel";
 import { LoginSettingsPanel } from "../components/LoginSettingsPanel";
 import { McpConnectPanel } from "../components/McpConnectPanel";
+import { RiverWritePanel } from "../components/RiverWritePanel";
 import { BuzzConfigPanel } from "../components/BuzzConfigPanel";
 import { NaverSyncPanel } from "../components/NaverSyncPanel";
 import { DataRetentionPanel } from "../components/DataRetentionPanel";
@@ -353,9 +354,20 @@ export function SettingsPage() {
         id="mcpConnect"
         scope="global"
         title="클로드 연결"
-        hint="클로드 앱이 이 앱의 시세·수급·뉴스를 읽게 하는 전용 통로입니다. 읽기만 되고, 열쇠를 만들어야 열립니다."
+        hint="클로드 앱이 이 앱의 시세·수급·뉴스를 읽게 하는 전용 통로입니다. 열쇠를 만들어야 열리고, 쓰기는 아래 「리버 쓰기 허용」에서 켠 것만 됩니다."
       >
         <McpConnectPanel />
+      </CollapsibleCard>
+      )}
+
+      {tab === "security" && (
+      <CollapsibleCard
+        id="riverWrite"
+        scope="global"
+        title="리버 쓰기 허용"
+        hint="리버(클로드)가 일지·관심종목·메모·설정을 고칠 수 있게 갈래별로 켭니다. 기본은 전부 꺼짐이고, 고친 것은 여기서 되돌립니다. 주문은 못 합니다."
+      >
+        <RiverWritePanel />
       </CollapsibleCard>
       )}
 

@@ -1,4 +1,5 @@
 import { JournalMarketBoard } from "../components/JournalMarketBoard";
+import { RiverPlans } from "../components/RiverWritePanel";
 import { useCallback, useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import {
   api,
@@ -856,6 +857,16 @@ export function JournalPage({
   const savedSnap = useRef("{}");
   const snap = (f: Partial<JournalEntry>) =>
     JSON.stringify({ ...f, context: undefined, updatedAt: undefined });
+  /**
+   * **바뀐 칸만 보낸다** (2026-12-30). 폼을 통째로 보내면 화면을 열어 둔 사이 리버(클로드)나 다른 기기가
+   * 적은 칸이 옛 값으로 덮인다. 안 보낸 칸은 서버가 저장된 값을 지킨다.
+   */
+  const changedOnly = (f: Partial<JournalEntry>): Partial<JournalEntry> => {
+    const base = JSON.parse(savedSnap.current) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(f).filter(([k, v]) => k !== "context" && k !== "updatedAt" && JSON.stringify(v) !== JSON.stringify(base[k])),
+    ) as Partial<JournalEntry>;
+  };
   /** 빈 폼을 자동 저장하면 「본 날」이 「기록한 날」이 된다 — 내용이 있어야 저장한다 */
   const meaningful = (f: Partial<JournalEntry>) =>
     Boolean(
@@ -884,7 +895,7 @@ export function JournalPage({
       const l = live.current;
       if (l.dirty && meaningful(l.form)) {
         // 떠나는 길이라 결과를 기다릴 수 없다 — 실패하면 다음에 열 때 없는 것으로 보인다
-        void api.journalSave({ ...l.form, date: l.date }).catch(() => {});
+        void api.journalSave({ ...changedOnly(l.form), date: l.date }).catch(() => {});
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -960,7 +971,7 @@ export function JournalPage({
     setSaving(true);
     setNote(null);
     try {
-      const d = await api.journalSave({ ...form, date });
+      const d = await api.journalSave({ ...changedOnly(form), date });
       setData((prev) => (prev ? { ...prev, entries: d.entries, stats: d.stats } : prev));
       savedSnap.current = snap(form);
       setNote("저장했습니다.");
@@ -1131,6 +1142,7 @@ export function JournalPage({
       <RefreshBar onRefresh={load} loading={loading} />
       {error && <div className="error-banner">{error}</div>}
 
+      <RiverPlans />
       <div className="jn-modes" role="tablist">
         {VIEWS.map(([k, t]) => (
           <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => void openView(k)}>

@@ -323,6 +323,22 @@ export async function removeWatchItem(code: string): Promise<WatchItem[]> {
 }
 
 /**
+ * 한 종목을 **통째로** 넣거나(null 이면) 뺀다 — 리버 쓰기와 되돌리기용 (2026-12-30).
+ * 이미 있으면 그룹과 그룹 안 순서만 바꾼다. 그새 벤티지가 고친 메모·편입가·상태를 옛 값으로 덮지 않게.
+ */
+export async function putWatchItem(code: string, item: WatchItem | null): Promise<void> {
+  const items = await load();
+  const had = items.some((w) => w.code === code);
+  await persist(
+    !item
+      ? items.filter((w) => w.code !== code)
+      : had
+        ? items.map((w) => (w.code === code ? { ...w, groups: item.groups, order: item.order } : w))
+        : [...items, item],
+  );
+}
+
+/**
  * **지금부터 다시 잰다** (2026-12-02 — 벤티지: "편입일이랑 수익률 리셋할 수 있는 기능 좀
  * 넣어줄래? 지금부터 재보고 싶을때가 있어서").
  *

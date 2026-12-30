@@ -295,6 +295,18 @@ export async function setCheck(
   return next;
 }
 
+/** 체크 한 칸을 **통째로** 넣는다(null 이면 지운다) — 리버 쓰기와 되돌리기용. 시각까지 그대로 살린다 */
+export async function putCheck(date: string, itemId: string, v: RoutineCheck | null): Promise<void> {
+  const key = dayKey(date);
+  const log = await loadLog();
+  const day = { ...(log[key] ?? {}) };
+  if (v) day[itemId] = v;
+  else delete day[itemId];
+  if (Object.keys(day).length === 0) delete log[key];
+  else log[key] = day;
+  await persistLog(log);
+}
+
 /* ---------------- 달 보기 ---------------- */
 
 export interface RoutineDaySummary {

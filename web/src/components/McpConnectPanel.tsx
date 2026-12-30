@@ -64,7 +64,7 @@ export function McpConnectPanel() {
         <div>
           <b>{st.exists ? "열려 있음" : "닫혀 있음"}</b>
           <span className="login-set-hint">
-            클로드가 이 앱을 <b>읽기만</b> 합니다. 보유종목은 이름·수익률·비중까지만 보고, 금액·수량·주문은 못 봅니다.
+            클로드가 이 앱을 읽습니다. 고치는 것은 아래 <b>「리버 쓰기 허용」</b>에서 켠 갈래만 됩니다. 보유종목은 이름·수익률·비중까지만 보고, 금액·수량·주문은 못 봅니다.
             {st.exists && ` 만든 때 ${when(st.createdAt)} · 마지막 사용 ${when(st.lastUsedAt)}`}
           </span>
         </div>
@@ -98,6 +98,7 @@ export function McpConnectPanel() {
         <button onClick={() => void copy(url)}>주소 복사</button> · 인증은 <b>API key</b>, 보내는 방식은 <b>Authorization: Bearer</b>, 값은 위에서 만든 열쇠.
       </p>
       <p className="login-set-note">읽을 수 있는 것: {st.tools.join(" · ")}</p>
+      {st.writeTools && <p className="login-set-note">켜면 고칠 수 있는 것: {st.writeTools.join(" · ")}</p>}
     </div>
   );
 }

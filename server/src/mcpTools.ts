@@ -1,6 +1,7 @@
 import { INTERNAL_HEADER, internalPass } from "./auth.js";
 import { isTradingDay } from "./tradingDay.js";
 import { listBreadth } from "./breadthStore.js";
+import * as river from "./riverWrite.js";
 import { ownSeries, ownTrend, smaAt, volumeProfile, type Bar, type Own } from "./chartCalc.js";
 
 /**
@@ -9,7 +10,7 @@ import { ownSeries, ownTrend, smaAt, volumeProfile, type Bar, type Own } from ".
  * 새로 계산하는 것은 없다 — 화면이 쓰는 길(`/api/...`)을 서버 안에서 그대로 불러 **작게 추려** 준다.
  * 그래서 화면과 숫자가 어긋날 수 없고, 과부하 관문·캐시도 똑같이 거친다.
  *
- * ⚠️ **읽기만.** 보유종목은 이름·수익률·비중까지만, 설정은 보기만(2026-12-28 벤티지가 정한 선). 주문·금액·수량·예수금·열쇠·방 번호는 넣지 않는다. 앱의 GET 중에도 부수효과가 있는
+ * ⚠️ 쓰기 도구는 맨 아래 `WRITE_TOOLS` 뿐이고 전부 `riverWrite.ts` 를 거친다(2026-12-30). 여기 `TOOLS` 는 **읽기만.** 보유종목은 이름·수익률·비중까지만, 설정은 보기만(2026-12-28 벤티지가 정한 선). 주문·금액·수량·예수금·열쇠·방 번호는 넣지 않는다. 앱의 GET 중에도 부수효과가 있는
  * 것(텔레그램 발송·동기화)이 있으니, 새 도구를 더할 때는 그 길이 정말 읽기만 하는지 보고 넣는다.
  * ⚠️ 금액 단위는 **값 이름에** 적는다([[ai-money-units-per-value]] — 제목에만 적으면 AI 가 환산하다 틀린다).
  */
@@ -825,17 +826,13 @@ export const TOOLS: Tool[] = [
   {
     name: "app_settings",
     title: "VNTG 설정값",
-    description: "벤티지가 VNTG 에 정해 둔 기준과 설정 — J레이더 조건, 신호등 채점, 항해일지(가상매매) 규칙, 주도주 기준, 저장한 조건검색, 알림, 리포트 발행 시각, AI 모델. 읽기만 되고 바꿀 수는 없다. 열쇠·비밀번호·주문 설정은 없다.",
+    description: "벤티지가 VNTG 에 정해 둔 기준과 설정 — J레이더 조건, 신호등 채점, 항해일지(가상매매) 규칙, 주도주 기준, 저장한 조건검색, 알림, 리포트 발행 시각, AI 모델. 바꾸는 것은 settings_update 로 일부만 된다. 열쇠·비밀번호·주문 설정은 없다.",
     props: { section: { type: "string", enum: ["J레이더", "신호등", "항해일지", "주도주", "조건검색", "알림", "리포트발행", "AI모델"], description: "한 갈래만 볼 때 (없으면 전부)" } },
     run: async (a) => {
       const parts: Record<string, () => Promise<unknown>> = {
         J레이더: async () => {
           const c = (await get("/jradar/config")).cfg ?? {};
-          const KO: Record<string, string> = {
-            capMin: "시총_최소_억원", capMax: "시총_최대_억원", tvMin: "거래대금_최소_억원", themeOn: "대세테마_조건_켬", themeDays: "테마_기간_일", themeExcess: "테마_시장대비_초과_퍼센트포인트", themeBreadth: "테마_상승폭_퍼센트", themeTop: "테마_상위_몇개", themeMinMembers: "테마_최소종목수",
-            flowDays: "수급_기간_일", needFgn: "외국인_순매수_필요", needFgn5: "외국인_5일_순매수_필요", needSmart: "주포_필요", needPen: "연기금_필요", needSamo: "사모_필요", needTrust: "투신_필요", aboveMa20: "20일선_위", ma20Up: "20일선_상승", maAlign: "정배열_필요", maxGap20: "20일선_이격_최대_퍼센트",
-            strengthMin: "체결강도_최소", tapeBuy: "체결무늬_매수우위", minMajor: "외국인·연기금·사모·투신_중_순매수_주체수_최소", fgnBpMin: "외국인_순매수_시총대비_최소_bp", nearHighPct: "60일고점_이내_퍼센트", volRatioMin: "거래량비율_최소_배", stockExcess: "종목_시장대비_초과_최소", maxVol20: "20일변동성_최대", stopPct: "손절_퍼센트", targetPct: "목표_퍼센트", trailPct: "고점되돌림_퍼센트", exitMa20: "20일선_이탈_매도", exitFlow: "수급_이탈_매도", maxHold: "최대보유_일",
-          };
+          const KO = Object.fromEntries(Object.entries(river.JR).map(([k, [name]]) => [k, name]));
           return Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null).map(([k, v]) => [KO[k] ?? k, v]));
         },
         신호등: async () => {
@@ -1138,3 +1135,127 @@ export const TOOLS: Tool[] = [
 function tgOf(m: Any) {
   return { 시각: kst(m.at), 채널: m.channelName ?? m.channel, 글: cut(m.text, 900), 링크: m.link ?? undefined };
 }
+
+/* ───────── 쓰기 도구 (2026-12-30) — 저장·이력·스위치는 전부 riverWrite.ts ───────── */
+
+const P_DRY = { type: "boolean", description: "true 면 저장하지 않고 바뀔 내용만 돌려준다" };
+const P_MODE = (rep: string) => ({ type: "string", enum: ["append", "replace"], description: `append = 덧붙임(기본), replace = ${rep}` });
+const P_DATE = { type: "string", description: "YYYY-MM-DD — 오늘까지, 60일 이내" };
+const P_STOCKS = (d: string) => ({ type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, description: `종목 이름 또는 6자리 코드. ${d}` });
+const WRITES = "벤티지가 부탁했을 때만 쓴다. 앱에서 이 갈래의 「리버 쓰기 허용」을 켜야 저장되고, 바뀌기 전/후 값이 돌아온다.";
+/** 켜짐이 아닌 것을 켜짐으로 읽지 않게 — 글자 "true" 도 받지 않고 알려 준다 */
+const flag = (a: Args, k: string, def?: boolean): boolean => {
+  if (a[k] === undefined && def !== undefined) return def;
+  if (typeof a[k] !== "boolean") throw new Error(`「${k}」 는 true 또는 false 입니다`);
+  return a[k] as boolean;
+};
+const modeOf = (a: Args): "append" | "replace" => {
+  const m = a.mode ?? "append";
+  if (m !== "append" && m !== "replace") throw new Error("mode 는 append 또는 replace 입니다");
+  return m;
+};
+/** 종목 이름을 전부 코드로 — 하나라도 모호하면 아무것도 안 바꾼다 */
+async function stocksOf(v: unknown): Promise<river.Stock[]> {
+  const qs = (Array.isArray(v) ? v : [v]).map(str).filter(Boolean);
+  if (qs.length > 20) throw new Error("한 번에 20개까지입니다");
+  const out: river.Stock[] = [];
+  for (const q of qs) {
+    const s = await findStock(q);
+    if (!out.some((x) => x.code === s.code)) out.push(s);
+  }
+  return out;
+}
+const priceOf = async (code: string) => {
+  const r = arr((await soft(`/rank/watch?codes=${code}`)).rows)[0];
+  return Math.abs(n(r?.cur_prc) ?? 0);
+};
+
+export const WRITE_TOOLS: Tool[] = [
+  {
+    name: "journal_write",
+    title: "매매일지 쓰기",
+    description: `그날 매매일지에 적는다. 항목 이름은 journal 이 보여 주는 것과 같다. 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
+    props: {
+      date: P_DATE,
+      항목들: {
+        type: "object",
+        additionalProperties: false,
+        description: "적을 항목만",
+        properties: {
+          태도: { type: "string", enum: ["매매", "관망"] }, 한일: { type: "string" }, 까닭: { type: "string" }, 배운점: { type: "string" }, 내일: { type: "string" }, 어긴원칙: { type: "string" },
+          실수: { type: "array", items: { type: "string" } }, 관망이유: { type: "array", items: { type: "string" } }, 기분: { type: "string" }, 원칙지킴: { type: "boolean" },
+        },
+      },
+      mode: P_MODE("그 항목을 새 글로 바꿈"),
+      dry_run: P_DRY,
+    },
+    required: ["date", "항목들"],
+    run: async (a) => {
+      const it = a.항목들;
+      if (!it || typeof it !== "object" || Array.isArray(it)) throw new Error("항목들을 { 배운점: \"…\" } 꼴로 적어 주세요");
+      return river.journalWrite(str(a.date), it as Record<string, unknown>, modeOf(a), flag(a, "dry_run", false));
+    },
+  },
+  {
+    name: "routine_check",
+    title: "하루 루틴 체크",
+    description: `하루 루틴의 할 일 하나를 했음/안 했음으로 표시한다. ${WRITES}`,
+    props: { date: P_DATE, 루틴: { type: "string", description: "할 일 이름 (daily_routine 의 「할일」)" }, 완료여부: { type: "boolean" }, dry_run: P_DRY },
+    required: ["date", "루틴", "완료여부"],
+    run: async (a) => river.routineCheck(str(a.date), str(a.루틴), flag(a, "완료여부"), flag(a, "dry_run", false)),
+  },
+  {
+    name: "watchlist_edit",
+    title: "관심종목 고치기",
+    description: `관심종목에 담거나 빼거나 그룹을 옮긴다. 빼기는 한 번에 5개까지이고 그룹을 통째로 비울 수는 없다. 현미경·슈퍼신호등 그룹은 손댈 수 없다. ${WRITES}`,
+    props: {
+      동작: { type: "string", enum: ["추가", "빼기", "그룹이동"] },
+      종목: P_STOCKS("빼기는 5개까지"),
+      그룹: { type: "string", description: "추가: 담을 그룹(없으면 기본) · 빼기: 이 그룹에서만 뺌(없으면 관심종목에서 아예 뺌) · 그룹이동: 옮겨 갈 그룹" },
+      이전그룹: { type: "string", description: "그룹이동에서 종목이 여러 그룹에 있을 때, 어디서 옮길지" },
+      dry_run: P_DRY,
+    },
+    required: ["동작", "종목"],
+    run: async (a) => river.watchlistEdit(str(a.동작), await stocksOf(a.종목), str(a.그룹), str(a.이전그룹), priceOf, flag(a, "dry_run", false)),
+  },
+  {
+    name: "signboard_edit",
+    title: "섹터 전광판 고치기",
+    description: `섹터 전광판의 있는 레이블에 종목을 넣거나 뺀다. 빼기는 한 번에 5개까지. 레이블을 만들거나 지우지는 못한다. ${WRITES}`,
+    props: { 동작: { type: "string", enum: ["추가", "빼기"] }, 테마: { type: "string", description: "레이블 이름" }, 종목: P_STOCKS("빼기는 5개까지"), dry_run: P_DRY },
+    required: ["동작", "테마", "종목"],
+    run: async (a) => river.bucketEdit("signboard", str(a.동작), str(a.테마), await stocksOf(a.종목), flag(a, "dry_run", false)),
+  },
+  {
+    name: "my_themes_edit",
+    title: "내 태그 고치기",
+    description: `벤티지가 만든 태그에 종목을 넣거나 뺀다. 빼기는 한 번에 5개까지. 태그를 만들거나 지우지는 못한다. ${WRITES}`,
+    props: { 동작: { type: "string", enum: ["추가", "빼기"] }, 태그: { type: "string", description: "태그 이름" }, 종목: P_STOCKS("빼기는 5개까지"), dry_run: P_DRY },
+    required: ["동작", "태그", "종목"],
+    run: async (a) => river.bucketEdit("themes", str(a.동작), str(a.태그), await stocksOf(a.종목), flag(a, "dry_run", false)),
+  },
+  {
+    name: "memo_write",
+    title: "종목 메모 쓰기",
+    description: `종목 메모를 적는다. 그때 가격이 같이 남고 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
+    props: { 종목: P_STOCK, 내용: { type: "string", description: "3,000자까지" }, mode: P_MODE("그 종목의 가장 최근 메모 하나를 바꿈"), dry_run: P_DRY },
+    required: ["종목", "내용"],
+    run: async (a) => river.memoWrite(await findStock(str(a.종목)), str(a.내용), modeOf(a), flag(a, "dry_run", false)),
+  },
+  {
+    name: "settings_update",
+    title: "설정값 바꾸기",
+    description: `J레이더·신호등·주도주·알림·리포트 발행 시각의 값 하나를 바꾼다. 항목 이름은 app_settings 와 같고, 묶음 안의 것은 점으로 잇는다(예: 관심종목시그널.급변.문턱, 공시알림.켬, 조간.시각). 허용 범위를 벗어나면 거절한다. 모르는 항목을 적으면 바꿀 수 있는 것과 범위를 알려 준다. ${WRITES}`,
+    props: { 갈래: { type: "string", enum: [...river.SETTING_GROUPS] }, 항목: { type: "string" }, 값: { description: "숫자, true/false, \"HH:MM\", 낱말 목록, 또는 null(그 조건을 안 봄)" }, dry_run: P_DRY },
+    required: ["갈래", "항목", "값"],
+    run: async (a) => river.settingsUpdate(str(a.갈래), str(a.항목), a.값, flag(a, "dry_run", false)),
+  },
+  {
+    name: "trade_plan_write",
+    title: "매매 계획 적기",
+    description: `매매 계획표에 한 줄 적는다. 적기만 한다 — 주문은 나가지 않고 주문창과도 이어지지 않는다. ${WRITES}`,
+    props: { 종목: P_STOCK, 방향: { type: "string", enum: ["매수", "매도"] }, 수량: { type: "integer", minimum: 1 }, 가격: { type: "number", description: "원" }, 손절선: { type: "number", description: "원" }, 이유: { type: "string" }, dry_run: P_DRY },
+    required: ["종목", "방향", "수량", "가격", "손절선", "이유"],
+    run: async (a) => river.tradePlanWrite(await findStock(str(a.종목)), { side: str(a.방향), qty: Number(a.수량), price: Number(a.가격), stop: Number(a.손절선), reason: str(a.이유) }, flag(a, "dry_run", false)),
+  },
+];

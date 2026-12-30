@@ -43,7 +43,7 @@ const serverRoot = path.resolve(here, ".."); // dist/ 또는 src/ 의 상위 = s
 dotenv.config({ path: path.join(serverRoot, ".env") });
 import { createKiwoomClientFromEnv, KiwoomApiError } from "./kiwoomClient.js";
 import { authState, requireAuth } from "./auth.js";
-import { createMcpKeyRouter, createMcpRouter } from "./routes/mcp.js";
+import { createMcpKeyRouter, createMcpRouter, createRiverRouter } from "./routes/mcp.js";
 import { createAccountRouter } from "./routes/account.js";
 import { createAlgoRouter } from "./routes/algo.js";
 import { createAuthRouter } from "./routes/auth.js";
@@ -345,6 +345,7 @@ const client = createKiwoomClientFromEnv();
  */
 setSharedKiwoom(client);
 app.use("/api/mcp-key", createMcpKeyRouter());
+app.use("/api/river", createRiverRouter());
 app.use("/api/account", createAccountRouter(client));
 app.use("/api/market", createMarketRouter(client));
 app.use("/api/us-kiwoom", createUsKiwoomRouter(client));

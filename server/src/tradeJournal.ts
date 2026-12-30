@@ -1576,11 +1576,12 @@ export async function saveEntry(
      * 사유」를 적고 저장을 눌러도 **소리 없이 버려졌다.** 화면은 저장 직후엔 제
      * 상태를 그대로 보여 주니 알 길이 없었고, 날짜를 옮겼다 돌아와서야 드러났다.
      */
-    stance: input.stance ?? prev?.stance ?? null,
+    /* null 은 「지웠다」는 뜻이라 살린다 — `??` 로 받으면 지난 값이 되살아나 되돌리기가 안 먹는다 (2026-12-30) */
+    stance: input.stance !== undefined ? input.stance : (prev?.stance ?? null),
     watchReasons: (input.watchReasons ?? prev?.watchReasons ?? []).slice(0, 12),
     what: (input.what ?? prev?.what ?? "").slice(0, 4000),
     why: (input.why ?? prev?.why ?? "").slice(0, 4000),
-    followedRules: input.followedRules ?? prev?.followedRules ?? null,
+    followedRules: input.followedRules !== undefined ? input.followedRules : (prev?.followedRules ?? null),
     brokenRule: (input.brokenRule ?? prev?.brokenRule ?? "").slice(0, 300),
     trades: await withSignals(client, input.trades ?? prev?.trades ?? [], prev?.trades ?? []),
     /* 자동 — 그날 로그에서 다시 잡는다. 못 잡으면 지난 저장본 */

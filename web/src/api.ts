@@ -850,6 +850,10 @@ export const api = {
   mcpKey: () => getJson<McpKeyState>("/api/mcp-key"),
   mcpKeyCreate: () => postJson<{ key: string }>("/api/mcp-key"),
   mcpKeyDelete: () => deleteJson<{ ok: boolean }>("/api/mcp-key"),
+  river: () => getJson<RiverState>("/api/river"),
+  riverSwitch: (area: string, on: boolean) => putJson<RiverState>("/api/river/switch", { area, on }),
+  riverUndo: (id: string, force: boolean) => postJson<RiverState>(`/api/river/undo/${id}`, { force }),
+  riverPlanDelete: (id: string) => deleteJson<RiverState>(`/api/river/plan/${id}`),
   authConfig: () => getJson<AuthConfigView>("/api/auth/config"),
   authSetPassword: (current: string, next: string) =>
     postJson<{ ok: boolean }>("/api/auth/password", { current, next }),
@@ -9878,4 +9882,34 @@ export interface McpKeyState {
   lastUsedAt: string | null;
   calls: number;
   tools: string[];
+  writeTools?: string[];
+}
+/** 리버 쓰기 (2026-12-30) — 스위치·이력·계획표 */
+export interface RiverPlan {
+  id: string;
+  at: string;
+  by: string;
+  code: string;
+  name: string;
+  side: "매수" | "매도";
+  qty: number;
+  price: number;
+  stop: number;
+  reason: string;
+}
+export interface RiverRow {
+  id: string;
+  at: string;
+  by: string;
+  area: string;
+  what: string;
+  undoneAt: string | null;
+  cells: { label: string; before: unknown; after: unknown }[];
+}
+export interface RiverState {
+  areas: { key: string; label: string; on: boolean }[];
+  rows: RiverRow[];
+  plans: RiverPlan[];
+  /** 되돌리기 답 — 그새 또 바뀐 것이 있으면 ok:false 와 그 이름 */
+  undo?: { ok: boolean; changed?: string[] };
 }
