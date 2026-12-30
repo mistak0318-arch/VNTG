@@ -1191,6 +1191,48 @@ function tgOf(m: Any) {
 
 /* ───────── 쓰기 도구 (2026-12-30) — 저장·이력·스위치는 전부 riverWrite.ts ───────── */
 
+/**
+ * ⚠️ **입력 속성 이름은 영문·숫자·_.- 만** (2026-12-30). 클로드가 `^[a-zA-Z0-9_.-]{1,64}$` 에 안 맞는 이름이
+ * 하나라도 있으면 그 도구를 통째로 뺀다 — 우리 쪽엔 오류가 안 남는다. 한글 뜻은 description 에, 값은 한글 그대로.
+ */
+const JOURNAL_KEYS: Record<string, [string, Any]> = {
+  stance: ["태도", { type: "string", enum: ["매매", "관망"] }],
+  what: ["한일", { type: "string" }],
+  why: ["까닭", { type: "string" }],
+  lesson: ["배운점", { type: "string" }],
+  tomorrow: ["내일", { type: "string" }],
+  broken_rule: ["어긴원칙", { type: "string" }],
+  mistakes: ["실수", { type: "array", items: { type: "string" } }],
+  watch_reasons: ["관망이유", { type: "array", items: { type: "string" } }],
+  mood: ["기분", { type: "string" }],
+  followed_rules: ["원칙지킴", { type: "boolean" }],
+};
+const RIVER_KEYS: Record<string, [string, Any]> = {
+  market: ["시장상황", { type: "string" }],
+  trades: ["매매기록", { type: "string", description: "매매기록 — 그날 매매를 시장 흐름과 엮어 풀어 쓴 글" }],
+  pattern: ["패턴", { type: "string", description: "패턴 — 되풀이되는 버릇. 며칠의 무엇을 보고 그렇게 말하는지" }],
+  good: ["잘한점", { type: "string" }],
+  improve: ["고칠점", { type: "string" }],
+  tomorrow: ["내일", { type: "string" }],
+};
+const P_ITEMS = (keys: Record<string, [string, Any]>) => ({
+  type: "object",
+  additionalProperties: false,
+  description: "적을 항목만",
+  properties: Object.fromEntries(Object.entries(keys).map(([k, [ko, schema]]) => [k, { description: ko, ...schema }])),
+});
+/** 영문 이름으로 온 항목들을 저장 쪽이 쓰는 한글 이름으로 */
+function itemsOf(v: unknown, keys: Record<string, [string, Any]>): Record<string, unknown> {
+  const names = Object.entries(keys).map(([k, [ko]]) => `${k}(${ko})`).join(", ");
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error(`items 는 { 이름: 글 } 꼴입니다. 쓸 수 있는 이름: ${names}`);
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (!Object.hasOwn(keys, k)) throw new Error(`「${k}」 는 없는 항목입니다. 쓸 수 있는 이름: ${names}`);
+    out[keys[k][0]] = x;
+  }
+  return out;
+}
+
 const P_NEW = (what: string) => ({ type: "boolean", description: `true 면 그 이름의 ${what}이 없을 때 새로 만들어 담는다` });
 const P_DRY = { type: "boolean", description: "true 면 저장하지 않고 바뀔 내용만 돌려준다" };
 const P_MODE = (rep: string) => ({ type: "string", enum: ["append", "replace"], description: `append = 덧붙임(기본), replace = ${rep}` });
@@ -1228,26 +1270,16 @@ export const WRITE_TOOLS: Tool[] = [
   {
     name: "journal_write",
     title: "매매일지 쓰기",
-    description: `그날 매매일지에 적는다. 항목 이름은 journal 이 보여 주는 것과 같다. 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
+    description: `그날 매매일지에 적는다. 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
     props: {
       date: P_DATE,
-      항목들: {
-        type: "object",
-        additionalProperties: false,
-        description: "적을 항목만",
-        properties: {
-          태도: { type: "string", enum: ["매매", "관망"] }, 한일: { type: "string" }, 까닭: { type: "string" }, 배운점: { type: "string" }, 내일: { type: "string" }, 어긴원칙: { type: "string" },
-          실수: { type: "array", items: { type: "string" } }, 관망이유: { type: "array", items: { type: "string" } }, 기분: { type: "string" }, 원칙지킴: { type: "boolean" },
-        },
-      },
+      items: P_ITEMS(JOURNAL_KEYS),
       mode: P_MODE("그 항목을 새 글로 바꿈"),
       dry_run: P_DRY,
     },
-    required: ["date", "항목들"],
+    required: ["date", "items"],
     run: async (a) => {
-      const it = a.항목들;
-      if (!it || typeof it !== "object" || Array.isArray(it)) throw new Error("항목들을 { 배운점: \"…\" } 꼴로 적어 주세요");
-      return river.journalWrite(str(a.date), it as Record<string, unknown>, modeOf(a), flag(a, "dry_run", false));
+      return river.journalWrite(str(a.date), itemsOf(a.items, JOURNAL_KEYS), modeOf(a), flag(a, "dry_run", false));
     },
   },
   {
@@ -1256,18 +1288,16 @@ export const WRITE_TOOLS: Tool[] = [
     description: `리버가 자기 이름으로 쓰는 매매일지. 벤티지의 일지와 다른 자리이고 앱에서 나란히 비교된다. 쓰기 전에 market_now·sector_flow·hot_topics 로 시장을, my_trades 로 그날 매매를, river_journal·my_trades(days) 로 되풀이되는 패턴을 확인하고 적는다. 매매가 없던 날도 시장상황은 적는다. 근거 없는 추측은 적지 않는다. 그날 매매 목록은 서버가 붙인다. ${WRITES}`,
     props: {
       date: P_DATE,
-      항목들: { type: "object", additionalProperties: false, description: "적을 항목만", properties: { 시장상황: { type: "string" }, 매매기록: { type: "string", description: "그날 매매를 시장 흐름과 엮어 풀어 쓴 글" }, 패턴: { type: "string", description: "되풀이되는 버릇 — 며칠의 무엇을 보고 그렇게 말하는지" }, 잘한점: { type: "string" }, 고칠점: { type: "string" }, 내일: { type: "string" } } },
+      items: P_ITEMS(RIVER_KEYS),
       mode: P_MODE("그 항목을 새 글로 바꿈"),
       dry_run: P_DRY,
     },
-    required: ["date", "항목들"],
+    required: ["date", "items"],
     run: async (a) => {
-      const it = a.항목들;
-      if (!it || typeof it !== "object" || Array.isArray(it)) throw new Error("항목들을 { 시장상황: \"…\" } 꼴로 적어 주세요");
       const date = str(a.date);
       if (!DATE.test(date)) throw new Error("날짜는 YYYY-MM-DD 로 적어 주세요");
       const trades = await savedOrders().then((m) => tradesOf(date, m.get(date))).catch(() => null);
-      return river.riverJournalWrite(date, it as Record<string, unknown>, trades, modeOf(a), flag(a, "dry_run", false));
+      return river.riverJournalWrite(date, itemsOf(a.items, RIVER_KEYS), trades, modeOf(a), flag(a, "dry_run", false));
     },
   },
   {
@@ -1276,74 +1306,74 @@ export const WRITE_TOOLS: Tool[] = [
     description: `그날 매매일지의 시황보드에 호재·악재 쪽지를 붙이고 한줄요약을 적는다. 이미 붙은 쪽지는 안 건드린다. 쪽지에는 「[리버 시각]」 이 붙는다. 스위치는 매매일지와 같이 쓴다. ${WRITES}`,
     props: {
       date: P_DATE,
-      쪽지: { type: "array", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["구분", "내용"], properties: { 구분: { type: "string", enum: ["호재", "악재"] }, 분류: { type: "string", enum: [...BOARD_CATS] }, 내용: { type: "string" } } } },
-      한줄요약: { type: "string", description: "300자까지 — 있던 요약을 바꾼다" },
+      notes: { type: "array", description: "붙일 쪽지들", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["side", "text"], properties: { side: { type: "string", description: "구분", enum: ["호재", "악재"] }, category: { type: "string", description: "분류", enum: [...BOARD_CATS] }, text: { type: "string", description: "쪽지 내용" } } } },
+      summary: { type: "string", description: "한줄요약 — 300자까지 — 있던 요약을 바꾼다" },
       dry_run: P_DRY,
     },
     required: ["date"],
-    run: async (a) => river.boardWrite(str(a.date), arr(a.쪽지).map((x) => ({ side: str(x?.구분), cat: str(x?.분류), text: str(x?.내용) })), str(a.한줄요약), flag(a, "dry_run", false)),
+    run: async (a) => river.boardWrite(str(a.date), arr(a.notes).map((x) => ({ side: str(x?.side), cat: str(x?.category), text: str(x?.text) })), str(a.summary), flag(a, "dry_run", false)),
   },
   {
     name: "routine_check",
     title: "하루 루틴 체크",
     description: `하루 루틴의 할 일 하나를 했음/안 했음으로 표시한다. ${WRITES}`,
-    props: { date: P_DATE, 루틴: { type: "string", description: "할 일 이름 (daily_routine 의 「할일」)" }, 완료여부: { type: "boolean" }, dry_run: P_DRY },
-    required: ["date", "루틴", "완료여부"],
-    run: async (a) => river.routineCheck(str(a.date), str(a.루틴), flag(a, "완료여부"), flag(a, "dry_run", false)),
+    props: { date: P_DATE, routine: { type: "string", description: "할 일 이름 (daily_routine 의 「할일」)" }, done: { type: "boolean", description: "완료 여부" }, dry_run: P_DRY },
+    required: ["date", "routine", "done"],
+    run: async (a) => river.routineCheck(str(a.date), str(a.routine), flag(a, "done"), flag(a, "dry_run", false)),
   },
   {
     name: "watchlist_edit",
     title: "관심종목 고치기",
-    description: `관심종목에 담거나 빼거나 그룹을 옮긴다. 빼기는 한 번에 5개까지이고 그룹을 통째로 비울 수는 없다. 새로만들기=true 면 새 그룹도 만든다. 슈퍼신호등 그룹은 자동이라 손댈 수 없다. ${WRITES}`,
+    description: `관심종목에 담거나 빼거나 그룹을 옮긴다. 빼기는 한 번에 5개까지이고 그룹을 통째로 비울 수는 없다. create_new=true 면 새 그룹도 만든다. 슈퍼신호등 그룹은 자동이라 손댈 수 없다. ${WRITES}`,
     props: {
-      동작: { type: "string", enum: ["추가", "빼기", "그룹이동"] },
-      종목: P_STOCKS("빼기는 5개까지"),
-      그룹: { type: "string", description: "추가: 담을 그룹(없으면 기본) · 빼기: 이 그룹에서만 뺌(없으면 관심종목에서 아예 뺌) · 그룹이동: 옮겨 갈 그룹" },
-      이전그룹: { type: "string", description: "그룹이동에서 종목이 여러 그룹에 있을 때, 어디서 옮길지" },
-      새로만들기: P_NEW("그룹"),
+      action: { type: "string", description: "동작", enum: ["추가", "빼기", "그룹이동"] },
+      stocks: P_STOCKS("빼기는 5개까지"),
+      group: { type: "string", description: "추가: 담을 그룹(없으면 기본) · 빼기: 이 그룹에서만 뺌(없으면 관심종목에서 아예 뺌) · 그룹이동: 옮겨 갈 그룹" },
+      from_group: { type: "string", description: "그룹이동에서 종목이 여러 그룹에 있을 때, 어디서 옮길지" },
+      create_new: P_NEW("그룹"),
       dry_run: P_DRY,
     },
-    required: ["동작", "종목"],
-    run: async (a) => river.watchlistEdit(str(a.동작), await stocksOf(a.종목), str(a.그룹), str(a.이전그룹), priceOf, flag(a, "dry_run", false), flag(a, "새로만들기", false)),
+    required: ["action", "stocks"],
+    run: async (a) => river.watchlistEdit(str(a.action), await stocksOf(a.stocks), str(a.group), str(a.from_group), priceOf, flag(a, "dry_run", false), flag(a, "create_new", false)),
   },
   {
     name: "signboard_edit",
     title: "섹터 전광판 고치기",
-    description: `섹터 전광판 레이블에 종목을 넣거나 뺀다. 새로만들기=true 면 새 레이블을 만든다. 빼기는 한 번에 5개까지, 레이블 지우기는 앱에서만. ${WRITES}`,
-    props: { 동작: { type: "string", enum: ["추가", "빼기"] }, 테마: { type: "string", description: "레이블 이름" }, 종목: P_STOCKS("빼기는 5개까지"), 새로만들기: P_NEW("레이블"), dry_run: P_DRY },
-    required: ["동작", "테마", "종목"],
-    run: async (a) => river.bucketEdit("signboard", str(a.동작), str(a.테마), await stocksOf(a.종목), flag(a, "dry_run", false), flag(a, "새로만들기", false)),
+    description: `섹터 전광판 레이블에 종목을 넣거나 뺀다. create_new=true 면 새 레이블을 만든다. 빼기는 한 번에 5개까지, 레이블 지우기는 앱에서만. ${WRITES}`,
+    props: { action: { type: "string", description: "동작", enum: ["추가", "빼기"] }, label: { type: "string", description: "레이블 이름" }, stocks: P_STOCKS("빼기는 5개까지"), create_new: P_NEW("레이블"), dry_run: P_DRY },
+    required: ["action", "label", "stocks"],
+    run: async (a) => river.bucketEdit("signboard", str(a.action), str(a.label), await stocksOf(a.stocks), flag(a, "dry_run", false), flag(a, "create_new", false)),
   },
   {
     name: "my_themes_edit",
     title: "내 태그 고치기",
-    description: `내 태그에 종목을 넣거나 뺀다. 새로만들기=true 면 새 태그를 만든다. 빼기는 한 번에 5개까지, 태그 지우기는 앱에서만. ${WRITES}`,
-    props: { 동작: { type: "string", enum: ["추가", "빼기"] }, 태그: { type: "string", description: "태그 이름" }, 종목: P_STOCKS("빼기는 5개까지"), 새로만들기: P_NEW("태그"), dry_run: P_DRY },
-    required: ["동작", "태그", "종목"],
-    run: async (a) => river.bucketEdit("themes", str(a.동작), str(a.태그), await stocksOf(a.종목), flag(a, "dry_run", false), flag(a, "새로만들기", false)),
+    description: `내 태그에 종목을 넣거나 뺀다. create_new=true 면 새 태그를 만든다. 빼기는 한 번에 5개까지, 태그 지우기는 앱에서만. ${WRITES}`,
+    props: { action: { type: "string", description: "동작", enum: ["추가", "빼기"] }, tag: { type: "string", description: "태그 이름" }, stocks: P_STOCKS("빼기는 5개까지"), create_new: P_NEW("태그"), dry_run: P_DRY },
+    required: ["action", "tag", "stocks"],
+    run: async (a) => river.bucketEdit("themes", str(a.action), str(a.tag), await stocksOf(a.stocks), flag(a, "dry_run", false), flag(a, "create_new", false)),
   },
   {
     name: "memo_write",
     title: "종목 메모 쓰기",
     description: `종목 메모를 적는다. 그때 가격이 같이 남고 글에는 「[리버 시각]」 이 붙는다. ${WRITES}`,
-    props: { 종목: P_STOCK, 내용: { type: "string", description: "3,000자까지" }, mode: P_MODE("그 종목의 가장 최근 메모 하나를 바꿈"), dry_run: P_DRY },
-    required: ["종목", "내용"],
-    run: async (a) => river.memoWrite(await findStock(str(a.종목)), str(a.내용), modeOf(a), flag(a, "dry_run", false)),
+    props: { stock: P_STOCK, text: { type: "string", description: "메모 내용 — 3,000자까지" }, mode: P_MODE("그 종목의 가장 최근 메모 하나를 바꿈"), dry_run: P_DRY },
+    required: ["stock", "text"],
+    run: async (a) => river.memoWrite(await findStock(str(a.stock)), str(a.text), modeOf(a), flag(a, "dry_run", false)),
   },
   {
     name: "settings_update",
     title: "설정값 바꾸기",
     description: `J레이더·신호등·주도주·알림·리포트 발행 시각의 값 하나를 바꾼다. 항목 이름은 app_settings 와 같고, 묶음 안의 것은 점으로 잇는다(예: 관심종목시그널.급변.문턱, 공시알림.켬, 조간.시각). 허용 범위를 벗어나면 거절한다. 모르는 항목을 적으면 바꿀 수 있는 것과 범위를 알려 준다. ${WRITES}`,
-    props: { 갈래: { type: "string", enum: [...river.SETTING_GROUPS] }, 항목: { type: "string" }, 값: { description: "숫자, true/false, \"HH:MM\", 낱말 목록, 또는 null(그 조건을 안 봄)" }, dry_run: P_DRY },
-    required: ["갈래", "항목", "값"],
-    run: async (a) => river.settingsUpdate(str(a.갈래), str(a.항목), a.값, flag(a, "dry_run", false)),
+    props: { section: { type: "string", description: "갈래", enum: [...river.SETTING_GROUPS] }, item: { type: "string", description: "항목 이름 (한글 그대로)" }, value: { description: "값 — 숫자, true/false, \"HH:MM\", 낱말 목록, 또는 null(그 조건을 안 봄)" }, dry_run: P_DRY },
+    required: ["section", "item", "value"],
+    run: async (a) => river.settingsUpdate(str(a.section), str(a.item), a.value, flag(a, "dry_run", false)),
   },
   {
     name: "trade_plan_write",
     title: "매매 계획 적기",
     description: `매매 계획표에 한 줄 적는다. 적기만 한다 — 주문은 나가지 않고 주문창과도 이어지지 않는다. ${WRITES}`,
-    props: { 종목: P_STOCK, 방향: { type: "string", enum: ["매수", "매도"] }, 수량: { type: "integer", minimum: 1 }, 가격: { type: "number", description: "원" }, 손절선: { type: "number", description: "원" }, 이유: { type: "string" }, dry_run: P_DRY },
-    required: ["종목", "방향", "수량", "가격", "손절선", "이유"],
-    run: async (a) => river.tradePlanWrite(await findStock(str(a.종목)), { side: str(a.방향), qty: Number(a.수량), price: Number(a.가격), stop: Number(a.손절선), reason: str(a.이유) }, flag(a, "dry_run", false)),
+    props: { stock: P_STOCK, side: { type: "string", description: "방향", enum: ["매수", "매도"] }, qty: { type: "integer", description: "수량", minimum: 1 }, price: { type: "number", description: "가격(원)" }, stop: { type: "number", description: "손절선(원)" }, reason: { type: "string", description: "이유" }, dry_run: P_DRY },
+    required: ["stock", "side", "qty", "price", "stop", "reason"],
+    run: async (a) => river.tradePlanWrite(await findStock(str(a.stock)), { side: str(a.side), qty: Number(a.qty), price: Number(a.price), stop: Number(a.stop), reason: str(a.reason) }, flag(a, "dry_run", false)),
   },
 ];

@@ -713,7 +713,7 @@ export const watchlistEdit = (action: string, stocks: Stock[], group: string, fr
     }
     for (const g of [group, from])
       if (g) {
-        if (!groups.includes(g)) throw new Error(`「${g}」 그룹이 없습니다. 새로 만들려면 새로만들기=true. 있는 그룹: ${groups.join(", ")}`);
+        if (!groups.includes(g)) throw new Error(`「${g}」 그룹이 없습니다. 새로 만들려면 create_new=true. 있는 그룹: ${groups.join(", ")}`);
         if (LOCKED.includes(g)) throw new Error(`「${g}」 그룹은 신호등이 자동으로 채우는 자리라 손댈 수 없습니다`);
       }
     const items = (await listWatchlist()).filter((w) => !w.divider);
@@ -778,7 +778,7 @@ export const bucketEdit = (area: "signboard" | "themes", action: string, bucket:
       );
     }
     const hit = full.length ? full : near;
-    if (hit.length !== 1) throw new Error(`「${bucket}」 ${hit.length ? "에 걸리는 것이 여럿입니다" : "은 없습니다. 새로 만들려면 새로만들기=true"}. ${hit.length ? "걸린 것" : "있는 것"}: ${(hit.length ? hit : all).map((x) => x.name).join(", ")}`);
+    if (hit.length !== 1) throw new Error(`「${bucket}」 ${hit.length ? "에 걸리는 것이 여럿입니다" : "은 없습니다. 새로 만들려면 create_new=true"}. ${hit.length ? "걸린 것" : "있는 것"}: ${(hit.length ? hit : all).map((x) => x.name).join(", ")}`);
     const t = hit[0];
     const set = new Set(stocks.map((s) => s.code));
     if (action === "빼기") {
