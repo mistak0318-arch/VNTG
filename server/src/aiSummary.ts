@@ -5,8 +5,9 @@ import { getTradeStats, toTradeDigest } from "./tradeStats.js";
 import { peekWebResearch, runWebResearch, toResearchDigest } from "./webResearch.js";
 import { describeBreadth, listBreadth, toPoints } from "./breadthStore.js";
 import { listSectorFlow, sectorFlowStats, toSectorFlowDigest } from "./sectorFlowStore.js";
-import { flowToday } from "./dailyStore.js";
-import { isTradingDate, isTradingDay } from "./tradingDay.js";
+import { flowSums, flowToday, type FlowSums } from "./dailyStore.js";
+import { themeChart } from "./themeChart.js";
+import { dayInfo, isTradingDate, isTradingDay } from "./tradingDay.js";
 import { checkReport } from "./reportCheck.js";
 import { evaluateMarket, toMarketSignalDigest } from "./marketSignal.js";
 import { indexDailySeries, listSuperSignal } from "./superSignal.js";
@@ -206,6 +207,21 @@ export async function morningHead(): Promise<string> {
   return `## 오늘 장 전 체크\n${out.join("\n")}\n\n`;
 }
 
+/** 종목 5일 수급 — 재료에 없으면 AI 가 지어낸다(2027-01-01 석간 LG씨엔에스 「-18억」, 실제 +677억) */
+function supplyText(f: FlowSums | undefined): string {
+  if (!f || (f.fgn === null && (f.org ?? null) === null)) return " · 5일 수급 자료 없음";
+  const v = (x: number | null | undefined) => (x === null || x === undefined ? "자료 없음" : eokAmt(x));
+  return ` · 5일 누적 외국인 ${v(f.fgn)} / 기관 ${v(f.org)}${f.last ? ` (${f.last.slice(4, 6)}/${f.last.slice(6)} 까지)` : ""}`;
+}
+
+/** **쉬는 날 판의 맨 위 줄** — 값이 어느 날 것인지와 다음 거래일. AI 에게 맡기지 않는다 (2027-01-01) */
+export function holidayHead(now = new Date()): string {
+  const di = dayInfo(now);
+  if (di.trading) return "";
+  const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8))}(${"일월화수목금토"[new Date(`${s}T12:00:00+09:00`).getUTCDay()]})`;
+  return `## 오늘은 휴장일\n- **시세·수급 기준일** ${md(di.base)} 마감값\n- **다음 거래일** ${md(di.next)}\n\n`;
+}
+
 /** 직전 거래일 **하루치** — 지수·투자자 합계·업종별 외국인(대표 종목 붙임) */
 async function lastSessionLines(client: KiwoomClient, flowDays: Awaited<ReturnType<typeof listSectorFlow>>): Promise<string[]> {
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -282,6 +298,9 @@ export async function buildDigest(
   progress.done("news", news ? `${news.sectors.length}개 분야` : "없음");
 
   const lines: string[] = [];
+  /* 쉬는 날에도 지수·수급 칸엔 직전 거래일 값이 그대로 남아 있다 — 어느 날 것인지 맨 앞에 못박는다 (2027-01-01) */
+  const di = dayInfo();
+  if (!di.trading) lines.push(`[오늘은 국내 증시 휴장일이다. 아래 국내 지수·수급·테마·급등락은 전부 **직전 거래일(${di.base}) 값**이고, 오늘 거래된 것이 아니다. 다음 거래일은 ${di.next} 다]\n`);
 
   const indices = (idxSec?.data ?? []) as IndexCard[];
   const traded = hasTradedToday(indices);
@@ -414,6 +433,7 @@ export async function buildDigest(
       if (newly.length > 0) head.push(`오늘 신규 편입: ${newly.map((e) => `${e.name}(${e.code})`).join(", ")}`);
       if (exitedToday.length > 0) head.push(`오늘 이탈: ${exitedToday.map((e) => e.name).join(", ")}`);
       lines.push(head.join(" · "));
+      const supply = await flowSums(act.slice(0, 10).map((e) => e.code), 5).catch(() => new Map() as Awaited<ReturnType<typeof flowSums>>);
       for (const e of act.slice(0, 10)) {
         const daily = e.daily ?? [];
         const nowScore = daily.length > 0 ? daily[daily.length - 1].score : null;
@@ -422,7 +442,7 @@ export async function buildDigest(
             ? `${e.score}점→지금 ${nowScore}점`
             : `${e.score}점`;
         lines.push(
-          `${e.name}(${e.code}): ${e.addedDate} 편입(${scoreTxt}) · 목록 ${e.lists.length}곳 · ${e.seenCount}일째 · 편입가 대비 ${e.sinceAdded === null ? "-" : pct(e.sinceAdded)}`,
+          `${e.name}(${e.code}): ${e.addedDate} 편입(${scoreTxt}) · 목록 ${e.lists.length}곳 · ${e.seenCount}일째 · 편입가 대비 ${e.sinceAdded === null ? "-" : pct(e.sinceAdded)}${supplyText(supply.get(e.code))}`,
         );
       }
       const g = sup.grade.find((x) => x.label === "전체");
@@ -471,7 +491,10 @@ export async function buildDigest(
   progress.done("theme", custom ? `테마 ${custom.themes.length}개` : "없음");
   if (custom?.traded) {
     // traded 는 지수 기준(오늘 거래 여부), custom.traded 는 스냅샷 기준(값이 살아 있는지)
-    const customDigest = toCustomThemeDigest(custom.themes, { previousClose: !traded });
+    const tc = await themeChart(client, "mine", 20, true).catch(() => null);
+    const flow = new Map<string, string>();
+    for (const t of tc?.themes ?? []) if (t.flow) flow.set(t.key, `5일 누적 외국인 ${eokAmt(t.flow.fgn5)} / 기관 ${eokAmt(t.flow.org5)}`);
+    const customDigest = toCustomThemeDigest(custom.themes, { previousClose: !traded, flow });
     if (customDigest) lines.push(customDigest);
   }
 
@@ -810,6 +833,8 @@ export async function buildAiSummary(
   const weekend = editionKey === "weekend";
   const morning = editionKey === "morning";
   const digest = await buildDigest(client, progress);
+  const di = dayInfo(now);
+  const iso = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
   /*
    * 우리가 조회한 데이터만 넘기면 우리가 안 받아온 건 AI도 모른다.
@@ -883,9 +908,19 @@ export async function buildAiSummary(
 - 「급등·급락·폭등」은 지수 ±2%, 종목 ±10%, VIX 는 ±15% 이상이거나 30을 넘었을 때만 쓴다. 그 아래는 「상승·하락」이다.
 - 수급은 **하루치인지 5일 누적인지** 반드시 밝혀라. 「5일 누적」 숫자를 「전일」·「직전 거래일」로 쓰면 틀린 글이다.
 - 업종 수급을 쓸 땐 기준일과 함께 업종 합계와 대표 종목 값을 같이 적어라.
+- **금액은 재료에서 그 이름 옆에 붙은 것만** 그 이름의 값으로 써라. 업종 값(「코스피 전기/전자」)이나 종목 값을 테마 값으로 옮기면 틀린 글이다. 테마 값은 테마 줄의 「이 테마」 뒤 숫자뿐이다.
+- 재료에 금액이 없으면 금액을 쓰지 마라. 어림하거나 더해서 만들지도 마라.
 </표기>
 
-지금은 ${now.toLocaleString("ko-KR", { hour12: false })} (${label}) 기준이다.
+지금은 ${now.toLocaleString("ko-KR", { hour12: false })} (${di.trading ? label : `휴장일 — ${label.replace(/\(.*\)/, "")} 시각에 내는 판`}) 기준이다.
+<날짜>
+- 오늘 ${iso(now)} 은 국내 증시 ${di.trading ? "거래일" : "**휴장일**"}이고, **다음 거래일은 ${di.next}** 이다.
+${di.trading
+    ? di.next === iso(new Date(now.getTime() + 86_400_000)) ? "" : `- 내일은 장이 안 열린다. 「내일 개장」이라고 쓰지 말고 「다음 거래일(${di.next.slice(5).replace("-", "/")})」이라고 써라.\n`
+    : `- 국내 시세·수급은 전부 직전 거래일(${di.base}) 값이다. 「오늘 올랐다·오늘 순매수」라고 쓰지 말고 「${di.base.slice(5).replace("-", "/")}」 날짜로 써라.
+- 「내일 개장」이라고 쓰지 마라. 전망과 확인할 것은 전부 **다음 거래일(${di.next.slice(5).replace("-", "/")})** 기준으로 써라.
+- 휴장이라는 사실과 기준일은 글 맨 위에 따로 붙으니 되풀이하지 마라.
+`}</날짜>
 
 === 시장 데이터 ===
 ${digest}${research ? toResearchDigest(research) : ""}`;
@@ -912,11 +947,19 @@ ${digest}${research ? toResearchDigest(research) : ""}`;
    */
   const checkpoints = r.text ? parseCheckpoints(r.text) : [];
   let text = r.text ? stripCheckpointSection(r.text) : r.text;
+  const day = { now, trading: di.trading, next: di.next };
   let fixes: string[] = [];
   if (text) {
     const idx = await getStockIndex(client).catch(() => null);
-    if (idx) ({ text, fixes } = checkReport(text, digest, new Map([...idx].map(([c, e]) => [c, e.name]))));
+    if (idx) ({ text, fixes } = checkReport(text, digest, new Map([...idx].map(([c, e]) => [c, e.name])), day));
     if (morning) text = (await morningHead().catch(() => "")) + text;
+    text = holidayHead(now) + text;
+    /* 체크포인트 근거도 같은 눈으로 — 「내일 개장」이 여기서 세 번 나갔다 */
+    for (const c of checkpoints) {
+      const k = checkReport(c.reason, digest, new Map(), day, `${c.label} ${c.key}`);
+      c.reason = k.text;
+      fixes = [...fixes, ...k.fixes];
+    }
   }
   return {
     text,

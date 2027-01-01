@@ -1,4 +1,6 @@
-import { INTERNAL_HEADER, internalPass } from "./auth.js";
+import { get, soft } from "./selfApi.js";
+import { buildScreen, loadScreen } from "./reportScreen.js";
+import { HISTORY, historyOf } from "./marketHistory.js";
 import { isTradingDay } from "./tradingDay.js";
 import { listBreadth } from "./breadthStore.js";
 import { BOARD_CATS } from "./journalBoard.js";
@@ -21,25 +23,6 @@ import { ownSeries, ownTrend, smaAt, volumeProfile, type Bar, type Own } from ".
 type Any = any;
 type Args = Record<string, unknown>;
 
-const base = () => process.env.MCP_SELF_BASE ?? `http://127.0.0.1:${process.env.PORT ?? 4000}`;
-
-async function get(path: string, ms = 45_000): Promise<Any> {
-  const r = await fetch(`${base()}/api${path}`, {
-    headers: { [INTERNAL_HEADER]: internalPass },
-    signal: AbortSignal.timeout(ms),
-  });
-  const j = (await r.json().catch(() => null)) as Any;
-  if (!r.ok) throw new Error(typeof j?.error === "string" ? j.error : `조회 실패 (${r.status})`);
-  return j;
-}
-/** 곁들이는 값 — 하나가 실패해도 나머지는 준다. 대신 **왜 비었는지 남긴다** */
-async function soft(path: string, ms?: number): Promise<Any> {
-  try {
-    return await get(path, ms);
-  } catch (e) {
-    return { _실패: e instanceof Error ? e.message : "조회 실패" };
-  }
-}
 const failed = (x: Any): string | undefined => x?._실패;
 
 const n = (v: unknown): number | null => {
@@ -204,13 +187,14 @@ export const TOOLS: Tool[] = [
   {
     name: "market_now",
     title: "지금 시황",
-    description: "국내 증시의 지금 상태 — 장 상태, 코스피·코스닥 지수, 돈의 흐름 판정과 근거, 돈이 몰리는 테마, 해외 지수·환율. 시황을 물으면 먼저 부른다.",
+    description: "국내 증시의 지금 상태 — 장 상태, 코스피·코스닥 지수, 돈의 흐름 판정과 근거, 돈이 몰리는 테마, 해외 지수·환율·필라델피아 반도체·미 국채 금리. 시황을 물으면 먼저 부른다. 날짜별 값은 market_history.",
     run: async () => {
-      const [st, idx, m, gl] = await Promise.all([
+      const [st, idx, m, gl, us] = await Promise.all([
         soft("/overview/status"),
         soft("/overview/section/indices"),
         soft("/market/money-now"),
         soft("/overview/section/global"),
+        soft("/overview/section/usMajor"),
       ]);
       const w = m.where ?? {};
       /* 장 시작 전엔 키움이 지수 등락률을 0 으로 준다 — 직전 거래일 마감값을 쓴다 */
@@ -236,7 +220,24 @@ export const TOOLS: Tool[] = [
         돈의흐름: failed(m) ?? { 수급기준: "외인·기관은 코스피+코스닥 합, 지금 시각까지의 잠정치 (저녁 8시 10분쯤 확정)", 판정: m.verdict?.line, 근거: arr(m.verdict?.parts).map((p) => `${p.label}: ${p.text}`) },
         돈이몰리는테마: failed(m) ? undefined : { 시세시각: w.quotedAt ? kst(w.quotedAt).slice(11) : "모름", 시세주기: "전 종목 시세를 한꺼번에 받은 값이라 장중·시간외에 10분쯤 늦다. 종목 하나의 지금 값은 stock_overview 가 정확하다", 새로들어온: arr(w.fresh).map(th), 계속강한: arr(w.lead).map(th), 쉬는중: arr(w.rest).map(th) },
         해외: failed(gl) ?? arr(gl.data).slice(0, 30).map((x) => ({ 이름: x.name ?? x.label, 값: x.price, 등락률퍼센트: r2(x.changeRate) })),
+        미국반도체와금리: failed(us) ?? arr(us.data?.rows).filter((x) => x.key === "sox" || x.isRate).map((x) =>
+          x.isRate ? { 이름: `${x.label} 금리`, 값_퍼센트: r2(x.price), 변화_퍼센트포인트: x.change === null ? null : Math.round(x.change * 1000) / 1000, 시각: kst(x.quotedAt) } : { 이름: x.label, 값: x.price, 등락률퍼센트: r2(x.changeRate), 시각: kst(x.quotedAt) },
+        ),
       };
+    },
+  },
+  {
+    name: "market_history",
+    title: "지수·해외 지표 날짜별",
+    description: `지수와 해외 지표의 일별 종가와 등락률(최근 60거래일까지). 차트를 그릴 때 쓴다. 금리는 %p 변화도 준다. items 를 비우면 열 가지 전부. ${TABLE}`,
+    props: {
+      items: { type: "array", items: { type: "string", enum: Object.keys(HISTORY) }, description: `고를 것: ${Object.entries(HISTORY).map(([k, h]) => `${k}=${h.이름}`).join(", ")}` },
+      days: P_LIMIT(60, 60),
+    },
+    run: async (a) => {
+      const want = arr(a.items).map(String).filter((k) => k in HISTORY);
+      if (arr(a.items).length > 0 && want.length === 0) throw new Error(`그런 항목이 없습니다. 있는 것: ${Object.keys(HISTORY).join(", ")}`);
+      return Promise.all((want.length > 0 ? want : Object.keys(HISTORY)).map((k) => historyOf(k, lim(a.days, 60, 60))));
     },
   },
   {
@@ -648,19 +649,31 @@ export const TOOLS: Tool[] = [
   {
     name: "my_themes",
     title: "내 태그",
-    description: "벤티지가 직접 만든 테마(내 태그)의 오늘 등락률. theme 을 주면 구성종목까지. 종목은 시총 1,000억 이상만 잡힌다.",
+    description: "벤티지가 직접 만든 테마(내 태그)의 오늘·5일·20일 등락률과 외국인·기관 순매수(5일·20일 누적). theme 을 주면 구성종목과 최근 20거래일 날짜별 지수까지. 종목은 시총 1,000억 이상만 잡힌다.",
     props: { theme: { type: "string", description: "태그 이름 일부" } },
     run: async (a) => {
       const q = str(a.theme).toLowerCase();
-      const ts = arr((await get("/custom-themes")).themes);
+      const [d, tc] = await Promise.all([get("/custom-themes"), soft("/market/theme-chart?source=mine&days=20&imported=1")]);
+      const ts = arr(d.themes);
+      const ch = new Map(arr(tc.themes).map((t) => [t.key, t]));
+      const ret = (s: Any[], k: number) => (s.length > k && s[s.length - 1] && s[s.length - 1 - k] ? r2((s[s.length - 1] / s[s.length - 1 - k] - 1) * 100) : null);
+      const dates = arr(tc.dates).map((x) => String(x).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"));
       const hit = q ? ts.filter((t) => String(t.name).toLowerCase().includes(q)) : ts;
       if (q && hit.length === 0) throw new Error(`그런 태그가 없습니다. 있는 것: ${ts.map((t) => t.name).join(", ")}`);
       return hit
         .sort((x, y) => (y.simpleRate ?? -99) - (x.simpleRate ?? -99))
-        .map((t) => ({
+        .map((t) => {
+          const c = ch.get(t.id);
+          const f = c?.flow;
+          const se = arr(c?.series);
+          return {
           태그: t.name, 시총가중등락률퍼센트: r2(t.changeRate), 단순평균퍼센트: r2(t.simpleRate), 상승: t.risingCount, 하락: t.fallingCount, 메모: cut(t.memo, 150) || undefined,
+          기간등락률퍼센트: failed(tc) ?? (c ? { "5일": ret(se, 5), "20일": ret(se, 20), 기준: `${dates[dates.length - 1]}${tc.live ? " 장중" : " 종가"}까지, 구성종목 단순평균을 날마다 이은 값` } : "일봉 없음"),
+          순매수합_억원: f ? { "5일": { 외국인: f.fgn5, 기관: f.org5 }, "20일": { 외국인: f.fgn20, 기관: f.org20 }, 수급기준일: f.last } : undefined,
+          날짜별지수: q && c ? { 안내: `${dates[0]} = 100`, ...table(["날짜", "지수"], se.map((v, i) => [dates[i], v])) } : undefined,
           종목: q ? arr(t.stocks).map((s) => ({ 종목: s.name, 코드: s.code, 현재가: s.price, 등락률퍼센트: s.changeRate, 거래대금_억원: s.tradeValue })) : undefined,
-        }));
+          };
+        });
     },
   },
   {
@@ -752,7 +765,7 @@ export const TOOLS: Tool[] = [
   {
     name: "daily_report",
     title: "데일리 리포트",
-    description: "VNTG 가 발행한 시황 리포트 본문과 체크포인트. 기본은 가장 최근 판. 날짜와 판을 고를 수 있다.",
+    description: "VNTG 가 발행한 시황 리포트 본문과 체크포인트. 화면의 표·차트 숫자는 report_screen. 기본은 가장 최근 판. 날짜와 판을 고를 수 있다.",
     props: { date: { type: "string", description: "YYYY-MM-DD" }, edition: { type: "string", description: "판 이름 (예: morning, midday). date 와 같이 준다" } },
     run: async (a) => {
       const q = new URLSearchParams();
@@ -767,6 +780,52 @@ export const TOOLS: Tool[] = [
         체크포인트: arr(r?.summary?.checkpoints).map((c) => ({ 대상: c.label, 방향: c.direction, 이유: c.reason })),
         있는판: arr(d.recent).map((x) => `${x.date} ${x.edition}`),
       };
+    },
+  },
+  {
+    name: "report_screen",
+    title: "리포트 화면 자료",
+    description: `데일리 리포트 화면의 모든 칸을 화면 순서대로, **발행 시점 값 그대로** 준다 — 칸마다 제목·기준시각·표·차트 종류와 차트에 쓴 숫자. 리포트를 검증하거나 차트로 다시 그릴 때 쓴다. 먼저 list_only=true 로 칸 목록을 보고 sections 로 나눠 받으면 가볍다. 박제는 2027-01-01 밤부터라 그 전 판은 AI 가 받은 재료만 있다. live=true 는 발행 시점이 아니라 지금 값이다. ${TABLE}`,
+    props: {
+      date: { type: "string", description: "YYYY-MM-DD (없으면 가장 최근 판)" },
+      edition: { type: "string", description: "판 이름 (예: morning, midday, closing, weekend). date 와 같이 준다" },
+      sections: { type: "array", items: { type: "string" }, description: "받을 칸의 키 (예: indexTrend, moneyFlow). 비우면 전부" },
+      list_only: { type: "boolean", description: "true 면 칸 목록만" },
+      live: { type: "boolean", description: "true 면 지금 값으로 새로 만든다 (20초쯤 걸림)" },
+    },
+    run: async (a) => {
+      const q = new URLSearchParams();
+      if (DATE.test(str(a.date))) q.set("date", str(a.date));
+      if (/^[\w-]{1,30}$/.test(str(a.edition))) q.set("edition", str(a.edition));
+      const d = await get(`/report/published?${q}`);
+      const r = d.report;
+      const 있는판 = arr(d.recent).map((x) => `${x.date} ${x.edition}`);
+      if (!r) return { 안내: "그 판은 없습니다. 아래 목록에서 고르세요", 있는판 };
+      const head = { 판: `${r.date} ${r.label}`, edition: r.edition, 발행: kst(r.publishedAt) };
+      const live = a.live === true;
+      const shot = live ? null : await loadScreen(r.date, r.edition);
+      if (!live && !shot) {
+        return { ...head, 안내: "이 판은 화면 박제가 없다(박제를 시작하기 전이거나 박제에 실패했다). 대신 발행 때 AI 가 받은 재료를 준다 — 이 숫자는 발행 시점 값이다. 날짜별 차트 값은 market_history 로 그날까지 잘라 쓸 수 있다", 발행때재료: r.summary?.digest ?? "재료도 저장돼 있지 않다" };
+      }
+      const all = live ? await buildScreen(r.edition, null) : shot!.sections;
+      const 값기준 = live ? `지금 값 (${kst(new Date().toISOString())}) — 발행 시점 값이 아니다` : `발행 직후 (${kst(shot!.capturedAt)}) 에 박제한 값`;
+      if (a.list_only === true) return { ...head, 값기준, 칸목록: all.map((s) => ({ 키: s.키, 제목: s.제목, 표: arr(s.자료).map((p) => p.이름), 못받음: s.못받음 })) };
+      const want = arr(a.sections).map(String);
+      const miss = want.filter((k) => !all.some((s) => s.키 === k));
+      if (miss.length > 0) throw new Error(`그런 칸이 없습니다: ${miss.join(", ")}. 있는 것: ${all.map((s) => s.키).join(", ")}`);
+      const out: Any[] = [];
+      const left: string[] = [];
+      let size = 0;
+      for (const s of all.filter((x) => want.length === 0 || want.includes(x.키))) {
+        const len = JSON.stringify(s).length;
+        /* 답 한도(10만 자) 안에서 끊고, 나머지는 어느 칸인지 알려 준다 */
+        if (out.length > 0 && (left.length > 0 || size + len > 80_000)) left.push(s.키);
+        else {
+          out.push(s);
+          size += len;
+        }
+      }
+      return { ...head, 값기준, 남은칸: left.length > 0 ? { 안내: "길어서 나눴다. sections 에 이 키들을 넣어 다시 부르면 이어진다", 키: left } : undefined, 화면: out };
     },
   },
   {

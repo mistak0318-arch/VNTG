@@ -49,6 +49,8 @@ export interface ChartTheme {
   series: (number | null)[];
   /** 기간 수익률(%) = 마지막 지수 − 100 */
   ret: number | null;
+  /** 구성종목 순매수 합(억원) — 내 태그만. 마감 원장이라 장중엔 `last`(YYYYMMDD) 까지 (2027-01-01) */
+  flow?: { last: string; fgn5: number; org5: number; fgn20: number; org20: number } | null;
   /** 기간 하루 평균 거래대금(억원, 어림) */
   avgValue: number;
   /** 마지막 날 거래대금(억원, 어림) */
@@ -100,6 +102,18 @@ function axisOf(bars: Record<string, DayBar[]>, n: number): string[] {
     for (const b of Object.values(bars)) if (!ref || b.length > ref.length) ref = b;
   }
   return (ref ?? []).slice(-n).map((b) => b.d);
+}
+
+/** 종목들의 5일·20일 외국인·기관계 순매수를 원장에서 한 번 읽어 두고, 묶음마다 더해 준다 */
+async function themeFlow(codes: string[]): Promise<(codes: string[]) => ChartTheme["flow"]> {
+  const { flowSums } = await import("./dailyStore.js");
+  const [f5, f20] = await Promise.all([5, 20].map((d) => flowSums(codes, d).catch(() => new Map() as Awaited<ReturnType<typeof flowSums>>)));
+  return (list) => {
+    const have = list.filter((c) => f5.has(c));
+    if (have.length === 0) return null;
+    const sum = (m: typeof f5, k: "fgn" | "org") => have.reduce((a, c) => a + (m.get(c)?.[k] ?? 0), 0);
+    return { last: have.map((c) => f5.get(c)!.last ?? "").sort().pop() ?? "", fgn5: sum(f5, "fgn"), org5: sum(f5, "org"), fgn20: sum(f20, "fgn"), org20: sum(f20, "org") };
+  };
 }
 
 export async function themeChart(
@@ -170,6 +184,8 @@ export async function themeChart(
     perCode.set(code, v);
     return v;
   };
+
+  const flowOf = source === "mine" ? await themeFlow([...new Set(groups.flatMap((g) => g.codes))]) : null;
 
   const out: ChartTheme[] = [];
   for (const g of groups) {
@@ -258,6 +274,7 @@ export async function themeChart(
       measured,
       series: series.map((v) => (v === null ? null : Math.round(v * 100) / 100)),
       ret: Math.round((idx - 100) * 100) / 100,
+      ...(flowOf ? { flow: flowOf(stocks.map((s) => s.code)) } : {}),
       avgValue: valued.length ? Math.round(valued.reduce((a, b) => a + b, 0) / valued.length) : 0,
       lastValue: Math.round(tvDay[tvDay.length - 1] ?? 0),
       mdd: Math.round(mdd * 100) / 100,

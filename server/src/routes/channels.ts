@@ -184,7 +184,8 @@ export function createChannelsRouter(): Router {
       res.json({
         posts,
         // 세 줄 AI 요약 — 판마다 한 번 만들어 스냅샷에 같이 저장된다. 실패해도 원문은 나간다
-        summary: posts.length > 0 ? await pinnedSummary(edition).catch(() => null) : null,
+        // `ai=0` 이면 이미 만든 것만 — 리포트 화면 박제가 AI 를 부르지 않게 (2027-01-01)
+        summary: posts.length > 0 ? await pinnedSummary(edition, req.query.ai !== "0").catch(() => null) : null,
         /*
          * **어디서 막혔는지 같이 준다.**
          * 빈 배열만 주면 채널 미등록인지 세션이 끊긴 건지 그냥 글이 없는 건지

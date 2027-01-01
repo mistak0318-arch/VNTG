@@ -184,12 +184,13 @@ export async function pinnedPosts(
  * 판(그날+판)마다 한 번만 만든다 — 원문 스냅샷과 같은 파일에 같이 저장되므로
  * 서버가 다시 떠도 다시 안 부른다. 실패하면 null 만 주고 다음 조회에서 다시 시도한다.
  */
-export async function pinnedSummary(edition: Edition): Promise<string | null> {
+export async function pinnedSummary(edition: Edition, make = true): Promise<string | null> {
   const key = `${kstDate()}|${edition}`;
   const snap = await readSnap();
   const entry = snap[key];
   if (!entry?.posts?.length) return null;
   if (typeof entry.summary === "string" && entry.summary) return entry.summary;
+  if (!make) return null;
 
   const body = entry.posts
     .map((p) => `[${p.channelName}]\n${p.text.slice(0, 5000)}`)

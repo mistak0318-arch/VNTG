@@ -571,6 +571,8 @@ export async function flowRank(
  */
 export interface FlowSums {
   fgn: number | null;
+  /** 기관계 (2027-01-01) */
+  org?: number | null;
   trust: number | null;
   pen: number | null;
   samo: number | null;
@@ -682,6 +684,7 @@ export async function flowSums(codes: string[], days: number): Promise<Map<strin
       const win = flow.slice(-days);
       out.set(code, {
         fgn: sum(win, "fgn"),
+        org: sum(win, "org"),
         trust: sum(win, "trust"),
         pen: sum(win, "pen"),
         samo: sum(win, "samo"),

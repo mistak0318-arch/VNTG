@@ -165,6 +165,16 @@ export const CATS: DataCat[] = [
     rebuildable: false,
   },
   {
+    key: "reportScreens",
+    label: "리포트 화면 박제",
+    what: "발행 순간 리포트 화면의 모든 칸(표·차트 숫자). 지나간 값이라 다시 못 만든다",
+    kind: "daily",
+    path: "reportScreens",
+    datePattern: /^(\d{4}-\d{2}-\d{2})_/,
+    defaultKeep: null,
+    rebuildable: false,
+  },
+  {
     key: "tgArchive",
     label: "텔레그램 방 아카이브",
     what: "우리가 보낸 알림들. 한 파일에 덧붙이는 구조라 날짜로 못 자른다",

@@ -145,6 +145,23 @@ export function lastTradingDay(before: Date = new Date()): string {
   return ymd(d);
 }
 
+/** `after` 를 **포함하지 않는** 다음 거래일 — YYYY-MM-DD */
+export function nextTradingDay(after: Date = new Date()): string {
+  const d = new Date(after.getTime());
+  for (let i = 0; i < 30; i += 1) {
+    d.setDate(d.getDate() + 1);
+    const s = ymd(d);
+    if (isTradingDate(s)) return s;
+  }
+  return ymd(d);
+}
+
+/** 지금 보이는 국내 시세·수급이 **어느 날 것인가**와 다음 거래일 (2027-01-01) — 쉬는 날·개장 전이면 직전 거래일 */
+export function dayInfo(now: Date = new Date()): { trading: boolean; base: string; next: string } {
+  const trading = isTradingDay(now);
+  return { trading, base: trading && now.getHours() >= 9 ? ymd(now) : lastTradingDay(now), next: nextTradingDay(now) };
+}
+
 /** 거래일 기준 며칠 전인가 — `activeMeasures` 유효기간 셈용. 같은 날이면 0 */
 export function tradingDaysBetween(from: string, to: string): number {
   let n = 0;

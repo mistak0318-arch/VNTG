@@ -323,7 +323,7 @@ export async function evaluateThemes(
  */
 export function toCustomThemeDigest(
   themes: EvaluatedTheme[],
-  opts: { previousClose?: boolean } = {},
+  opts: { previousClose?: boolean; /** 테마 id → 5일 누적 수급 글 (2027-01-01 — 없으면 AI 가 업종 값을 테마 값으로 옮겨 적었다) */ flow?: Map<string, string> } = {},
 ): string {
   const usable = themes.filter((t) => t.changeRate !== null && t.stocks.length > 0);
   if (usable.length === 0) return "";
@@ -352,7 +352,8 @@ export function toCustomThemeDigest(
     // 옮겨온 테마가 "내가 만든 것"인 척하면 AI가 무게를 잘못 준다
     const src = (t.source ?? "manual") === "manual" ? "" : " [출처: 인포스탁]";
     const memo = t.memo && (t.source ?? "manual") === "manual" ? ` — ${t.memo}` : "";
-    return `${t.name} ${rate} (▲${t.risingCount}/▼${t.fallingCount}) ${lead}${src}${memo}`;
+    const fl = opts.flow?.get(t.id);
+    return `${t.name} ${rate} (▲${t.risingCount}/▼${t.fallingCount}) ${lead}${fl ? ` · 이 테마 ${fl}` : ""}${src}${memo}`;
   });
 
   /*

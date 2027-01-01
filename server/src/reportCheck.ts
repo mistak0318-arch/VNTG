@@ -18,7 +18,59 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const amountsOf = (s: string): string[] =>
   [...s.matchAll(/(?:\d+조(?:\s*[\d,]+억)?|\d[\d,]*억)/g)].map((m) => m[0].replace(/[\s,]/g, ""));
 
-export function checkReport(raw: string, digest: string, codeName: Map<string, string>): ReportCheck {
+/** 금액 하나 — 「1조 5,237억」「2.9조」「677억」 */
+const AMT = /\d+(?:\.\d+)?조(?:\s*\d[\d,]*억|\s*\d천억)?|\d[\d,]*(?:\.\d+)?억/g;
+/** 억으로 바꾼 값과 어림 폭 — 「2.9조」는 ±1,000억까지(버림도 반올림도 있다) 같은 수로 본다 */
+function toNum(s: string): { v: number; tol: number } {
+  const t = s.replace(/[\s,]/g, "").replace(/(\d)천억$/, "$1000억");
+  const jo = /^(\d+)(?:\.(\d+))?조(?:(\d+)억)?$/.exec(t);
+  if (jo) {
+    const v = Number(jo[2] ? `${jo[1]}.${jo[2]}` : jo[1]) * 10_000 + Number(jo[3] ?? 0);
+    return { v, tol: jo[3] ? (Number(jo[3]) % 1000 === 0 ? 1000 : roundTol(Number(jo[3]))) : 10_000 / 10 ** (jo[2]?.length ?? 0) };
+  }
+  const v = Number(t.replace("억", ""));
+  return { v, tol: roundTol(v) };
+}
+const roundTol = (v: number) => (v >= 1000 && v % 100 === 0 ? 50 : v >= 100 && v % 10 === 0 ? 5 : 0.5);
+
+interface Material {
+  /** 재료의 모든 금액(억) — 정렬 */
+  all: number[];
+  /** 그 금액이 **한 곳의 것일 때만** 주인 이름 */
+  owner: Map<number, { label: string; words: string[] }>;
+}
+/** 재료에서 금액과 그 주인(업종·종목)을 뽑는다 */
+function readMaterial(digest: string): Material {
+  const all: number[] = [];
+  const seen = new Map<number, number>();
+  const own = new Map<number, { n: number; labels: Set<string>; words: string[] }>();
+  const add = (v: number, label: string, words: string[]) => {
+    const o = own.get(v) ?? { n: 0, labels: new Set<string>(), words: [] };
+    o.n += 1;
+    o.labels.add(label);
+    o.words = words;
+    own.set(v, o);
+  };
+  for (const line of digest.split("\n")) {
+    const mine = [...line.matchAll(AMT)].map((m) => toNum(m[0]).v);
+    for (const v of mine) seen.set(v, (seen.get(v) ?? 0) + 1);
+    all.push(...mine);
+    /* 한 줄 안의 둘을 더한 값(투신+사모 같은 것)은 재료에서 나온 셈으로 친다 */
+    for (let i = 0; i < mine.length && mine.length <= 12; i += 1) for (let j = i + 1; j < mine.length; j += 1) all.push(mine[i] + mine[j], Math.abs(mine[i] - mine[j]));
+    for (const m of line.matchAll(/((?:코스피|코스닥) ([가-힣A-Za-z/·]+(?: [가-힣A-Za-z/·]+)?)) (?:\d개 주체 |\d+일 연속 순매[수도]\()?[+\-−]?((?:\d+조(?:\s*[\d,]+억)?|\d[\d,]*억))/g)) {
+      if (/외국인|기관|개인/.test(m[2])) continue;
+      add(toNum(m[3]).v, `${m[1]} 업종`, m[2].split(/[/·]/).map((w) => w.replace(/\s/g, "")).filter((w) => w.length >= 2));
+    }
+    const st = /^([^\s(:][^(:]{1,20})\(([0-9A-Z]{6})\)/.exec(line);
+    if (st) for (const v of mine) add(v, st[1], [st[1].replace(/\s/g, "")]);
+  }
+  const owner = new Map<number, { label: string; words: string[] }>();
+  for (const [v, o] of own) if (o.labels.size === 1 && o.n === seen.get(v)) owner.set(v, { label: [...o.labels][0], words: o.words });
+  return { all: all.sort((a, b) => a - b), owner };
+}
+
+/** @param day 오늘과 다음 거래일 — 주면 「내일 개장」을 바로잡는다. @param subject 글 밖에 적힌 대상(체크포인트 이름) */
+export function checkReport(raw: string, digest: string, codeName: Map<string, string>, day?: { now: Date; trading: boolean; next: string }, subject = ""): ReportCheck {
   const fixes: string[] = [];
   let text = raw;
 
@@ -90,6 +142,43 @@ export function checkReport(raw: string, digest: string, codeName: Map<string, s
       return out;
     })
     .join("");
+
+  /* ④ 금액 — 재료에 없는 수, 남의 수 (2027-01-01 석간: LG씨엔에스 「-18억」은 지어낸 것, 반도체 테마 「-7,940억」은 전기/전자 업종 값) */
+  const mat = readMaterial(digest);
+  text = text
+    .split("\n")
+    .map((line) => {
+      const flat = `${subject} ${line}`.replace(/[\s·/*]/g, "");
+      return line.replace(new RegExp(`(${AMT.source})(\\s?원)?(?!대)`, "g"), (all, amt: string) => {
+        const { v, tol } = toNum(amt);
+        if (v < 1) return all;
+        if (!mat.all.some((x) => Math.abs(x - v) <= tol)) {
+          fixes.push(`재료에 없는 금액 — ${amt}`);
+          return `${all}(확인 안 됨)`;
+        }
+        const o = mat.owner.get(v);
+        if (!o || o.words.some((w) => flat.includes(w))) return all;
+        fixes.push(`다른 곳의 금액 — ${amt} 은 ${o.label} 값`);
+        return `${all}(${o.label} 값)`;
+      });
+    })
+    .join("\n");
+
+  /* ⑤ 내일 장이 안 서는데 「내일 개장」 */
+  if (day) {
+    const tomorrow = new Date(day.now.getTime() + 33 * 3600_000).toISOString().slice(0, 10);
+    if (day.next !== tomorrow) {
+      const md = `${Number(day.next.slice(5, 7))}/${Number(day.next.slice(8))}`;
+      text = text
+        .split(/(?<=[.!?。]\s|\n)/)
+        .map((s) => {
+          if (!/내일/.test(s) || /휴장|쉬|쉰|내일\s?\(\d+월/.test(s) || !/개장|장\s|장이|장에|거래|수급|시초|증시|코스피|코스닥|외국인|기관|순매|반등|시장/.test(s)) return s;
+          fixes.push(`「내일」 → 「다음 거래일(${md})」`);
+          return s.replace(/내일(?:\(\d+[/.]\d+\))?/g, `다음 거래일(${md})`);
+        })
+        .join("");
+    }
+  }
 
   return { text, fixes };
 }

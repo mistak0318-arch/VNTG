@@ -8,6 +8,7 @@ import { isTradingDay } from "./tradingDay.js";
 import { captureBreadth } from "./breadthStore.js";
 import { captureSectorFlow } from "./sectorFlowStore.js";
 import { deliverReport } from "./reportDelivery.js";
+import { captureScreen } from "./reportScreen.js";
 import { getSchedule, slotsForDay } from "./reportSchedule.js";
 import {
   loadReport,
@@ -35,6 +36,11 @@ let publishing = false;
 /** 주말·휴장일은 장이 없다 — (2026-09-10 전수 점검) 시장 폭·업종 수급 저장은 거래일에만 (리포트 요일은 설정이 정한다) */
 function isWeekend(d: Date): boolean {
   return !isTradingDay(d);
+}
+
+/** 화면의 나머지 칸도 이 순간 값으로 남긴다 — 기다리지 않고, 실패해도 발행은 그대로 간다 (2027-01-01) */
+function keepScreen(report: PublishedReport): void {
+  void captureScreen(report).catch((e) => console.warn("[report] 화면 박제 실패 —", e instanceof Error ? e.message : e));
 }
 
 export async function publishEdition(
@@ -67,6 +73,7 @@ export async function publishEdition(
   };
   await saveReport(report);
   console.log(`[report] ${date} ${meta.label} 발행 완료 (토큰 ${summary.inputTokens}/${summary.outputTokens})`);
+  keepScreen(report);
 
   /*
    * **석간이 나오면 매매일지 시황보드에 AI 초안** (2026-12-17 — 벤티지: "ai 가 자동으로 1차 붙이고
@@ -133,6 +140,7 @@ export async function publishAdhoc(
   progress.start("save");
   await saveReport(report);
   console.log(`[report] ${date} ${opts.label} 즉시발행 (토큰 ${summary.inputTokens}/${summary.outputTokens})`);
+  keepScreen(report);
   if (opts.deliver) await deliverReport(report, client).catch(() => undefined);
   progress.done("save", opts.deliver ? "저장·발송 완료" : "저장 완료");
   return report;
